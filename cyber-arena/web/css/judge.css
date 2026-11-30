@@ -1,0 +1,12 @@
+.pick{display:flex;flex-direction:column;gap:8px}
+.pickRow{display:flex;align-items:center;gap:14px;padding:14px 16px;border:1px solid var(--line);cursor:pointer;background:var(--panel)}
+.pickRow:hover{border-color:var(--cyan)}
+.pickRow b{flex:1}
+.task{border:1px solid var(--line);border-left:5px solid var(--c);background:var(--panel);padding:16px 18px;margin-bottom:14px}
+.task.done{border-color:rgba(34,197,94,.4)}
+.task h3{display:flex;align-items:center;gap:10px;font-size:17px}
+.task .text{white-space:pre-wrap;line-height:1.75;font-size:14px;color:#d7e0f0;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.08);padding:12px 14px;margin:10px 0;max-height:280px;overflow:auto}
+.rubric{font-size:13px;color:#c4b5fd;border-left:4px solid var(--violet);padding:8px 12px;background:rgba(139,92,246,.08);line-height:1.6;white-space:pre-wrap}
+.scoreRow{display:grid;grid-template-columns:150px 1fr auto;gap:10px;align-items:end;margin-top:10px}
+.scoreRow .inp{height:40px}
+.avg{font-family:var(--mono);font-size:14px}

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>比赛 · CyberArena 同学端</title>
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/play.css">
+</head>
+<body>
+<div class="topbar playTop">
+  <span class="brand">CyberArena <small>同学端</small></span>
+  <div class="matchInfo grow"><b id="mTitle">连接中…</b><span id="mStatus"></span></div>
+  <button class="btn sm ghost icon" id="soundBtn" title="音效开关">♪</button>
+  <button class="btn sm ghost" id="exitBtn">退出</button>
+</div>
+
+<main class="playMain">
+  <section id="stage" class="stage card"></section>
+
+  <aside class="side">
+    <div class="card meCard" id="meCard"></div>
+    <div class="card pad0"><h3 style="padding:14px 16px 0">个人榜 <small>前 10 名</small></h3><div id="topList"></div></div>
+    <div class="card pad0"><h3 style="padding:14px 16px 0">战队榜</h3><div id="teamList"></div></div>
+    <div class="card" id="dmkCard"></div>
+  </aside>
+</main>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/play.js" type="module"></script>
+</body>
+</html>

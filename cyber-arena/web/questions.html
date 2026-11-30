@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>题库 · CyberArena 操控端</title>
+<link rel="stylesheet" href="/css/base.css">
+<style>
+.catItem{display:flex;align-items:center;gap:8px;padding:9px 12px;cursor:pointer;border:1px solid transparent;font-size:13px}
+.catItem:hover{background:rgba(0,229,255,.05)}
+.catItem.on{border-color:var(--line);background:rgba(0,229,255,.08);color:var(--cyan)}
+.catItem .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.catItem .c{font-family:var(--mono);color:var(--muted);font-size:12px}
+.catItem .x{color:var(--muted);visibility:hidden;font-weight:800}
+.catItem:hover .x{visibility:visible}
+.catItem .x:hover{color:var(--red)}
+.stemCell{max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.filters .inp{width:auto}
+.filters input.inp{flex:1;min-width:160px}
+.subQ{border:1px solid rgba(255,255,255,.1);padding:12px;margin-bottom:10px;background:rgba(255,255,255,.02)}
+.subQ h4{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:13px;color:var(--violet)}
+.optRow{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.optRow .inp{flex:1}
+.optRow .k{width:24px;color:var(--cyan);font-family:var(--mono);font-weight:800;text-align:center;flex:none}
+.optRow .mark{width:28px;height:28px;flex:none;border:1px solid var(--line2);background:transparent;color:var(--muted);font-weight:800}
+.optRow .mark.on{border-color:var(--green);color:var(--green);background:rgba(34,197,94,.15)}
+.impErr{max-height:260px;overflow:auto;font-family:var(--mono);font-size:12px;line-height:1.7;color:#ff8aa0;background:rgba(255,77,109,.06);padding:10px}
+.impSum{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.drop{border:1px dashed var(--line);padding:30px;text-align:center;cursor:pointer;transition:.15s}
+.drop:hover,.drop.over{border-color:var(--cyan);background:rgba(0,229,255,.06)}
+.drop input{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="between mb10">
+    <h2 class="page-title">题库 <small>必答题 / 抢答题支持 Excel 导入；情景挑战题在此手动创建</small></h2>
+    <div class="flex">
+      <button class="btn" id="seedBtn">导入示例题库</button>
+      <button class="btn" id="tplBtn">下载 Excel 模板</button>
+      <button class="btn violet" id="impBtn">Excel 导入</button>
+      <button class="btn primary" id="newBtn">+ 新增题目</button>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card pad0">
+      <h3 style="padding:14px 14px 8px">知识分类</h3>
+      <div id="cats"></div>
+      <form id="catForm" class="flex" style="padding:10px 12px;border-top:1px solid var(--line)"><input class="inp sm" name="name" maxlength="30" placeholder="新分类名称" required><button class="btn sm" type="submit">添加</button></form>
+    </div>
+    <div class="card pad0">
+      <div class="filters" style="padding:14px 14px 0;margin:0">
+        <select class="inp sm" id="fType"><option value="">全部题型</option><option value="required">必答题</option><option value="buzzer">抢答题</option><option value="scenario">情景挑战题</option></select>
+        <input class="inp sm" id="fKey" placeholder="搜索题干关键字">
+        <button class="btn sm" id="fBtn">搜索</button>
+      </div>
+      <div class="tbl-wrap"><table class="tbl">
+        <thead><tr><th>ID</th><th>题型</th><th>分类</th><th>题干</th><th>答案</th><th>分值</th><th>限时</th><th style="text-align:right">操作</th></tr></thead>
+        <tbody id="list"></tbody>
+      </table></div>
+      <div class="pager" id="pager"></div>
+    </div>
+  </div>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/questions.js" type="module"></script>
+</body>
+</html>

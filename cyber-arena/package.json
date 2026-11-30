@@ -1,0 +1,27 @@
+{
+  "name": "cyber-arena",
+  "version": "1.0.0",
+  "private": true,
+  "description": "网络安全知识竞技答题系统",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node server/index.js",
+    "pack": "node scripts/pack.mjs",
+    "pack:server": "node scripts/pack-server.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.7.0",
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.1",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4",
+    "ws": "^8.23.0"
+  }
+}

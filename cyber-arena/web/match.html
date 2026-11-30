@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>比赛编排 · CyberArena 操控端</title>
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/match.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="between mb10">
+    <h2 class="page-title" id="pageTitle">比赛编排</h2>
+    <div class="flex"><span id="statusBox"></span><button class="btn" onclick="location.href='admin.html'">返回列表</button></div>
+  </div>
+  <div id="pwAlert" class="alert warn hidden">当前账号仍在使用初始密码，请先 <a href="password.html">修改密码</a>。</div>
+  <div class="editGrid">
+    <div class="col">
+      <div class="card">
+        <h3>基本信息</h3>
+        <div class="fld"><label>比赛名称</label><input class="inp" id="title" maxlength="40"></div>
+        <div class="grid2">
+          <label class="check"><input type="checkbox" id="requireTeam"><span>必须加入战队才能开始</span></label>
+          <label class="check"><input type="checkbox" id="allowLateJoin"><span>开赛后允许中途加入</span></label>
+          <label class="check"><input type="checkbox" id="speedBonus"><span>必答题速度加成</span></label>
+        </div>
+        <div class="form-grid mt14">
+          <div class="fld"><label>每队人数上限</label><input class="inp" id="maxTeamSize" type="number" min="1" max="50"></div>
+          <div class="fld"><label>战队数上限（0 不限）</label><input class="inp" id="maxTeams" type="number" min="0" max="100"></div>
+          <div class="fld"><label>抢答答错扣分比例</label><select class="inp" id="buzzerPenalty"><option value="0">不扣分</option><option value="0.25">扣 25%</option><option value="0.5">扣 50%</option><option value="1">扣 100%</option></select></div>
+          <div class="fld"><label>弹幕模式</label><select class="inp" id="danmakuMode"><option value="on">直接显示</option><option value="review">先审后发</option><option value="off">关闭</option></select></div>
+        </div>
+        <button class="btn primary" id="saveBtn" disabled>保存设置</button>
+        <span class="hint" id="saveHint"></span>
+      </div>
+      <div class="card">
+        <h3>比赛房间</h3>
+        <div id="roomBox"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="between mb10">
+        <h3>题目编排 <small id="roundCount"></small></h3>
+        <div class="flex"><button class="btn sm danger" id="clearBtn">清空</button><button class="btn sm primary" id="saveRoundsBtn">保存编排</button></div>
+      </div>
+      <div class="picker">
+        <div class="flex gap6 mb10">
+          <select class="inp sm" id="pType" style="width:auto"><option value="">全部题型</option><option value="required">必答题</option><option value="buzzer">抢答题</option><option value="scenario">情景挑战题</option></select>
+          <select class="inp sm" id="pCat" style="width:auto"><option value="">全部分类</option></select>
+          <input class="inp sm" id="pKey" placeholder="搜索题干">
+        </div>
+        <div class="pickList" id="pickList"></div>
+      </div>
+      <div class="roundList" id="roundList"></div>
+      <p class="hint">左侧点「+」加入比赛；右侧可调整每题的分值与限时、上下移动顺序。同一道题可以重复使用。开房间后编排不能再修改。</p>
+    </div>
+  </div>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/match.js" type="module"></script>
+</body>
+</html>

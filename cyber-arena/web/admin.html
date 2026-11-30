@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>比赛管理 · CyberArena 操控端</title>
+<link rel="stylesheet" href="/css/base.css">
+<style>
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:16px}
+.stat .v{font-size:26px}
+@media (max-width:860px){.stats{grid-template-columns:repeat(2,1fr)}}
+.rowTitle{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="pwAlert" class="alert warn hidden">当前账号仍在使用初始密码，请先 <a href="password.html?from=admin.html">修改密码</a>。</div>
+  <div class="between mb10">
+    <h2 class="page-title">比赛管理 <small>创建、编排、开设房间、导出成绩</small></h2>
+    <button class="btn primary" id="newBtn">+ 新建比赛</button>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div class="card pad0">
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>ID</th><th>比赛名称</th><th>状态</th><th>房间码</th><th>题数</th><th>人数</th><th>主持人</th><th>创建时间</th><th style="text-align:right">操作</th></tr></thead>
+      <tbody id="list"></tbody>
+    </table></div>
+    <div id="emptyBox"></div>
+  </div>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/admin.js" type="module"></script>
+</body>
+</html>

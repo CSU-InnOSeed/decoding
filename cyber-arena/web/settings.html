@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>系统设置 · CyberArena 操控端</title>
+<link rel="stylesheet" href="/css/base.css">
+</head>
+<body>
+<div class="wrap narrow">
+  <h2 class="page-title mb10">系统设置</h2>
+  <div class="card">
+    <h3>弹幕敏感词 <small>命中任一词的弹幕会被直接拒绝</small></h3>
+    <textarea class="inp" id="words" rows="10" placeholder="每行一个词，例如：&#10;垃圾&#10;傻X"></textarea>
+    <p class="hint mt8">保存后立即生效。需要“先审后发”时，可在每场比赛的控制台里切换弹幕模式。</p>
+    <div class="mt14"><button class="btn primary" id="saveBtn" disabled>保存设置</button> <span class="hint" id="cnt"></span></div>
+  </div>
+  <div class="card mt14">
+    <h3>部署信息</h3>
+    <p class="hint" id="info">读取中…</p>
+  </div>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/settings.js" type="module"></script>
+</body>
+</html>

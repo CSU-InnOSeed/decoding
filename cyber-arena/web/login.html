@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>登录 · CyberArena 网络安全知识竞技</title>
+<link rel="stylesheet" href="/css/base.css">
+<style>
+body{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px}
+.box{width:min(440px,100%)}
+.logo{text-align:center;margin-bottom:22px}
+.logo h1{font-size:38px;letter-spacing:.06em;color:#fff}
+.logo h1 b{color:var(--cyan)}
+.logo p{color:var(--muted);letter-spacing:.35em;font-size:12px;margin-top:4px}
+.tabs{display:flex;border:1px solid var(--line);margin-bottom:18px}
+.tabs button{flex:1;height:44px;background:transparent;border:0;color:var(--muted);font-size:15px;font-weight:700;letter-spacing:.1em}
+.tabs button.on{background:rgba(0,229,255,.12);color:var(--cyan)}
+.card{padding:22px}
+.roles{display:flex;justify-content:center;gap:18px;margin-top:14px;color:var(--muted);font-size:12px}
+.roles span{display:flex;align-items:center;gap:6px}
+.roles i{width:8px;height:8px;background:var(--c)}
+</style>
+</head>
+<body>
+<div class="box">
+  <div class="logo"><h1>Cyber<b>Arena</b></h1><p>网络安全知识竞技平台</p></div>
+  <div class="tabs">
+    <button id="tabLogin" class="on" type="button">登 录</button>
+    <button id="tabReg" type="button">同学注册</button>
+  </div>
+
+  <form id="loginForm" class="card" autocomplete="on">
+    <div class="fld"><label>用户名</label><input class="inp" name="username" id="loginUser" autocomplete="username" maxlength="40" required placeholder="同学 / 主持人 / 评委 / 管理员账号"></div>
+    <div class="fld"><label>密码</label><input class="inp" type="password" name="password" autocomplete="current-password" maxlength="64" required placeholder="请输入密码"></div>
+    <div id="loginMsg" class="alert err hidden"></div>
+    <button class="btn primary lg block" type="submit" id="loginBtn">进入系统</button>
+    <p class="hint mt14 center">没有账号的同学请切换到「同学注册」；主持人、评委、管理员账号由管理员统一创建。</p>
+  </form>
+
+  <form id="regForm" class="card hidden" autocomplete="off">
+    <div class="form-grid">
+      <div class="fld"><label>用户名<i>*</i></label><input class="inp" name="username" maxlength="20" required placeholder="3–20 位字母、数字或下划线，用于登录"></div>
+      <div class="fld"><label>昵称<i>*</i></label><input class="inp" name="nickname" maxlength="12" required placeholder="排行榜上显示的名字"></div>
+    </div>
+    <div class="fld"><label>班级 / 学号（选填）</label><input class="inp" name="className" maxlength="30" placeholder="例如：网安 2301"></div>
+    <div class="form-grid">
+      <div class="fld"><label>密码<i>*</i></label><input class="inp" type="password" name="password" autocomplete="new-password" maxlength="64" required placeholder="至少 6 位"></div>
+      <div class="fld"><label>确认密码<i>*</i></label><input class="inp" type="password" name="password2" autocomplete="new-password" maxlength="64" required placeholder="再输入一次"></div>
+    </div>
+    <div id="regMsg" class="alert err hidden"></div>
+    <button class="btn violet lg block" type="submit" id="regBtn">注册并登录</button>
+    <p class="hint mt14">注册后即可用房间码加入比赛、自己创建或加入战队。请牢记用户名和密码。</p>
+  </form>
+
+  <div class="roles">
+    <span><i style="--c:#00e5ff"></i>同学端</span><span><i style="--c:#8b5cf6"></i>主持人</span><span><i style="--c:#fbbf24"></i>评委</span><span><i style="--c:#22c55e"></i>管理员</span>
+  </div>
+</div>
+<script src="/js/login.js" type="module"></script>
+</body>
+</html>

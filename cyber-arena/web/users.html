@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>账号管理 · CyberArena 操控端</title>
+<link rel="stylesheet" href="/css/base.css">
+<style>
+.tabs{display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.tabs .spacer{flex:1}
+.tabs .inp{max-width:240px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="between mb10">
+    <h2 class="page-title">账号管理 <small id="stuCount"></small></h2>
+    <div class="flex"><button class="btn" id="expBtn">导出同学清单</button><button class="btn primary" id="newBtn">+ 新建主持人 / 评委账号</button></div>
+  </div>
+  <div class="tabs">
+    <button class="btn sm on" data-view="staff">员工账号</button>
+    <button class="btn sm" data-view="student">同学账号</button>
+    <span class="spacer"></span>
+    <input class="inp sm hidden" id="q" placeholder="搜索 用户名 / 昵称 / 班级">
+    <button class="btn sm" id="refreshBtn" title="重新拉取最新账号">刷新</button>
+    <button class="btn sm" id="refreshBtn" title="重新拉取最新账号">刷新</button>
+  </div>
+  <div class="card pad0">
+    <div class="tbl-wrap"><table class="tbl">
+      <thead id="thead"></thead>
+      <tbody id="list"></tbody>
+    </table></div>
+  </div>
+  <p class="hint mt14" id="hint"></p>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/users.js" type="module"></script>
+</body>
+</html>

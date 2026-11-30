@@ -1,0 +1,44 @@
+﻿CyberArena 网络安全知识竞技答题系统 — 服务器部署包
+
+一、上传到服务器
+1. 将 CyberArena-服务器部署包.zip 上传到服务器 /opt 目录。
+2. 执行：
+   cd /opt
+   unzip CyberArena-服务器部署包.zip
+   cd /opt/cyber-arena
+3. 安装并启动（默认域名和端口可改成自己的）：
+   sh deploy/install.sh arena.nanocamp.club 3100
+
+脚本会安装生产依赖、生成随机管理员密码、使用独立 PM2 进程 cyber-arena，
+监听 127.0.0.1:3100，并在不存在时新增独立 Nginx 配置。
+它不会覆盖服务器 data 数据、已有密码或其他 PM2/Nginx 站点。
+
+二、配置 HTTPS
+先确认域名 A 记录指向服务器，并且安全组已开放 80、443：
+   certbot --nginx -d arena.nanocamp.club
+
+三、验证
+本机接口：
+   curl http://127.0.0.1:3100/api/health
+线上接口：
+   curl https://arena.nanocamp.club/api/health
+看到 "ok":true 和 "dbOk":true 即表示后端及数据库正常。
+浏览器打开 https://arena.nanocamp.club 即可使用。
+
+四、接口与数据
+- /api/auth：管理员、主持人、评委、同学的注册登录与密码管理
+- /api/users：账号中心
+- /api/questions：题库与 Excel 导入
+- /api/matches：比赛、房间、实时控制、成绩与导出
+- /api/health：服务与数据库健康检查
+- /socket.io/：答题、抢答、大屏和评委的实时通道
+所有业务数据保存在 /opt/cyber-arena/data，不需要另装数据库。
+
+五、维护与备份
+   pm2 status
+   pm2 logs cyber-arena
+   pm2 restart cyber-arena
+   tar czf /root/cyber-arena-backup-$(date +%F).tar.gz -C /opt/cyber-arena/data .
+
+首次密码由安装脚本随机生成并只显示一次；也可用 root 查看 /etc/cyber-arena/env。
+登录后请立即修改管理员密码。更新代码时不要删除 data 目录。

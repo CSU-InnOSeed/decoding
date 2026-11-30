@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>评委打分 · CyberArena</title>
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/judge.css">
+</head>
+<body>
+<div class="topbar">
+  <span class="brand">CyberArena <small>评委端</small></span>
+  <span class="who grow" id="who"></span>
+  <a class="btn sm ghost" href="password.html">改密</a>
+  <button class="btn sm ghost" id="logout">退出登录</button>
+</div>
+<div class="wrap" id="app"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/judge.js" type="module"></script>
+</body>
+</html>

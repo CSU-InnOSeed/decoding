@@ -1,0 +1,28 @@
+# 一条命令启动：docker compose up -d --build
+# 首次使用前：把下面的 ADMIN_PASSWORD 改成你自己的管理员密码（至少 8 位）
+services:
+  cyber-arena:
+    build: .
+    image: cyber-arena:latest
+    container_name: cyber-arena
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"   # 只对本机开放，外部访问一律经过 Nginx
+    environment:
+      NODE_ENV: production
+      # 对外访问地址（不要带结尾的斜杠）。二维码里的加入链接用的就是它，必须和浏览器地址栏一致
+      PUBLIC_URL: https://daati.example.com
+      # 首次启动时自动创建的超管账号。之后在网页里修改密码即可，这里不用再动
+      ADMIN_USER: admin
+      ADMIN_PASSWORD: change-this-password
+    volumes:
+      # 数据库与密钥都在这个卷里。备份命令见 docs/部署说明.md
+      - app-data:/app/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+volumes:
+  app-data:

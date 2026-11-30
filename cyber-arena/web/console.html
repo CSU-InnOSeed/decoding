@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>实时控制台 · CyberArena 操控端</title>
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/console.css">
+</head>
+<body>
+<div class="wrap wide">
+  <div class="between mb10">
+    <h2 class="page-title" id="pageTitle">实时控制台</h2>
+    <div class="flex">
+      <span id="statusBox"></span>
+      <span class="muted small">房间码 <b class="mono cy" id="codeBox"></b></span>
+      <button class="btn sm" id="fullBtn">全屏预览</button>
+      <button class="btn sm primary" id="screenBtn">打开大屏</button>
+      <a class="btn sm" href="admin.html">返回列表</a>
+    </div>
+  </div>
+
+  <div class="console">
+    <!-- 左：控制 -->
+    <section class="col">
+      <div class="card" id="ctrl"></div>
+      <div class="card pad0"><h3 style="padding:14px 16px 0">题目进度 <small id="progInfo"></small></h3><div id="rounds"></div></div>
+    </section>
+
+    <!-- 中：大屏预览与画面 -->
+    <section class="col">
+      <div class="card pad0">
+        <div class="previewWrap"><iframe id="preview" title="大屏预览" allowfullscreen></iframe></div>
+        <div class="viewBar" id="viewBar"></div>
+      </div>
+      <div class="card" id="toolCard"></div>
+    </section>
+
+    <!-- 右：监控 -->
+    <section class="col">
+      <div class="grid2" style="gap:10px" id="statCards"></div>
+      <div class="card pad0">
+        <h3 style="padding:14px 16px 0">实时监控 <small id="monInfo"></small></h3>
+        <div style="padding:10px 16px 0"><input class="inp sm" id="pSearch" placeholder="搜索昵称 / 战队"></div>
+        <div class="plist" id="plist"></div>
+      </div>
+      <div class="card pad0">
+        <h3 style="padding:14px 16px 0">弹幕 <small id="dmkInfo"></small><span id="pendingBtn"></span></h3>
+        <div class="dmkList" id="dmkList"></div>
+      </div>
+    </section>
+  </div>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/console.js" type="module"></script>
+</body>
+</html>
