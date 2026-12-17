@@ -1,0 +1,39 @@
+# CYBER ARENA 联机服务器 · systemd 服务模板（Linux 云服务器长期运行用）
+#
+# 用法：
+#   1. 把项目放到 /opt/cyber-arena，服务器装好 Node.js 18 及以上（which node 查看路径）
+#   2. sudo cp /opt/cyber-arena/deploy/cyber-arena.service /etc/systemd/system/
+#   3. 按需修改下面的 Environment，然后：
+#        sudo systemctl daemon-reload
+#        sudo systemctl enable --now cyber-arena
+#   4. 首次启动的管理口令在日志里：sudo journalctl -u cyber-arena -n 30
+#
+# 说明：本模板按 systemd 常规写法编写，尚未在真实云服务器上验证；上线前请先自己走一遍。
+
+[Unit]
+Description=CYBER ARENA 网络攻防卡牌联机服务器
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/cyber-arena
+# node 不在 /usr/bin 或 /usr/local/bin 时（例如用 nvm 安装），把下一行换成 node 的绝对路径
+ExecStart=/usr/bin/env node server.js
+Environment=PORT=8080
+# 配合 nginx 使用：只允许本机访问。不装 nginx、直接用 http://公网IP:8080 访问时改成 0.0.0.0，并在安全组放行 8080
+Environment=HOST=127.0.0.1
+# 运行数据（队伍凭据、成绩、审计日志）由 systemd 建在 /var/lib/cyber-arena，以独立的临时用户运行
+Environment=DATA_DIR=/var/lib/cyber-arena
+StateDirectory=cyber-arena
+DynamicUser=yes
+# 对外地址：大屏、凭据条和邀请链接都用它（换成你的域名或 http://公网IP:8080/）
+#Environment=PUBLIC_URL=https://arena.example.com/
+# 固定管理口令（不设则首次启动随机生成，见日志）；请用足够长的随机串
+#Environment=ADMIN_KEY=
+# 角色形象未获作者授权时，取消下一行注释即可隐藏形象
+#Environment=ART=off
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

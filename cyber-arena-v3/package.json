@@ -1,0 +1,19 @@
+{
+  "name": "cyber-arena",
+  "version": "3.1.0",
+  "description": "云盾社 · 网络攻防初体验：网络攻防卡牌联机对战平台（2V2 组队攻防 + 经典 1V1；攻防知识库驱动；零依赖 Node.js 服务器 + 浏览器客户端）",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "online": "node server.js --tunnel",
+    "test": "node --test",
+    "loadtest": "node scripts/loadtest.js",
+    "build:offline": "node scripts/build-offline.js",
+    "pack": "node scripts/build-offline.js && node scripts/pack.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED"
+}

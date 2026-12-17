@@ -1,0 +1,9 @@
+# 运行数据：含队伍凭据、成绩和审计日志，按活动规定归档，不要提交
+data/
+# 构建产物（npm run pack 生成，作为 GitHub Release 附件上传）
+dist/
+release/
+node_modules/
+# 2V2 角色的原始卡图（印有模型名称，只在本机保留；页面用 public/assets/chars 里抠好的立绘）
+art-src/cards/
+.DS_Store

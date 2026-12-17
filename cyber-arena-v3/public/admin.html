@@ -1,0 +1,552 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="robots" content="noindex"><title>CYBER ARENA · 网络攻防卡牌 | 后台</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23070b11'/%3E%3Cpath d='M12 4l6 2.4v4.8c0 4-2.7 6.6-6 7.8-3.3-1.2-6-3.8-6-7.8V6.4z' fill='none' stroke='%232ee6d6' stroke-width='1.8'/%3E%3C/svg%3E"><style>
+/* 后台 v2 · 赛事控制台：和选手端同一套深色控制台风格，信息密集、操作明确。
+   流程卡（试玩 → 配置 → 正式 → 赛后）、房间表、队伍与凭据、成绩复核、日志；不可撤销的操作单独放并二次确认。
+   配色：青色主操作与强调，琥珀暂停与提醒，红色危险操作，绿色在线；打印的凭据条保持白底黑字。 */
+:root{color-scheme:dark;--bg:#070b11;--panel:#0c131b;--panel2:#101922;--line:#1a2734;--line2:#263749;--line3:#3a5068;--text:#e3ecf5;--muted:#8697ab;--dim:#5d6e82;--acc:#2ee6d6;--asoft:#2ee6d614;--blue:#3fa2ff;--red:#ff4d63;--rsoft:#ff4d6314;--gold:#f5b23d;--gsoft:#f5b23d14;--ok:#3ddc97;--mono:ui-monospace,"SF Mono","JetBrains Mono","Cascadia Mono","Roboto Mono",Menlo,Consolas,monospace;--sans:"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Noto Sans SC",system-ui,-apple-system,sans-serif}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;color:var(--text);font:14px/1.6 var(--sans);min-height:100vh;background:linear-gradient(#ffffff05 1px,transparent 1px) 0 0/32px 32px,linear-gradient(90deg,#ffffff05 1px,transparent 1px) 0 0/32px 32px,var(--bg)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}button:disabled{opacity:.42;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+::selection{background:#2ee6d655}
+.shell{max-width:1320px;margin:auto;padding:22px 22px 50px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:16px}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:40px;height:40px;display:grid;place-items:center;color:var(--acc);background:var(--asoft);box-shadow:inset 0 0 0 1px #2ee6d655;clip-path:polygon(0 0,calc(100% - 9px) 0,100% 9px,100% 100%,9px 100%,0 calc(100% - 9px))}
+.logo svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.wordmark{font:800 18px/1.2 var(--mono);letter-spacing:.12em}
+.eyebrow{font:600 12px/1.5 var(--mono);letter-spacing:.08em;color:var(--acc)}
+.top .eyebrow{font-family:var(--sans);letter-spacing:0;color:var(--muted);font-weight:500}
+.counters{display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+.counters div{text-align:right}.counters b{display:block;font:700 19px/1.2 var(--mono)}.counters span{font-size:11px;color:var(--muted)}
+.conn{font:600 12px var(--mono);color:var(--ok)}.conn:before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 6px currentColor;margin-right:6px}.conn.off{color:var(--gold)}
+.btn{min-height:36px;border:1px solid var(--line2);border-radius:3px;padding:7px 16px;background:var(--panel2);font-weight:650;white-space:nowrap}
+.btn:hover:not(:disabled){border-color:var(--acc);background:#15202b}
+.btn.primary{background:var(--acc);color:#03211f;border-color:var(--acc);font-weight:800}.btn.primary:hover:not(:disabled){background:#62f1e6;border-color:#62f1e6}
+.btn.warn{border-color:#f5b23d66;color:var(--gold);background:var(--gsoft)}
+.btn.danger{border-color:#ff4d6366;color:var(--red);background:var(--rsoft)}
+.btn.small{min-height:30px;font-size:12px;padding:4px 11px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin:16px 0;border-bottom:1px solid var(--line)}
+.tabs button{border:0;background:none;padding:10px 14px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;font-weight:650}
+.tabs button.on{color:var(--text);border-color:var(--acc)}
+.tabs button .n{font:600 11px var(--mono);border:1px solid var(--line2);border-radius:2px;padding:0 6px;margin-left:5px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;align-items:start}
+.panel{position:relative;border:1px solid var(--line);background:linear-gradient(180deg,#0e1620,#0a1018);border-radius:2px;padding:18px}
+.panel:before{content:'';position:absolute;inset:-1px;pointer-events:none;background:linear-gradient(#2ee6d655,#2ee6d655) 0 0/12px 1px,linear-gradient(#2ee6d655,#2ee6d655) 0 0/1px 12px,linear-gradient(#2ee6d655,#2ee6d655) 100% 100%/12px 1px,linear-gradient(#2ee6d655,#2ee6d655) 100% 100%/1px 12px;background-repeat:no-repeat}
+.panel h2{margin:0 0 4px;font:750 17px/1.3 var(--sans)}.panel h3{margin:0 0 6px;font-size:14px}
+.sub{font-size:12.5px;color:var(--muted);margin:0 0 12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.chip{display:inline-block;border:1px solid var(--line2);background:#ffffff08;border-radius:2px;padding:1px 8px;font-size:11.5px;white-space:nowrap}
+.chip.ok{border-color:#3ddc9766;color:var(--ok);background:#3ddc9714}.chip.warn{border-color:#f5b23d66;color:var(--gold);background:var(--gsoft)}.chip.bad{border-color:#ff4d6366;color:var(--red);background:var(--rsoft)}.chip.muted{color:var(--muted)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--line3);margin-right:6px;vertical-align:1px}.dot.on{background:var(--ok);box-shadow:0 0 6px var(--ok)}
+.muted{color:var(--muted)}.cyan{color:var(--acc)}.gold{color:var(--gold)}.red{color:var(--red)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font:600 11px var(--mono);letter-spacing:.04em;color:var(--dim);white-space:nowrap}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+td.num{font-family:var(--mono)}
+tr.void td{opacity:.5;text-decoration:line-through}tr.void td:last-child{text-decoration:none;opacity:1}
+.mono{font-family:var(--mono);letter-spacing:.06em}
+.cred{font-family:var(--mono);color:var(--acc);letter-spacing:.14em;font-weight:700}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
+.toggle:last-child{border-bottom:0}.toggle small{display:block;color:var(--muted);font-size:11.5px}.toggle>b{white-space:nowrap}
+.switch{position:relative;width:44px;height:24px;flex:none;border-radius:2px;border:1px solid var(--line2);background:#15202b}
+.switch:after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:1px;background:#8697ab;transition:transform .2s,background .2s}
+.switch[aria-checked="true"]{background:#2ee6d633;border-color:var(--acc)}.switch[aria-checked="true"]:after{transform:translateX(20px);background:var(--acc)}
+label.f{display:grid;gap:5px;font-size:12px;color:var(--muted)}
+input[type=text],input[type=password],input[type=number],select,textarea{background:#070c12;border:1px solid var(--line2);border-radius:2px;padding:8px 10px;font-size:14px;width:100%}
+input:focus,select:focus,textarea:focus{border-color:var(--acc);outline:none;box-shadow:0 0 0 3px #2ee6d622}
+option{background:#0c131b;color:var(--text)}
+textarea{min-height:120px;resize:vertical;font-family:var(--mono);font-size:13px}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));gap:12px}
+.form .wide{grid-column:1/-1}
+.notice{border-radius:2px;padding:10px 12px;margin:10px 0;background:var(--asoft);border-left:2px solid var(--acc);color:#c2efeb;font-size:13px}
+.notice.alert{background:var(--gsoft);border-color:var(--gold);color:#ffdca2}
+.notice.bad{background:var(--rsoft);border-color:var(--red);color:#ffc4cc}
+.plan{margin-top:12px}
+.log{display:grid;gap:2px;font-size:12px;max-height:70vh;overflow:auto}
+.log div{display:grid;grid-template-columns:72px 140px minmax(0,1fr);gap:10px;padding:5px 6px;border-bottom:1px solid var(--line)}
+.log div.anom{background:var(--rsoft)}.log time{font-family:var(--mono);color:var(--muted)}.log b{color:var(--acc);font-weight:650}.log div.anom b{color:var(--red)}
+.log code{font-family:var(--mono);color:#a9b8c9;word-break:break-all;font-size:11.5px}
+.login{max-width:460px;margin:12vh auto 0}
+.toasts{position:fixed;right:16px;bottom:16px;z-index:90;display:grid;gap:8px;max-width:min(400px,calc(100vw - 32px))}
+.toast{border:1px solid var(--line2);border-left:2px solid var(--acc);background:var(--panel2);color:var(--text);border-radius:2px;padding:10px 14px;font-size:13px;box-shadow:0 12px 30px #000a;animation:tin .3s ease-out}
+.toast.err{border-left-color:var(--red);color:#ffc4cc}
+@keyframes tin{from{opacity:0;transform:translateY(10px)}}
+.print{display:none}
+@media print{
+  body{background:#fff;color:#000}.shell,.toasts{display:none!important}
+  .print{display:grid!important;grid-template-columns:repeat(2,1fr);gap:0}
+  .slip{border:1px dashed #888;padding:14px 18px;break-inside:avoid;font-size:13px}
+  .slip b{display:block;font-size:20px;margin:2px 0 6px}.slip .c{font-family:ui-monospace,Menlo,monospace;font-size:26px;letter-spacing:.2em;font-weight:800}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.grid.split{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+/* 手机 / 平板竖屏：单栏，统计条改为 3 列网格，输入框 16px 防止 iOS 聚焦自动放大 */
+@media(max-width:820px){.grid.split{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){
+.shell{padding:14px 12px 40px}
+.counters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 8px;width:100%}
+.counters div{text-align:left}.counters b{font-size:17px}
+.counters div:last-child{grid-column:span 1;display:flex;flex-direction:column;align-items:flex-start;gap:4px}.counters div:last-child br{display:none}
+.tabs{gap:0}.tabs button{padding:8px 10px}
+input[type=text],input[type=password],input[type=number],select,textarea{font-size:16px}
+.log div{grid-template-columns:62px minmax(0,1fr);gap:2px 8px}.log code{grid-column:1/-1}
+.row .btn{flex:1 1 auto}
+.scroll>table{min-width:640px}.scroll th,.scroll td:first-child{white-space:nowrap}
+}
+</style></head><body>
+<div class="shell">
+<header class="top">
+  <div class="brand"><div class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 2.8v5.6c0 4.6-3.1 7.6-7 9-3.9-1.4-7-4.4-7-9V5.8z"/><path d="M12 8.5l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z"/></svg></div><div><div class="wordmark">CYBER ARENA 后台</div><div class="eyebrow">云盾社 · 网络攻防卡牌 · 赛事控制台</div></div></div>
+  <div class="counters" id="counters" hidden>
+    <div><b id="cOnline">—</b><span>在线 / 队伍</span></div>
+    <div><b id="cReady">—</b><span>配置已锁定</span></div>
+    <div><b id="cLive">—</b><span>进行中对局</span></div>
+    <div><b id="cStage">—</b><span>正式场次</span></div>
+    <div><b id="cTrain">—</b><span>已完成试玩局</span></div>
+    <div><span class="conn off" id="conn">连接中</span><br><button class="btn small" data-act="logout" type="button">退出</button></div>
+  </div>
+</header>
+
+<section class="panel login" id="login" hidden>
+  <h2>后台登录</h2>
+  <p class="sub">输入服务器启动时终端里显示的「管理口令」（或启动时设置的环境变量 ADMIN_KEY）。口令只保存在本标签页，关闭即清除。</p>
+  <form id="loginForm" class="row"><input id="keyInput" type="password" autocomplete="current-password" placeholder="管理口令" aria-label="管理口令" style="flex:1 1 220px"><button class="btn primary" type="submit">进入后台</button></form>
+  <p class="sub" id="loginMsg" style="margin-top:10px"></p>
+</section>
+
+<div id="app" hidden>
+  <nav class="tabs" id="tabs" role="tablist">
+    <button data-act="tab:stage" type="button">赛程控制</button>
+    <button data-act="tab:rooms" type="button">对局房间<span class="n" id="nRooms">0</span></button>
+    <button data-act="tab:teams" type="button">队伍与凭据<span class="n" id="nTeams">0</span></button>
+    <button data-act="tab:matches" type="button">成绩复核<span class="n" id="nMatches">0</span></button>
+    <button data-act="tab:board" type="button">排行榜</button>
+    <button data-act="tab:settings" type="button">设置</button>
+    <button data-act="tab:audit" type="button">异常日志<span class="n" id="nAnom">0</span></button>
+  </nav>
+
+  <section data-tab="stage">
+    <div class="row" style="margin:0 0 14px"><button class="btn warn" data-act="pauseAll" type="button">全场统一暂停</button><button class="btn" data-act="resumeAll" type="button">恢复后台暂停的对局</button><span class="muted" style="font-size:12px">全场故障时统一暂停；掉线只暂停受影响的房间，超过宽限时间自动恢复计时。</span></div>
+    <div class="grid">
+      <div class="panel">
+        <div class="eyebrow">第 1 步 · 自主试玩</div><h2>试玩 / 训练</h2>
+        <p class="sub" id="trainNote">统一使用校园教务系统 · 稳健配置 · 均衡型，2 轮，不计分、不继承手牌或状态。</p>
+        <div id="trainToggles"></div>
+        <div class="row"><button class="btn" data-act="plan:training" type="button">预览试玩配对</button><button class="btn primary" data-act="stage:training" type="button">试玩一键配对</button></div>
+        <div class="row"><button class="btn danger" data-act="endTraining" type="button">结束试玩并清空训练房间</button></div>
+        <div id="trainQueue" class="sub" style="margin-top:10px"></div>
+      </div>
+      <div class="panel">
+        <div class="eyebrow">第 2 步 · 赛前配置</div><h2 id="cfgTitle">配置锁定与公示</h2>
+        <p class="sub" id="cfgNote">各队在大厅选择网站、公开风险和战术牌组并一次锁定。超时未确认的队伍，在正式开赛时按默认配置锁定并记入日志。</p>
+        <div id="cfgStatus"></div>
+        <div id="cfgToggles"></div>
+      </div>
+      <div class="panel">
+        <div class="eyebrow">第 3 步 · 正式比赛</div><h2 id="nextStage">正式场次</h2>
+        <p class="sub">统一发牌、统一计时、并行开房。配对尽量不同对手、等场次；奇数队伍自动轮换轮空（轮空不计分）。奇数队伍建议把「每队正式场次」设为 2。</p>
+        <div id="formalToggles"></div>
+        <div class="row"><button class="btn" data-act="plan:formal" type="button">预览下一场配对</button><button class="btn primary" data-act="stage:formal" type="button">开赛</button></div>
+      </div>
+      <div class="panel">
+        <div class="eyebrow">第 4 步 · 赛后</div><h2>锁分、公布与归档</h2>
+        <p class="sub">锁分后不能再开正式场次。成绩更正请在「成绩复核」中作废并备注，全部操作写入日志。</p>
+        <div id="postToggles"></div>
+        <div class="row"><button class="btn" data-act="export:board.csv" type="button">导出排行榜 CSV</button><button class="btn" data-act="export:matches.csv" type="button">导出对局 CSV</button><button class="btn" data-act="export:data.json" type="button">导出完整 JSON</button></div>
+        <div class="row"><button class="btn danger" data-act="revoke" type="button">撤销全部凭据并关闭入口</button></div>
+      </div>
+    </div>
+    <div class="panel plan" id="plan" hidden></div>
+  </section>
+
+  <section data-tab="rooms" hidden>
+    <div class="panel"><div class="row" style="margin:0 0 10px;justify-content:space-between"><h2>对局房间</h2><label class="muted" style="font-size:12px"><input type="checkbox" id="showEnded"> 显示已结束 / 已终止</label></div><div class="scroll" id="roomsTable"></div></div>
+  </section>
+
+  <section data-tab="teams" hidden>
+    <div class="grid split">
+      <div class="panel">
+        <h2>批量创建队伍</h2>
+        <p class="sub">每行一个队名（最多 16 字）。创建后系统生成 6 位临时凭据，可打印成纸条分发；也可在「设置」中关闭自助注册，只允许凭据登录。</p>
+        <textarea id="teamNames" placeholder="第 1 小队&#10;第 2 小队&#10;第 3 小队"></textarea>
+        <div class="row"><button class="btn primary" data-act="createTeams" type="button">创建队伍</button><button class="btn" data-act="printCreds" type="button">打印凭据纸条</button></div>
+      </div>
+      <div class="panel"><h2>队伍</h2><div class="scroll" id="teamsTable"></div></div>
+    </div>
+  </section>
+
+  <section data-tab="matches" hidden>
+    <div class="panel"><h2>正式对局成绩</h2><p class="sub">结算提交后只能按审计流程更正：作废的对局不计入排行榜（可恢复），操作写入日志。完整种子、候选与操作记录保存在服务器 data/matches 目录。</p><div class="scroll" id="matchesTable"></div></div>
+  </section>
+
+  <section data-tab="board" hidden>
+    <div class="panel"><h2>排行榜</h2><p class="sub" id="boardSub"></p><div class="scroll" id="boardTable"></div></div>
+  </section>
+
+  <section data-tab="settings" hidden>
+    <div class="panel">
+      <h2>比赛设置</h2>
+      <p class="sub">修改后点「保存设置」生效。阶段时长默认按方案书：选牌 50 秒、攻击 20 秒、防御 20 秒、结算 30 秒、锦囊 60 秒（每轮约 3 分钟）；2V2 赛制没有选牌和锦囊阶段，默认攻击 40 秒、防御 35 秒、结算 25 秒（每轮约 100 秒，一台设备也来得及替两名队员出牌）。对新进入的阶段生效。</p>
+      <form id="setForm" class="form">
+        <label class="f">每队正式场次<input type="number" name="maxFormal" min="1" max="10"></label>
+        <label class="f">排名方式<select name="rankBy"><option value="total">累计总积分（等场次）</option><option value="avg">场均总积分（场次不等）</option></select></label>
+        <label class="f">掉线宽限（秒）<input type="number" name="graceSec" min="10" max="600"></label>
+        <label class="f">赛制（之后新开的对局生效）<select name="format"><option value="duo">2V2 组队（每队两名队员）</option><option value="classic">经典 1V1（每队一手牌）</option></select></label>
+        <label class="f">卡池（之后新开的对局生效）<select name="pool" id="poolSelect"></select></label>
+        <label class="f">活动口令（自助注册时需要，留空不需要）<input type="text" name="eventCode" maxlength="20" autocomplete="off"></label>
+        <label class="f">选牌 / 补牌（秒）<input type="number" name="t_draft" min="5" max="600"></label>
+        <label class="f">攻击选择（秒）<input type="number" name="t_attack" min="5" max="600"></label>
+        <label class="f">限时防御（秒）<input type="number" name="t_defense" min="5" max="600"></label>
+        <label class="f">攻防结算（秒）<input type="number" name="t_result" min="5" max="600"></label>
+        <label class="f">锦囊（秒）<input type="number" name="t_trick" min="5" max="600"></label>
+        <label class="f">2V2 · 抽卡三选一（秒）<input type="number" name="d_draw" min="5" max="600"></label>
+        <label class="f">2V2 · 攻击选突破口（秒）<input type="number" name="d_attack" min="5" max="600"></label>
+        <label class="f">2V2 · 防御部署（秒）<input type="number" name="d_defense" min="5" max="600"></label>
+        <label class="f">2V2 · 攻防结算（秒）<input type="number" name="d_result" min="5" max="600"></label>
+        <div class="wide row"><button class="btn primary" type="submit">保存设置</button><button class="btn" type="button" data-act="resetForm">撤销未保存的修改</button><span class="muted" id="formState" style="font-size:12px"></span></div>
+      </form>
+    </div>
+  </section>
+
+  <section data-tab="audit" hidden>
+    <div class="panel"><div class="row" style="margin:0 0 10px;justify-content:space-between"><h2>日志</h2><label class="muted" style="font-size:12px"><input type="checkbox" id="anomOnly" checked> 只看异常与后台操作</label></div><p class="sub">显示最近 150 条；完整日志在服务器 data/audit.jsonl。</p><div class="log" id="auditLog"></div></div>
+  </section>
+</div>
+</div>
+<div class="print" id="print"></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script src="/kb.js"></script>
+<script src="/engine.js"></script>
+<script src="/duo.js"></script>
+<script>
+'use strict';
+const E = window.ArenaEngine;
+const DUO_PHASES = ['draw', 'attack', 'defense', 'result']; // 2V2 赛制的四个限时阶段（第 1 轮没有抽卡）
+const D = window.ArenaDuo;
+const duoName = (cid) => (D.BY_ID[cid] || {}).name || '未选';
+const isDuo = () => !!A.snap && A.snap.settings.format === 'duo';
+const readyOf = (t) => (isDuo() ? t.lineupLocked : t.cfgLocked); // 正式比赛前的锁定：2V2 锁阵容，经典锁配置
+const $ = (s) => document.querySelector(s);
+const esc = (x) => String(x === undefined || x === null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sign = (n) => (n > 0 ? '+' + n : String(n));
+const pad = (n) => String(n).padStart(2, '0');
+const setHTML = (el, html) => { if (el._h !== html) { el._h = html; el.innerHTML = html; } };
+const A = { key: sessionStorage.getItem('ca.admin') || '', snap: null, offset: 0, tab: 'stage', plan: null, dirty: false, ws: null, retry: 0 };
+const ANOM = new Set(['reject', 'timeout', 'disconnect', 'pause', 'grace.expired', 'cfg.default', 'admin.denied', 'admin.locked', 'login.locked', 'error', 'abort', 'void']);
+const PHASE = E.PHASE_NAMES;
+const STATUS = { waiting: '等待加入', live: '进行中', paused: '暂停', ended: '已结束', aborted: '已终止' };
+const PAUSED_BY = { admin: '后台暂停', disconnect: '掉线暂停', restart: '重启恢复' };
+const cfgLine = (c) => `${esc(E.WEBSITES[c.w].name)} · <span class="${c.r ? 'gold' : ''}">${esc(E.RISKS[c.r].name)}</span> · ${esc(E.TACTICS[c.t].name)}`;
+const btn = (label, act, cls = '', dis = false) => `<button class="btn small ${cls}" data-act="${act}" type="button" ${dis ? 'disabled' : ''}>${label}</button>`;
+const sw = (key, on, title, note) => `<div class="toggle"><div>${title}${note ? `<small>${note}</small>` : ''}</div><button class="switch" role="switch" aria-checked="${!!on}" aria-label="${esc(title)}" data-act="toggle:${key}" type="button"></button></div>`;
+
+/* ---------- 连接 ---------- */
+function connect() {
+  conn(false, '连接中');
+  const ws = (A.ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'));
+  ws.onopen = () => { A.retry = 0; conn(true, '已连接'); if (A.key) hello(); else showLogin(''); };
+  // 后台快照是完整状态：收到就回确认，服务器按确认节奏推送（外网慢时不积压）
+  ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (err) { return; } if (m.t === 'admin') ws.send('{"t":"ack"}'); onMsg(m); };
+  ws.onclose = () => { conn(false, '重连中'); setTimeout(connect, Math.min(10000, 800 * 2 ** A.retry++)); };
+  ws.onerror = () => ws.close();
+}
+const send = (o) => { if (A.ws && A.ws.readyState === 1) A.ws.send(JSON.stringify(o)); else toast('未连接服务器', true); };
+const hello = () => send({ t: 'hello', role: 'admin', key: A.key, flow: 1 });
+function conn(ok, text) { const el = $('#conn'); el.textContent = text; el.classList.toggle('off', !ok); }
+function onMsg(m) {
+  if (m.t === 'auth' && m.role === 'admin') { A.key = ''; sessionStorage.removeItem('ca.admin'); showLogin(m.msg); return; }
+  if (m.t === 'admin') {
+    A.offset = m.now - Date.now();
+    A.snap = m;
+    $('#login').hidden = true;
+    $('#app').hidden = false;
+    $('#counters').hidden = false;
+    render();
+    return;
+  }
+  if (m.t === 'admin.result') {
+    if (m.plan) { A.plan = m.plan; renderPlan(); $('#plan').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+    if (m.err) toast(m.err, true);
+    else if (m.msg) toast(m.msg);
+    if (m.ok && A.plan && m.msg && /开赛|配对/.test(m.msg)) { A.plan = null; renderPlan(); }
+    return;
+  }
+  if (m.t === 'error') toast(m.msg, true);
+}
+function showLogin(msg) {
+  $('#app').hidden = true;
+  $('#counters').hidden = true;
+  $('#login').hidden = false;
+  $('#loginMsg').textContent = msg || '';
+  $('#loginMsg').className = msg ? 'sub red' : 'sub';
+  $('#keyInput').focus();
+}
+$('#loginForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  A.key = $('#keyInput').value.trim();
+  if (!A.key) return;
+  sessionStorage.setItem('ca.admin', A.key);
+  hello();
+});
+
+/* ---------- 渲染 ---------- */
+function render() {
+  const s = A.snap;
+  const teams = s.teams;
+  const live = s.rooms.filter((r) => ['live', 'paused'].includes(r.status));
+  $('#cOnline').textContent = `${teams.filter((t) => t.online).length}/${teams.length}`;
+  $('#cReady').textContent = `${teams.filter(readyOf).length}/${teams.length}`;
+  $('#cReady').nextElementSibling.textContent = isDuo() ? '阵容已锁定' : '配置已锁定';
+  $('#cLive').textContent = live.length;
+  $('#cStage').textContent = s.stage;
+  $('#cTrain').textContent = s.trainingCount;
+  $('#nRooms').textContent = live.length;
+  $('#nTeams').textContent = teams.length;
+  $('#nMatches').textContent = s.matches.length;
+  $('#nAnom').textContent = s.audit.filter((e) => ANOM.has(e.ev)).length;
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.act === 'tab:' + A.tab));
+  document.querySelectorAll('[data-tab]').forEach((sec) => (sec.hidden = sec.dataset.tab !== A.tab));
+  renderStage();
+  renderRooms();
+  renderTeams();
+  renderMatches();
+  renderBoard();
+  renderSettings();
+  renderAudit();
+  tick();
+}
+
+function renderStage() {
+  const s = A.snap;
+  const st = s.settings;
+  const teams = s.teams;
+  setHTML($('#trainToggles'), sw('queues.training', st.queues.training, '开放试玩随机匹配', '选手在大厅点「随机匹配 · 试玩」即可配对'));
+  setHTML($('#trainQueue'), `试玩排队：${s.queues.training.length ? s.queues.training.map(esc).join('、') : '无'} · 进行中的试玩房：${s.rooms.filter((r) => r.mode === 'training' && ['live', 'paused'].includes(r.status)).length}`);
+  const unlocked = teams.filter((t) => !readyOf(t));
+  setHTML($('#cfgStatus'), `<div class="notice ${unlocked.length ? 'alert' : ''}">${isDuo() ? '2V2 阵容' : '赛前配置'}已锁定 ${teams.length - unlocked.length}/${teams.length} 支${unlocked.length ? `；未锁定：${unlocked.map((t) => esc(t.name)).join('、')}` : `，全部就绪，可以统一公开${isDuo() ? '阵容' : '配置'}。`}</div>`);
+  const duo = st.format === 'duo';
+  // 说明文字随赛制切换（2V2 组队 / 经典 1V1）
+  $('#trainNote').textContent = duo ? '2V2 组队：各队用大厅里当前选的两名角色，3 轮，不计分、不继承手牌或状态。' : '统一使用校园教务系统 · 稳健配置 · 均衡型，2 轮，不计分、不继承手牌或状态。';
+  $('#cfgTitle').textContent = duo ? '阵容锁定与公示' : '配置锁定与公示';
+  $('#cfgNote').textContent = duo ? '各队在大厅为两名队员各选一名角色（同队不重复）并一次锁定。超时未锁定的队伍，在正式开赛时按当时的选择锁定、空位用默认角色补齐，并记入日志。' : '各队在大厅选择网站、公开风险和战术牌组并一次锁定。超时未确认的队伍，在正式开赛时按默认配置锁定并记入日志。';
+  setHTML($('#cfgToggles'), sw('cfgPublic', st.cfgPublic, duo ? '大屏公示全部队伍阵容' : '大屏公示全部队伍配置', '建议全部队伍锁定后再打开；未锁定的队伍在大屏显示为「尚未锁定」'));
+  $('#nextStage').textContent = `正式场次 · 下一场为第 ${s.stage + 1} 场`;
+  setHTML($('#formalToggles'), sw('queues.formal', st.queues.formal, '开放正式随机匹配', '自由匹配模式；按统一赛程开赛时可以关闭') + `<div class="toggle"><div>每队正式场次<small>在「设置」中修改</small></div><b>${st.maxFormal}</b></div><div class="toggle"><div>卡池<small>在「设置」中切换，只影响之后新开的对局</small></div><b>${esc((E.POOLS[st.pool] || E.POOLS.extended).name)}</b></div>`);
+  setHTML($('#postToggles'), sw('locked', st.locked, '锁分', '锁分后不再开启新的正式场次') + sw('boardPublic', st.boardPublic, '公开榜单', '关闭后大屏与选手大厅都不显示排名，适合最后统一公布') + sw('allowReg', st.allowReg, '允许自助注册队伍', '关闭后只能用后台发放的凭据登录') + sw('closed', st.closed, '关闭选手入口', '活动结束后使用；已登录的设备也无法重新进入'));
+}
+
+function renderPlan() {
+  const box = $('#plan');
+  const p = A.plan;
+  box.hidden = !p;
+  if (!p) return;
+  const formal = p.mode === 'formal';
+  const rows = p.pairs.map((x, i) => `<tr><td class="num">${i + 1}</td><td>${esc(x.names[0])}</td><td class="muted">VS</td><td>${esc(x.names[1])}</td><td>${x.repeat ? `<span class="chip warn">已交手 ${x.repeat} 次</span>` : '<span class="chip ok">新对手</span>'}</td></tr>`).join('');
+  box.innerHTML = `<div class="row" style="margin:0;justify-content:space-between"><h2>${formal ? `第 ${p.next} 场配对预览` : '试玩配对预览'}</h2><button class="btn small" data-act="closePlan" type="button">关闭预览</button></div><p class="sub">预览只是参考：开赛时按当时在线且空闲的队伍重新计算。</p>${p.pairs.length ? `<div class="scroll"><table><thead><tr><th class="num">#</th><th>蓝方</th><th></th><th>红方</th><th>${formal ? '对手' : ''}</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="notice alert">在线且空闲的队伍不足 2 支，无法配对。</div>'}${p.bye ? `<div class="notice">本场轮空：${esc(p.bye.name)}（轮空不计分）</div>` : ''}${p.unlocked && p.unlocked.length ? `<div class="notice alert">尚未锁定配置：${p.unlocked.map(esc).join('、')}。开赛时将按默认配置（校园教务系统 · 稳健配置 · 均衡型）锁定并记入日志。</div>` : ''}${p.waiting.length ? `<p class="sub">不参与本次配对：${p.waiting.map((w) => `${esc(w.name)}（${w.why}）`).join('、')}</p>` : ''}<div class="row">${btn(formal ? `确认开赛：第 ${p.next} 场` : '确认试玩配对', 'stage:' + p.mode, 'primary', !p.pairs.length)}</div>`;
+}
+
+function renderRooms() {
+  const s = A.snap;
+  const showEnded = $('#showEnded').checked;
+  const order = { live: 0, paused: 0, waiting: 1, ended: 2, aborted: 3 };
+  const rooms = s.rooms.filter((r) => showEnded || !['ended', 'aborted'].includes(r.status)).sort((a, b) => order[a.status] - order[b.status] || b.stage - a.stage);
+  if (!rooms.length) return setHTML($('#roomsTable'), '<p class="sub">当前没有房间。</p>');
+  setHTML($('#roomsTable'), `<table><thead><tr><th>房间</th><th>模式</th><th>蓝方</th><th>红方</th><th>轮次 / 阶段</th><th class="num">比分</th><th class="num">胜轮</th><th>锁定</th><th class="num">剩余</th><th>状态</th><th>操作</th></tr></thead><tbody>${rooms.map((r) => {
+    const active = ['live', 'paused'].includes(r.status);
+    const status = r.status === 'paused' ? `<span class="chip warn">${PAUSED_BY[r.pausedBy] || '暂停'}</span>` : r.status === 'live' ? '<span class="chip ok">进行中</span>' : r.status === 'aborted' ? `<span class="chip bad" title="${esc(r.reason)}">已终止</span>` : `<span class="chip muted">${STATUS[r.status] || r.status}</span>`;
+    const ops = (r.status === 'live' ? btn('暂停', 'pause:' + r.id, 'warn') : '') + (r.status === 'paused' ? btn('恢复', 'resume:' + r.id, 'primary') : '') + (active || r.status === 'waiting' ? ' ' + btn('终止', 'abort:' + r.id, 'danger') : '');
+    return `<tr><td class="mono">${esc(r.id)}${r.code ? `<br><span class="muted">房间码 ${esc(r.code)}</span>` : ''}</td><td>${r.mode === 'formal' ? `正式${r.stage ? ` · 第 ${r.stage} 场` : ' · 随机'}` : '试玩'}</td><td><span class="dot ${r.online[0] ? 'on' : ''}"></span>${esc(r.names[0])}${charsLine(r, 0)}</td><td><span class="dot ${r.online[1] ? 'on' : ''}"></span>${esc(r.names[1])}${charsLine(r, 1)}</td><td>${r.round ? `R${r.round} · ${(r.fmt === 'duo' ? D.PHASE_NAMES : PHASE)[r.phase] || r.phase}` : '—'}${r.fmt === 'duo' ? ' <span class="chip muted">2V2</span>' : ''}</td><td class="num">${r.score.length ? `${sign(r.score[0])} : ${sign(r.score[1])}` : '—'}</td><td class="num">${r.wins.length ? `${r.wins[0]} : ${r.wins[1]}` : '—'}</td><td>${active ? r.locked.map((x) => (x ? '<span class="chip ok">✓</span>' : '<span class="chip muted">…</span>')).join(' ') : ''}</td><td class="num" data-left="${r.status === 'live' ? r.remaining : ''}">${r.status === 'paused' ? fmt(r.remaining) : '—'}</td><td>${status}</td><td style="white-space:nowrap">${ops}</td></tr>`;
+  }).join('')}</tbody></table>`);
+}
+
+// 2V2 房间：每队两名角色和服务器剩余血量
+const charsLine = (r, i) => (r.chars && r.chars[i] ? `<br><span class="muted" style="font-size:11.5px">${r.chars[i].map((c) => esc(duoName(c.cid))).join(' + ')}${r.server && r.server[i] ? ` · 服务器 ${r.server[i].hp}/${r.server[i].max}` : ''}</span>` : '');
+function lineupCell(t) {
+  const lock = t.lineupLocked ? (t.lineupDefaulted ? '<span class="chip warn">默认锁定</span>' : '<span class="chip ok">已锁定</span>') : '<span class="chip muted">未锁定</span>';
+  const lu = t.lineup || ['', ''];
+  const seats = (t.seats || [false, false]).map((x, i) => `队员 ${'AB'[i]}${x ? ' · 有设备' : ''}`).join('　');
+  return `${lock}<br><span style="font-size:11.5px">${lu.map((cid) => esc(cid ? duoName(cid) : '未选')).join(' + ')}</span><br><span class="muted" style="font-size:11px">${seats}</span>`;
+}
+function renderTeams() {
+  const s = A.snap;
+  if (!s.teams.length) return setHTML($('#teamsTable'), '<p class="sub">还没有队伍。可以在左侧批量创建，或让各队在选手端自助注册。</p>');
+  const teams = s.teams.slice().sort((a, b) => b.online - a.online || a.name.localeCompare(b.name, 'zh'));
+  setHTML($('#teamsTable'), `<table><thead><tr><th>队伍</th><th>凭据</th><th>${isDuo() ? '2V2 阵容' : '配置'}</th><th class="num">正式场次</th><th class="num">轮空</th><th>当前</th><th>操作</th></tr></thead><tbody>${teams.map((t) => {
+    const now = t.room ? `${t.room.mode === 'formal' ? '正式' : '试玩'} · ${STATUS[t.room.status] || t.room.status}${t.room.code ? ` · 房间码 ${esc(t.room.code)}` : ''}` : t.queue ? `排队中（${t.queue.mode === 'formal' ? '正式' : '试玩'}）` : '大厅';
+    const lock = t.cfgLocked ? (t.cfgDefaulted ? '<span class="chip warn">默认锁定</span>' : '<span class="chip ok">已锁定</span>') : '<span class="chip muted">未锁定</span>';
+    return `<tr><td><span class="dot ${t.online ? 'on' : ''}"></span>${esc(t.name)}</td><td class="cred">${esc(t.cred)}</td><td>${isDuo() ? lineupCell(t) : `${lock}<br><span style="font-size:11.5px">${cfgLine(t.cfg)}</span>`}</td><td class="num">${t.played}/${s.settings.maxFormal}</td><td class="num">${t.byes}<span class="muted"> / 试玩 ${t.tbyes}</span></td><td>${now}</td><td style="white-space:nowrap">${t.cfgLocked ? btn('解锁配置', 'unlock:' + t.id) : ''} ${btn('删除', 'remove:' + t.id, 'danger', t.played > 0 || !!(t.room && ['waiting', 'live', 'paused'].includes(t.room.status)))}</td></tr>`;
+  }).join('')}</tbody></table>`);
+}
+
+function renderMatches() {
+  const s = A.snap;
+  if (!s.matches.length) return setHTML($('#matchesTable'), '<p class="sub">暂无正式对局。</p>');
+  setHTML($('#matchesTable'), `<table><thead><tr><th>场次</th><th>对局</th><th>蓝方</th><th>红方</th><th class="num">基础</th><th class="num">奖励</th><th class="num">总积分</th><th>胜者</th><th>结束</th><th>备注</th><th></th></tr></thead><tbody>${s.matches.slice().reverse().map((m) => `<tr class="${m.void ? 'void' : ''}"><td>${m.stage ? `第 ${m.stage} 场` : '随机'}</td><td class="mono">${esc(m.id)}</td><td>${esc(m.names[0])}</td><td>${esc(m.names[1])}</td><td class="num">${sign(m.base[0])} : ${sign(m.base[1])}</td><td class="num">${m.bonus[0]} : ${m.bonus[1]}</td><td class="num"><b>${sign(m.total[0])} : ${sign(m.total[1])}</b></td><td>${m.win < 0 ? '平局' : esc(m.names[m.win])}</td><td class="muted">${new Date(m.ended).toLocaleTimeString('zh-CN', { hour12: false })}</td><td>${esc(m.note)}</td><td>${btn(m.void ? '恢复有效' : '作废', 'void:' + m.id, m.void ? '' : 'danger')}</td></tr>`).join('')}</tbody></table>`);
+}
+
+function renderBoard() {
+  const s = A.snap;
+  const avg = s.settings.rankBy === 'avg';
+  setHTML($('#boardSub'), `当前按${avg ? '场均总积分 → 胜率 → 场均成功防御' : '累计总积分 → 胜场数 → 成功防御次数'}排序；仍同分可并列。无有效场次的队伍不进入排名。${s.settings.boardPublic ? '' : ' <span class="gold">榜单当前未公开。</span>'}`);
+  if (!s.board.length) return setHTML($('#boardTable'), '<p class="sub">暂无成绩。</p>');
+  setHTML($('#boardTable'), `<table><thead><tr><th class="num">#</th><th>队伍</th><th class="num">场</th><th class="num">胜</th><th class="num">平</th><th class="num">负</th><th class="num">基础</th><th class="num">奖励</th><th class="num">总积分</th><th class="num">场均</th><th class="num">成功防御</th></tr></thead><tbody>${s.board.map((r) => `<tr><td class="num"><b>${r.rank}</b></td><td>${esc(r.name)}</td><td class="num">${r.played}</td><td class="num">${r.wins}</td><td class="num">${r.draws}</td><td class="num">${r.losses}</td><td class="num">${sign(r.base)}</td><td class="num">${r.bonus}</td><td class="num"><b>${sign(r.total)}</b></td><td class="num">${r.avg}</td><td class="num">${r.defOk}</td></tr>`).join('')}</tbody></table>`);
+}
+
+function renderSettings(force) {
+  if (A.dirty && !force) return;
+  const st = A.snap.settings;
+  const f = $('#setForm');
+  f.maxFormal.value = st.maxFormal;
+  f.rankBy.value = st.rankBy;
+  f.graceSec.value = st.graceSec;
+  if (!f.pool.options.length) f.pool.innerHTML = E.POOL_KEYS.map((k) => `<option value="${k}" title="${esc(E.POOLS[k].note)}">${esc(E.POOLS[k].name)}（${E.POOLS[k].normal.length + E.POOLS[k].high.length} 攻 ${E.POOLS[k].def.length} 防）</option>`).join('');
+  f.pool.value = st.pool || 'extended';
+  f.format.value = st.format || 'classic'; // 新版服务器总会给出赛制；没有这个字段的是旧版服务器，只有经典赛制
+  if (document.activeElement !== f.eventCode) f.eventCode.value = st.eventCode || '';
+  for (const k of Object.keys(E.TIMING)) f['t_' + k].value = st.timing[k];
+  for (const k of DUO_PHASES) f['d_' + k].value = (st.timingDuo || {})[k] || '';
+  $('#formState').textContent = '';
+}
+
+function renderAudit() {
+  const only = $('#anomOnly').checked;
+  const list = A.snap.audit.filter((e) => !only || ANOM.has(e.ev) || e.ev.startsWith('admin')).slice().reverse();
+  setHTML($('#auditLog'), list.length ? list.map((e) => {
+    const { ts, ev, ...rest } = e;
+    const d = new Date(ts);
+    return `<div class="${ANOM.has(ev) ? 'anom' : ''}"><time>${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}</time><b>${esc(ev)}</b><code>${esc(JSON.stringify(rest))}</code></div>`;
+  }).join('') : '<p class="sub">暂无记录。</p>');
+}
+
+const fmt = (ms) => { const s = Math.ceil(Math.max(0, ms) / 1000); return `${Math.floor(s / 60)}:${pad(s % 60)}`; };
+function tick() {
+  if (!A.snap) return;
+  const since = Date.now() + A.offset - A.snap.now;
+  document.querySelectorAll('[data-left]').forEach((td) => { if (td.dataset.left !== '') td.textContent = fmt(Number(td.dataset.left) - since); });
+}
+setInterval(tick, 500);
+
+/* ---------- 操作 ---------- */
+function setting(patch) { send({ t: 'admin.settings', settings: patch }); }
+function toggle(key) {
+  const st = A.snap.settings;
+  if (key.startsWith('queues.')) {
+    const q = Object.assign({}, st.queues);
+    const k = key.split('.')[1];
+    q[k] = !q[k];
+    return setting({ queues: q });
+  }
+  const next = !st[key];
+  if (key === 'locked' && next && !confirm('确认锁分？锁分后不能再开启新的正式场次（进行中的对局不受影响）。')) return;
+  if (key === 'closed' && next && !confirm('确认关闭选手入口？所有队伍都将无法重新登录（已在线的设备暂不断开）。')) return;
+  setting({ [key]: next });
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]');
+  if (!b || b.disabled) return;
+  const [act, arg] = b.dataset.act.split(/:(.*)/s);
+  const s = A.snap;
+  switch (act) {
+    case 'tab': A.tab = arg; history.replaceState(null, '', '#' + arg); render(); break;
+    case 'toggle': toggle(arg); break;
+    case 'pauseAll': if (confirm('统一暂停全部进行中的对局？')) send({ t: 'admin.pauseAll' }); break;
+    case 'resumeAll': send({ t: 'admin.resumeAll' }); break;
+    case 'plan': send({ t: 'admin.plan', mode: arg }); break;
+    case 'closePlan': A.plan = null; renderPlan(); break;
+    case 'stage': {
+      const formal = arg === 'formal';
+      const free = s.teams.filter((t) => t.online && !(t.room && ['waiting', 'live', 'paused'].includes(t.room.status))).length;
+      if (confirm(formal ? `开启第 ${s.stage + 1} 场正式比赛？将为当前在线且空闲的 ${free} 支队伍并行开房（未锁定配置的队伍按默认配置锁定）。` : `为当前在线且空闲的 ${free} 支队伍一键配对试玩？`)) send({ t: 'admin.stage', mode: arg });
+      break;
+    }
+    case 'endTraining': if (confirm('结束全部试玩房间并关闭试玩匹配？训练数据不计入成绩。')) send({ t: 'admin.endTraining' }); break;
+    case 'pause': send({ t: 'admin.pause', room: arg }); break;
+    case 'resume': send({ t: 'admin.resume', room: arg }); break;
+    case 'abort': {
+      const reason = prompt('终止该房间的原因（写入日志，选手端可见）：', '现场技术原因终止');
+      if (reason !== null) send({ t: 'admin.abort', room: arg, reason });
+      break;
+    }
+    case 'unlock': { const t = s.teams.find((x) => x.id === arg); if (t && confirm(`解锁「${t.name}」的配置？该队可以重新选择并锁定（写入日志）。`)) send({ t: 'admin.unlockCfg', team: arg }); break; }
+    case 'remove': { const t = s.teams.find((x) => x.id === arg); if (t && confirm(`删除队伍「${t.name}」？只能删除没有任何正式对局记录的队伍。`)) send({ t: 'admin.removeTeam', team: arg }); break; }
+    case 'void': {
+      const m = s.matches.find((x) => x.id === arg);
+      if (!m) break;
+      const note = prompt(m.void ? '恢复该对局为有效成绩，备注：' : '作废该对局（不计入排行榜），请填写原因：', m.note || '');
+      if (note !== null) send({ t: 'admin.void', match: arg, void: !m.void, note });
+      break;
+    }
+    case 'createTeams': {
+      const names = $('#teamNames').value.split(/\n+/).map((x) => x.trim()).filter(Boolean);
+      if (!names.length) return toast('请先输入队名，每行一个', true);
+      send({ t: 'admin.createTeams', names });
+      $('#teamNames').value = '';
+      break;
+    }
+    case 'printCreds': printCreds(); break;
+    case 'export': exportFile(arg); break;
+    case 'revoke': {
+      const word = prompt('撤销后所有队伍凭据立即失效、在线设备全部断开，并关闭选手入口。\n成绩数据保留。确认请输入「撤销」：');
+      if (word === '撤销') send({ t: 'admin.revoke' });
+      break;
+    }
+    case 'resetForm': A.dirty = false; renderSettings(true); break;
+    case 'logout': A.key = ''; sessionStorage.removeItem('ca.admin'); A.ws && A.ws.close(); break;
+  }
+});
+$('#showEnded').addEventListener('change', () => A.snap && renderRooms());
+$('#anomOnly').addEventListener('change', () => A.snap && renderAudit());
+$('#setForm').addEventListener('input', () => { A.dirty = true; $('#formState').textContent = '有未保存的修改'; });
+$('#setForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const timing = {};
+  for (const k of Object.keys(E.TIMING)) timing[k] = Number(f['t_' + k].value);
+  const timingDuo = {};
+  for (const k of DUO_PHASES) timingDuo[k] = Number(f['d_' + k].value);
+  setting({ maxFormal: Number(f.maxFormal.value), rankBy: f.rankBy.value, graceSec: Number(f.graceSec.value), eventCode: f.eventCode.value, pool: f.pool.value, format: f.format.value, timing, timingDuo });
+  A.dirty = false;
+  $('#formState').textContent = '已提交';
+});
+
+async function exportFile(kind) {
+  try {
+    const res = await fetch('/api/export/' + kind, { headers: { 'x-admin-key': A.key } });
+    if (!res.ok) throw new Error(res.status === 403 ? '口令无效' : 'HTTP ' + res.status);
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    const d = new Date();
+    a.href = URL.createObjectURL(blob);
+    a.download = `cyber-arena-${kind.replace('.', `-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.`)}`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  } catch (err) {
+    toast('导出失败：' + err.message, true);
+  }
+}
+
+function printCreds() {
+  const s = A.snap;
+  if (!s.teams.length) return toast('还没有队伍', true);
+  const entry = (s.entry && s.entry.length && /^(localhost|127\.|\[::1\])/.test(location.hostname)) ? s.entry[0] : location.origin + '/';
+  $('#print').innerHTML = s.teams.slice().sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((t) => `<div class="slip">CYBER ARENA · 队伍凭据<b>${esc(t.name)}</b><div class="c">${esc(t.cred)}</div>选手入口：${esc(entry)}<br>打开入口 → 已有队伍凭据 → 输入上方 6 位凭据。请勿外传。</div>`).join('');
+  window.print();
+}
+
+function toast(msg, err) {
+  const box = $('#toasts');
+  const el = document.createElement('div');
+  el.className = 'toast' + (err ? ' err' : '');
+  el.textContent = msg;
+  box.appendChild(el);
+  while (box.children.length > 4) box.firstChild.remove();
+  setTimeout(() => el.remove(), err ? 6000 : 3500);
+}
+
+A.tab = ['stage', 'rooms', 'teams', 'matches', 'board', 'settings', 'audit'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'stage';
+connect();
+</script></body></html>
