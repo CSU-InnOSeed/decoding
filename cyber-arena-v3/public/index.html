@@ -411,6 +411,46 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
 };
 const TOKEN_KEY = 'ca.token';
+const wsUrl = () => { const u = new URL('ws', location.href); u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:'; u.search = ''; u.hash = ''; return u.href; };
+const appBase = () => new URL('./', location.href).href;
+// 挂到答题系统下时用它的账号登录。同域时自动沿用答题系统的登录状态，但只沿用同学身份：
+// ca_sessions.student；旧字段 ca_token 要 ca_user 里的角色是同学才用。主持人、评委和超管的账号在卡牌里手动登录
+const ACCT_KEY = 'ca.acct';
+const Acct = {
+  shared() {
+    try {
+      const all = JSON.parse(localStorage.getItem('ca_sessions') || '{}') || {};
+      if (all.student && typeof all.student.token === 'string' && all.student.token) return all.student.token;
+      const u = JSON.parse(localStorage.getItem('ca_user') || 'null');
+      return u && u.role === 'student' ? localStorage.getItem('ca_token') || '' : '';
+    } catch (e) {
+      return '';
+    }
+  },
+  token() {
+    const own = store.get(ACCT_KEY, '');
+    if (own) return own;
+    const s = this.shared();
+    return s && s !== store.get('ca.acctSkip', '') ? s : '';
+  },
+  save(token, user) {
+    store.set(ACCT_KEY, token);
+    store.set('ca.acctSkip', '');
+    try {
+      // 也写进答题系统的会话：同域时回到答题系统同样是登录状态
+      if (!user || !user.role) return;
+      const all = JSON.parse(localStorage.getItem('ca_sessions') || '{}') || {};
+      all[user.role] = { token, user };
+      localStorage.setItem('ca_sessions', JSON.stringify(all));
+      localStorage.setItem('ca_token', token);
+      localStorage.setItem('ca_user', JSON.stringify(user));
+    } catch (e) {}
+  },
+  drop() {
+    store.set('ca.acctSkip', this.token()); // 切换账号：本页不再自动沿用这个登录状态
+    store.set(ACCT_KEY, '');
+  },
+};
 const seen = new Set();
 const once = (k) => (seen.has(k) ? false : (seen.add(k), true));
 const aiT0 = store.get('ca.aiT', 0);
@@ -898,7 +938,7 @@ function phaseBanner(v) {
 // 邀请链接：有公网入口时一律用公网地址（异地队伍能打开）；本机打开（localhost）时换成服务器给出的入口
 function inviteLink(code) {
   const S = (C.net.lobby && C.net.lobby.settings) || {};
-  const base = S.entry && (S.pub || /^(localhost|127\.|\[::1\])/.test(location.hostname)) ? S.entry : location.origin + '/';
+  const base = S.entry && (S.pub || /^(localhost|127\.|\[::1\])/.test(location.hostname)) ? S.entry : appBase();
   return base + '?room=' + code;
 }
 function joinInvite(L) {
@@ -959,7 +999,7 @@ const Net = {
   connect() {
     clearTimeout(this.timer);
     let ws;
-    try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'); } catch (e) { return this.retry(); }
+    try { ws = new WebSocket(wsUrl()); } catch (e) { return this.retry(); }
     this.ws = ws;
     C.net.status = 'connecting';
     netState();
@@ -968,7 +1008,7 @@ const Net = {
       C.net.status = 'online';
       C.net.fails = 0;
       netState();
-      this.send({ t: 'hello', role: 'team', token: store.get(TOKEN_KEY, ''), flow: 1 });
+      this.send({ t: 'hello', role: 'team', token: store.get(TOKEN_KEY, ''), acct: Acct.token(), flow: 1 });
     };
     // 大厅是完整快照：收到就回确认，服务器按确认节奏推送（外网慢时不积压）
     ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (err) { return; } if (m.t === 'lobby') ws.send('{"t":"ack"}'); onServer(m); };
@@ -1002,9 +1042,13 @@ function onServer(m) {
       C.net.auth = null;
       if (C.mode === 'connecting' || C.mode === 'login') { C.mode = 'lobby'; render(); }
       break;
+    case 'acct':
+      Acct.save(m.token, m.user); // 答题系统账号登录成功：存起来，下次自动登录
+      break;
     case 'auth':
       C.net.auth = m;
       if (!m.role) store.set(TOKEN_KEY, '');
+      if (m.acct && m.acct.expired) Acct.drop();
       if (C.mode !== 'game' || C.src !== 'local') { C.mode = 'login'; render(); }
       if (m.msg) toast(m.msg, 'err');
       break;
@@ -1387,6 +1431,7 @@ function renderConnecting() {
 }
 function renderLogin() {
   const a = C.net.auth || {};
+  if (a.acct && !a.closed) return renderAcctLogin(a);
   const credForm = `<div class="login"><label for="credInput">队伍凭据<input id="credInput" maxlength="8" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="6 位字母数字" style="text-transform:uppercase"></label>${btn('凭据登录', 'credLogin', a.allowReg === false)}</div>`;
   const body = a.closed
     ? '<div class="notice alert">活动入口已关闭，感谢参与！如需复盘，请联系现场技术人员。</div>'
@@ -1397,6 +1442,34 @@ function renderLogin() {
   app.innerHTML = `${heroHtml()}<div class="panel"><h2>加入对战</h2>${invite}${body}<div class="sep"></div><div class="actions" style="justify-content:flex-start;margin-top:0">${btn('离线人机练习', 'home')}</div></div>`;
   const input = document.getElementById('teamName') || document.getElementById('credInput');
   if (input && matchMedia('(pointer:fine)').matches && !document.activeElement.closest('input')) input.focus();
+}
+// 账号模式的登录页：先用答题系统账号登录，再建队或用邀请码加入队友的队伍
+function renderAcctLogin(a) {
+  const ac = a.acct;
+  const label = esc(ac.label || '答题系统');
+  const invite = C.invite ? `<div class="notice">收到房间邀请：登录后自动加入房间 <b>${esc(C.invite)}</b></div>` : '';
+  let body;
+  if (!ac.user) {
+    body = `<p class="sub" style="margin-top:4px">用${label}的账号和密码登录，队友各用自己的账号。${ac.home ? `还没有账号？<a href="${esc(ac.home)}">去${label}注册</a>` : ''}</p><div class="login"><label for="acctUser">用户名<input id="acctUser" maxlength="40" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next"></label><label for="acctPass">密码<input id="acctPass" type="password" maxlength="128" autocomplete="current-password" enterkeyhint="go"></label>${btn('登录', 'acctLogin', true)}</div>`;
+  } else {
+    const u = ac.user;
+    const who = `<div class="credrow">已登录${label}：<strong>${esc(u.nickname)}</strong>${u.cls ? ' · ' + esc(u.cls) : ''}（${esc(u.username)}） ${btn('切换账号', 'acctSwitch', false, false, 'small ghost')}</div>`;
+    const create = a.allowReg === false
+      ? '<p class="sub" style="margin-top:12px">本场活动由后台统一建队，请向主持人要队伍邀请码。</p>'
+      : `<h3 style="margin-top:14px">创建队伍</h3><div class="login"><label for="teamName">队伍名称<input id="teamName" maxlength="16" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="例如：第 3 小队"></label>${a.needCode ? '<label for="eventCode">活动口令<input id="eventCode" maxlength="20" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="现场公布的口令"></label>' : ''}${btn('创建队伍 · 进入大厅', 'login', true)}</div>`;
+    const join = `<h3 style="margin-top:14px">加入队友的队伍</h3><div class="login"><label for="credInput">队伍邀请码<input id="credInput" maxlength="8" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="6 位字母数字" style="text-transform:uppercase"></label>${btn('加入队伍', 'credLogin')}</div><p class="sub" style="margin-top:10px">每队最多 ${ac.max || 2} 个账号；一个人也可以在一台设备上同时操控两名队员。</p>`;
+    body = who + create + join;
+  }
+  app.innerHTML = `${heroHtml()}<div class="panel"><h2>加入对战</h2>${invite}${body}<div class="sep"></div><div class="actions" style="justify-content:flex-start;margin-top:0">${btn('离线人机练习', 'home')}</div></div>`;
+  const input = document.getElementById('acctUser') || document.getElementById('teamName') || document.getElementById('credInput');
+  if (input && matchMedia('(pointer:fine)').matches && !document.activeElement.closest('input')) input.focus();
+}
+// 大厅里的队员账号、邀请码和退出按钮（账号模式）
+function acctRows(L) {
+  const T = L.team, ac = L.acct, mem = T.members || [];
+  const names = mem.map((x) => `${esc(x.nickname)}${x.cls ? `（${esc(x.cls)}）` : ''}`).join('、') || '—';
+  const code = mem.length < (ac.max || 2) ? `<div class="credrow">邀请码 <b>${esc(T.cred)}</b> · 发给队友，队友用自己的${esc(ac.label)}账号登录后输入即可加入</div>` : '';
+  return `<div class="credrow">队员账号：${names}${ac.user ? ` · 当前登录：${esc(ac.user.nickname)}` : ''}</div>${code}<div class="credrow">${btn('退出队伍', 'teamLeave', false, !!(L.queue || L.waitRoom), 'small ghost')} ${btn('切换账号', 'acctSwitch', false, false, 'small ghost')}</div>`;
 }
 function renderLobby() {
   const L = C.net.lobby;
@@ -1418,7 +1491,7 @@ function renderLobby() {
     match = `<div class="modes"><button class="mode" data-act="queue:training" ${S.queues.training ? '' : 'disabled'}><b>随机匹配 · 试玩</b><span>${S.queues.training ? (duo ? '2V2 · 3 轮 · 不计分 · 用当前阵容' : '2 轮 · 不计分 · 统一训练配置') : '试玩匹配已关闭'}</span></button><button class="mode primary" data-act="queue:formal" ${fDis ? 'disabled' : ''}><b>随机匹配 · 正式</b><span>${fNote}</span></button></div><div class="sep"></div><h3>房间码对战</h3><div class="row">${btn('创建试玩房', 'roomCreate:training')}${btn('创建正式房', 'roomCreate:formal', false, fDis)}</div><div class="row"><input id="joinCode" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="go" maxlength="4" placeholder="4 位房间码" aria-label="房间码" style="flex:1 1 120px">${btn('加入房间', 'roomJoin')}</div><div class="sep"></div><h3>人机练习 · 离线 · 不计分</h3><div class="row">${btn('人机练习', 'home')}${btn('示例残局 · 第 2 轮', 'resume')}</div><p class="sub" style="margin-top:12px">正式比赛也可能由主持人在后台统一开赛，届时本页会自动进入对局。</p>`;
   }
   const board = L.board.length ? `<div class="scroll"><table class="board"><thead><tr><th>#</th><th>队伍</th><th>场</th><th>胜</th><th>${S.rankBy === 'avg' ? '场均' : '总分'}</th></tr></thead><tbody>${L.board.map((r) => `<tr class="${r.me ? 'me' : ''}"><td>${r.rank}</td><td>${esc(r.name)}</td><td>${r.played}</td><td>${r.wins}</td><td>${S.rankBy === 'avg' ? r.avg : sign(r.total)}</td></tr>`).join('')}</tbody></table></div>` : S.boardPublic === false ? '<p class="empty">排行榜将由主持人在大屏统一公布。</p>' : '<p class="empty">暂无正式成绩。完成正式比赛后自动上榜（没有有效场次不进入排名）。</p>';
-  app.innerHTML = `<div class="lobby"><div class="panel"><p class="kicker">蓝方 · 本队</p><h2>${esc(T.name)}</h2><div class="credrow">队伍凭据 <b>${esc(T.cred)}</b> · 换设备时输入即可恢复本队</div><div class="stats"><div><b>${T.played}/${S.maxFormal}</b><span>正式场次</span></div><div><b>${rec ? sign(rec.total) : '—'}</b><span>累计总分</span></div><div><b>${rec ? rec.wins : 0}</b><span>胜场</span></div><div><b>${T.rank || '—'}</b><span>当前排名</span></div></div><div class="sep"></div>${duo ? Squad.lobbyPanel(L) : `<h3>赛前配置 · ${T.cfgLocked ? '<span class="state">已锁定</span>' : '<span class="risk">未锁定</span>'}</h3><div class="config">${cfgSelects(cfg, T.cfgLocked, 'l')}</div>${commander(cfg.t)}<p class="sub">网站决定保底防御；公开风险对所有对手公开，换取首轮额外 1 张攻击牌；战术决定候选结构和指挥官。正式赛前一次锁定，整场活动不再更改${T.cfgDefaulted ? '（本队超时未确认，已按默认配置锁定）' : ''}。试玩统一用校园教务系统 · 稳健配置 · 均衡型。</p>${T.cfgLocked ? '<div class="stamp">✓ 配置已锁定</div>' : btn('锁定配置（整场不可更改）', 'cfgLock', true)}`}</div><div class="panel"><div class="poolbox"><span>本场卡池：<b>${esc(P.name)}</b> · ${P.normal.length + P.high.length} 攻 ${P.def.length} 防</span>${btn('图鉴', 'codex:atk', false, false, 'small')}</div><h3>匹配对战</h3>${match}</div><div class="panel"><h3>排行榜 · 实时${S.locked ? ' · <span class="risk">已锁分</span>' : ''}</h3>${board}<p class="sub" style="margin-top:10px">在线 ${L.online} / ${L.teams} 支队伍${L.stage ? ` · 已进行 ${L.stage} 场统一赛程` : ''} · 排名＝基础积分 + 胜场奖励${S.rankBy === 'avg' ? '（当前按场均总积分）' : ''}</p></div></div>`;
+  app.innerHTML = `<div class="lobby"><div class="panel"><p class="kicker">蓝方 · 本队</p><h2>${esc(T.name)}</h2>${L.acct ? acctRows(L) : `<div class="credrow">队伍凭据 <b>${esc(T.cred)}</b> · 换设备时输入即可恢复本队</div>`}<div class="stats"><div><b>${T.played}/${S.maxFormal}</b><span>正式场次</span></div><div><b>${rec ? sign(rec.total) : '—'}</b><span>累计总分</span></div><div><b>${rec ? rec.wins : 0}</b><span>胜场</span></div><div><b>${T.rank || '—'}</b><span>当前排名</span></div></div><div class="sep"></div>${duo ? Squad.lobbyPanel(L) : `<h3>赛前配置 · ${T.cfgLocked ? '<span class="state">已锁定</span>' : '<span class="risk">未锁定</span>'}</h3><div class="config">${cfgSelects(cfg, T.cfgLocked, 'l')}</div>${commander(cfg.t)}<p class="sub">网站决定保底防御；公开风险对所有对手公开，换取首轮额外 1 张攻击牌；战术决定候选结构和指挥官。正式赛前一次锁定，整场活动不再更改${T.cfgDefaulted ? '（本队超时未确认，已按默认配置锁定）' : ''}。试玩统一用校园教务系统 · 稳健配置 · 均衡型。</p>${T.cfgLocked ? '<div class="stamp">✓ 配置已锁定</div>' : btn('锁定配置（整场不可更改）', 'cfgLock', true)}`}</div><div class="panel"><div class="poolbox"><span>本场卡池：<b>${esc(P.name)}</b> · ${P.normal.length + P.high.length} 攻 ${P.def.length} 防</span>${btn('图鉴', 'codex:atk', false, false, 'small')}</div><h3>匹配对战</h3>${match}</div><div class="panel"><h3>排行榜 · 实时${S.locked ? ' · <span class="risk">已锁分</span>' : ''}</h3>${board}<p class="sub" style="margin-top:10px">在线 ${L.online} / ${L.teams} 支队伍${L.stage ? ` · 已进行 ${L.stage} 场统一赛程` : ''} · 排名＝基础积分 + 胜场奖励${S.rankBy === 'avg' ? '（当前按场均总积分）' : ''}</p></div></div>`;
   updateQueueTime();
 }
 
@@ -1562,15 +1635,30 @@ function click(actName) {
       const name = (document.getElementById('teamName') || {}).value || '';
       const code = (document.getElementById('eventCode') || {}).value || '';
       if (!name.trim()) return toast('请输入队伍名称', 'err');
-      Net.send({ t: 'hello', role: 'team', name, code });
+      Net.send({ t: 'hello', role: 'team', name, code, acct: Acct.token() });
       break;
     }
     case 'credLogin': {
       const cred = (document.getElementById('credInput') || {}).value || '';
-      if (!cred.trim()) return toast('请输入队伍凭据', 'err');
-      Net.send({ t: 'hello', role: 'team', cred });
+      if (!cred.trim()) return toast(C.net.auth && C.net.auth.acct ? '请输入队伍邀请码' : '请输入队伍凭据', 'err');
+      Net.send({ t: 'hello', role: 'team', cred, acct: Acct.token() });
       break;
     }
+    case 'acctLogin': {
+      const user = ((document.getElementById('acctUser') || {}).value || '').trim();
+      const pass = (document.getElementById('acctPass') || {}).value || '';
+      if (!user || !pass) return toast('请输入用户名和密码', 'err');
+      Net.send({ t: 'hello', role: 'team', acctUser: user, acctPass: pass });
+      break;
+    }
+    case 'acctSwitch':
+      Acct.drop();
+      store.set(TOKEN_KEY, '');
+      Net.send({ t: 'hello', role: 'team' }); // 不带账号重新握手：回到登录页
+      break;
+    case 'teamLeave':
+      if (confirm('确定退出本队？退出后可以重新建队，或用邀请码加入别的队伍。')) Net.send({ t: 'teamLeave' });
+      break;
     case 'cfgLock': {
       const cfg = readCfg('l');
       const t = E.TACTICS[cfg.t], w = E.WEBSITES[cfg.w].name, r = E.RISKS[cfg.r].name;
@@ -1615,6 +1703,8 @@ app.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   if (e.target.id === 'teamName' || e.target.id === 'eventCode') click('login');
   if (e.target.id === 'credInput') click('credLogin');
+  if (e.target.id === 'acctUser') { const pw = document.getElementById('acctPass'); if (pw) pw.focus(); }
+  if (e.target.id === 'acctPass') click('acctLogin');
   if (e.target.id === 'joinCode') click('roomJoin');
 });
 document.getElementById('resetBtn').onclick = () => {

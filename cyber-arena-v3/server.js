@@ -36,6 +36,17 @@ const PUBLIC_URL = ((u) => (/^https?:\/\/[^\s/?#]+/i.test(u) ? u.replace(/\/*$/,
 let tunnelUrl = '';
 // 选手入口：固定公网地址 → 临时外网地址 → 局域网地址（大屏、后台凭据条、邀请链接都用第一个）
 const entries = () => [...new Set([PUBLIC_URL, tunnelUrl, ...LAN_ENTRY].filter(Boolean))];
+// 挂到答题系统下：用它的账号登录。ACCOUNT_API 是服务器端访问它接口的根地址，例如 http://127.0.0.1:3100
+const ACCOUNT_API = ((u) => (/^https?:\/\/[^\s?#]+$/i.test(u) ? u.replace(/\/+$/, '') : ''))(String(process.env.ACCOUNT_API || '').trim());
+const ACCOUNT_LABEL = String(process.env.ACCOUNT_LABEL || '').trim().slice(0, 12) || '答题系统'; // 页面上怎么称呼原网站
+const ACCOUNT_HOME = ((u) => (/^(https?:\/\/|\/)[^\s"'<>`]*$/i.test(u) ? u : ''))(String(process.env.ACCOUNT_HOME || '').trim()); // 原网站首页，登录页显示「去注册」，可省略
+// 子路径：反向代理把 /card/ 转过来却没有去掉前缀时，由服务器去掉。推荐在 Nginx 里去掉前缀，这一项就不用设
+const BASE_PATH = ((x) => (/^(\/[\w.~-]+)+$/.test(x) ? x : ''))(String(process.env.BASE_PATH || '').trim().replace(/\/+$/, ''));
+if (ACCOUNT_API && typeof fetch !== 'function') {
+  // 账号核对用 Node 自带的 fetch；缺了它，线上只会一直显示「暂时连不上」，不如启动时就说清楚
+  console.error(`用${ACCOUNT_LABEL}的账号登录（ACCOUNT_API）需要 Node.js 18 及以上，当前是 ${process.version}`);
+  process.exit(1);
+}
 
 /* ================= 数据与持久化 ================= */
 const db = {
@@ -283,11 +294,11 @@ function canSeat(c, team, seat) {
 function selfInfo(t, list) {
   const b = (list || board()).find((r) => r.id === t.id);
   const pub = db.settings.boardPublic;
-  return { id: t.id, name: t.name, cred: t.cred, cfg: t.cfg, cfgLocked: t.cfgLocked, cfgDefaulted: !!t.cfgDefaulted, lineup: t.lineup, lineupLocked: !!t.lineupLocked, lineupDefaulted: !!t.lineupDefaulted, byes: t.byes || 0, played: formalPlayed(t.id), rank: pub && b ? b.rank : 0, record: b ? Object.assign({}, b, { rank: pub ? b.rank : 0 }) : null };
+  return { id: t.id, name: t.name, cred: t.cred, members: ACCOUNT_API ? membersOf(t) : undefined, cfg: t.cfg, cfgLocked: t.cfgLocked, cfgDefaulted: !!t.cfgDefaulted, lineup: t.lineup, lineupLocked: !!t.lineupLocked, lineupDefaulted: !!t.lineupDefaulted, byes: t.byes || 0, played: formalPlayed(t.id), rank: pub && b ? b.rank : 0, record: b ? Object.assign({}, b, { rank: pub ? b.rank : 0 }) : null };
 }
 function publicSettings() {
   const s = db.settings;
-  return { queues: s.queues, maxFormal: s.maxFormal, rankBy: s.rankBy, locked: s.locked, timing: s.timing, timingDuo: s.timingDuo, needCode: !!s.eventCode, allowReg: s.allowReg, boardPublic: s.boardPublic, cfgPublic: s.cfgPublic, pool: s.pool, format: s.format, entry: entries()[0] || '', pub: !!(PUBLIC_URL || tunnelUrl) };
+  return { queues: s.queues, maxFormal: s.maxFormal, rankBy: s.rankBy, locked: s.locked, timing: s.timing, timingDuo: s.timingDuo, needCode: !!s.eventCode, allowReg: s.allowReg, boardPublic: s.boardPublic, cfgPublic: s.cfgPublic, pool: s.pool, format: s.format, entry: entries()[0] || '', pub: !!(PUBLIC_URL || tunnelUrl), acct: ACCOUNT_API ? ACCOUNT_LABEL : '' };
 }
 function queueOf(id) {
   for (const mode of ['training', 'formal']) {
@@ -312,6 +323,7 @@ function lobbyFor(t, b, c) {
     stage: db.stage,
     settings: publicSettings(),
     board: db.settings.boardPublic ? b.slice(0, 10).map((r) => ({ rank: r.rank, name: r.name, played: r.played, wins: r.wins, total: r.total, avg: r.avg, me: r.id === t.id })) : [],
+    acct: ACCOUNT_API ? { label: ACCOUNT_LABEL, home: ACCOUNT_HOME, user: pubAcct(c && c.acct), max: ACCT_MAX } : null,
   };
 }
 
@@ -567,6 +579,95 @@ function newTeam(name) {
 }
 const nameTaken = (name) => Object.values(db.teams).some((t) => t.name.toLowerCase() === name.toLowerCase());
 
+/* ================= 答题系统账号（设了 ACCOUNT_API 才启用） =================
+   认人：用户名 + 密码转给答题系统的登录接口（本服务器不保存密码），或者直接用答题系统签发的令牌（同域时浏览器里已有）。
+   认队：账号所在的队伍；没有队伍就建队，或者用队友给的邀请码（就是队伍凭据）加入，每队最多两个账号。 */
+const ACCT_MAX = 2;
+const ACCT_TTL = 5 * MIN; // 令牌的校验结果缓存 5 分钟，重连时不必每次都去问答题系统
+const acctCache = new Map();
+function acctPut(token, user) {
+  acctCache.delete(token);
+  acctCache.set(token, { user, until: Date.now() + ACCT_TTL });
+  if (acctCache.size > 5000) acctCache.delete(acctCache.keys().next().value);
+}
+async function acctCall(p, opt) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 6000);
+  try {
+    const r = await fetch(ACCOUNT_API + p, Object.assign({ signal: ctl.signal, redirect: 'error' }, opt));
+    let body = null;
+    try {
+      body = await r.json();
+    } catch (e) {
+      body = null;
+    }
+    return { status: r.status, body: body && typeof body === 'object' ? body : {} };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+// 只留比赛用得到的字段：账号 id、用户名、昵称、班级
+const acctUser = (u) =>
+  u && (typeof u.id === 'number' || typeof u.id === 'string') && typeof u.username === 'string' && u.username
+    ? { uid: String(u.id).slice(0, 40), username: u.username.slice(0, 40), nickname: cleanName(u.nickname) || cleanName(u.username), cls: cleanName(u.className) }
+    : null;
+const pubAcct = (a) => (a ? { username: a.username, nickname: a.nickname, cls: a.cls } : null);
+const acctMsg = (body, fallback) => String((body && (body.message || body.msg)) || fallback).slice(0, 60);
+async function acctVerify(m, ip) {
+  const down = { err: ACCOUNT_LABEL + '暂时连不上，请稍后再试' };
+  if (typeof m.acctUser === 'string' && m.acctUser.trim() && typeof m.acctPass === 'string') {
+    let r;
+    try {
+      r = await acctCall('/api/auth/login', {
+        method: 'POST',
+        headers: Object.assign({ 'Content-Type': 'application/json' }, ip ? { 'X-Forwarded-For': ip } : {}), // 答题系统按真实来源限制试错
+        body: JSON.stringify({ username: m.acctUser.trim().slice(0, 40), password: m.acctPass.slice(0, 128) }),
+      });
+    } catch (e) {
+      return down;
+    }
+    const d = r.body.data;
+    const user = r.status === 200 && r.body.code === 0 && d && typeof d.token === 'string' && d.token.length <= 2048 ? acctUser(d.user) : null;
+    if (user) {
+      acctPut(d.token, user);
+      return { user, token: d.token, raw: d.user, fresh: true };
+    }
+    if (r.status >= 500) return down;
+    return { err: acctMsg(r.body, '用户名或密码不正确'), bad: r.status !== 429 };
+  }
+  if (typeof m.acct === 'string' && m.acct && m.acct.length <= 2048) {
+    const hit = acctCache.get(m.acct);
+    if (hit && hit.until > Date.now()) return { user: hit.user, token: m.acct };
+    let r;
+    try {
+      r = await acctCall('/api/auth/me', { headers: { Authorization: 'Bearer ' + m.acct } });
+    } catch (e) {
+      return down;
+    }
+    const user = r.status === 200 && r.body.code === 0 ? acctUser(r.body.data) : null;
+    if (user) {
+      acctPut(m.acct, user);
+      return { user, token: m.acct };
+    }
+    acctCache.delete(m.acct);
+    if (r.status >= 500) return down;
+    return { err: '登录已过期，请重新登录', expired: true };
+  }
+  return { err: '' };
+}
+const teamOfUid = (uid) => Object.values(db.teams).find((t) => (t.members || []).some((x) => x.uid === uid)) || null;
+function addMember(team, a) {
+  team.members = Array.isArray(team.members) ? team.members : [];
+  const old = team.members.find((x) => x.uid === a.uid);
+  if (old) Object.assign(old, { username: a.username, nickname: a.nickname, cls: a.cls });
+  else team.members.push({ uid: a.uid, username: a.username, nickname: a.nickname, cls: a.cls, at: Date.now() });
+}
+const membersOf = (t) => (t.members || []).map((x) => ({ username: x.username, nickname: x.nickname, cls: x.cls }));
+function acctAuth(c, msg, extra) {
+  const st = db.settings;
+  return { t: 'auth', msg, needCode: !!st.eventCode, allowReg: st.allowReg, closed: st.closed, acct: Object.assign({ label: ACCOUNT_LABEL, home: ACCOUNT_HOME, user: pubAcct(c.acct), max: ACCT_MAX }, extra) };
+}
+
 /* ================= 消息处理 ================= */
 function onHello(c, m) {
   if (m.flow === 1) c.flow = true; // 客户端会对快照回确认，按确认节奏推送
@@ -594,6 +695,11 @@ function onHello(c, m) {
   const st = db.settings;
   const authInfo = (msg) => ({ t: 'auth', msg, needCode: !!st.eventCode, allowReg: st.allowReg, closed: st.closed });
   if (st.closed) return send(c, authInfo('活动入口已关闭，感谢参与！'));
+  if (ACCOUNT_API)
+    return void acctHello(c, m).catch((e) => {
+      audit('error', { err: String((e && e.stack) || e).slice(0, 500) });
+      send(c, acctAuth(c, '登录处理失败，请重试'));
+    });
   let team = null;
   if (typeof m.token === 'string' && m.token) team = Object.values(db.teams).find((t) => safeEq(t.token, m.token)) || null;
   // 凭据和活动口令按来源 IP 限制试错次数（令牌是长随机串，不计）
@@ -623,6 +729,11 @@ function onHello(c, m) {
     save();
   }
   if (!team) return send(c, authInfo(''));
+  enterTeam(c, m, team);
+}
+
+/** 进入队伍：认领座位，发欢迎和大厅；有进行中的对局就恢复 */
+function enterTeam(c, m, team) {
   const taken = seatsOf(team);
   c.role = 'team';
   c.teamId = team.id;
@@ -641,6 +752,71 @@ function onHello(c, m) {
   markLobby();
 }
 
+/** 账号模式的握手：先认人（答题系统账号），再认队（账号所在的队伍；没有就建队，或者用邀请码加入） */
+async function acctHello(c, m) {
+  const st = db.settings;
+  const seq = (c.helloSeq = (c.helloSeq || 0) + 1);
+  const key = ipKey(c.ip);
+  const info = (msg, extra) => acctAuth(c, msg, extra);
+  const failed = (msg) => {
+    const w = c.local ? 0 : loginFails.hit(key);
+    if (w) audit('login.locked', { ip: c.ip });
+    return send(c, info(w ? lockMsg(w) : msg));
+  };
+  const pw = typeof m.acctUser === 'string' && !!m.acctUser.trim();
+  const wait = c.local ? 0 : loginFails.left(key);
+  if (wait && (pw || m.cred || m.name)) return send(c, info(lockMsg(wait)));
+  const v = await acctVerify(m, c.ip);
+  if (seq !== c.helloSeq || !conns.has(c)) return; // 等待期间连接断了，或者又发来了新的握手
+  if (c.role === 'team') {
+    // 同一台设备重新登录（切换账号等）：先离开原来的队伍
+    c.role = '';
+    c.teamId = '';
+    c.seat = -1;
+    markLobby();
+  }
+  if (!v.user) {
+    c.acct = null;
+    if (pw && v.bad) {
+      audit('acct.fail', { ip: c.ip });
+      return failed(v.err);
+    }
+    return send(c, info(v.err || '', { expired: !!v.expired }));
+  }
+  c.acct = v.user;
+  if (v.fresh) {
+    audit('acct.login', { user: v.user.username, ip: c.ip });
+    send(c, { t: 'acct', token: v.token, user: v.raw }); // 浏览器存起来，同域时回到答题系统也是登录状态
+  }
+  let team = teamOfUid(v.user.uid);
+  if (team) addMember(team, v.user); // 昵称、班级跟着答题系统更新
+  if (!team && m.cred) {
+    const cred = String(m.cred).trim().toUpperCase();
+    const t = Object.values(db.teams).find((x) => x.cred === cred) || null;
+    if (!t) return failed('邀请码无效，请核对后重试');
+    if ((t.members || []).length >= ACCT_MAX) return send(c, info(`这支队伍已经有 ${ACCT_MAX} 个账号了`));
+    addMember(t, v.user);
+    audit('team.join', { team: t.name, user: v.user.username });
+    save();
+    team = t;
+  }
+  if (!team && m.name) {
+    if (!st.allowReg) return send(c, info('本场活动由后台统一建队，请向主持人要队伍邀请码'));
+    if (st.eventCode && String(m.code || '').trim() !== st.eventCode) return failed('活动口令不正确');
+    const name = cleanName(m.name);
+    if (!name) return send(c, info('请输入 1–16 个字的队伍名称'));
+    if (nameTaken(name)) return send(c, info('队名已被使用，换一个吧；如果是本队，请向队友要邀请码'));
+    if (!c.local && regHits.left(key)) return send(c, info('新建队伍过于频繁，请稍后再试'));
+    if (!c.local) regHits.hit(key);
+    team = newTeam(name);
+    addMember(team, v.user);
+    audit('team.create', { team: name, user: v.user.username });
+    save();
+  }
+  if (!team) return send(c, info(''));
+  enterTeam(c, m, team);
+}
+
 function sanitizeAction(a) {
   a = a && typeof a === 'object' ? a : {};
   const str = (v) => (typeof v === 'string' ? v.slice(0, 32) : undefined);
@@ -653,6 +829,26 @@ function onTeam(c, m) {
   if (!team) return;
   const room = db.rooms[team.room];
   switch (m.t) {
+    case 'teamLeave': {
+      // 账号模式：在大厅里退出队伍（房间、对局或匹配中不行）；最后一人退出、且没有对局记录时解散队伍
+      if (!ACCOUNT_API || !c.acct) return;
+      if (busy(team) || queueOf(team.id)) return send(c, { t: 'error', msg: '房间、对局或匹配中不能退出队伍' });
+      const uid = c.acct.uid;
+      team.members = (team.members || []).filter((x) => x.uid !== uid);
+      const gone = !team.members.length && !db.matches.some((x) => x.teams.includes(team.id));
+      audit(gone ? 'team.dissolve' : 'team.leave', { team: team.name, user: c.acct.username });
+      if (gone) delete db.teams[team.id];
+      save();
+      for (const o of conns) {
+        if (o.role !== 'team' || o.teamId !== team.id || !(gone || (o.acct && o.acct.uid === uid))) continue;
+        o.role = '';
+        o.teamId = '';
+        o.seat = -1;
+        send(o, acctAuth(o, gone ? '队伍已解散' : '已退出队伍'));
+      }
+      markLobby();
+      return;
+    }
     case 'cfg': {
       if (team.cfgLocked) return send(c, { t: 'error', msg: '配置已锁定，整场活动不更改' });
       team.cfg = E.normCfg(m.cfg);
@@ -1008,10 +1204,11 @@ function adminSnapshot() {
     version: VERSION,
     stage: db.stage,
     settings: Object.assign({}, db.settings, { adminKey: undefined }),
+    acct: ACCOUNT_API ? ACCOUNT_LABEL : '',
     trainingCount: db.trainingCount,
     teams: Object.values(db.teams).map((t) => {
       const r = db.rooms[t.room];
-      return { id: t.id, name: t.name, cred: t.cred, online: online(t.id), cfg: t.cfg, cfgLocked: t.cfgLocked, cfgDefaulted: !!t.cfgDefaulted, lineup: t.lineup, lineupLocked: !!t.lineupLocked, lineupDefaulted: !!t.lineupDefaulted, seats: seatsOf(t), room: r ? { mode: r.mode, status: r.status, code: r.code } : null, byes: t.byes || 0, tbyes: t.tbyes || 0, played: formalPlayed(t.id), queue: queueOf(t.id) };
+      return { id: t.id, name: t.name, cred: t.cred, members: membersOf(t), online: online(t.id), cfg: t.cfg, cfgLocked: t.cfgLocked, cfgDefaulted: !!t.cfgDefaulted, lineup: t.lineup, lineupLocked: !!t.lineupLocked, lineupDefaulted: !!t.lineupDefaulted, seats: seatsOf(t), room: r ? { mode: r.mode, status: r.status, code: r.code } : null, byes: t.byes || 0, tbyes: t.tbyes || 0, played: formalPlayed(t.id), queue: queueOf(t.id) };
     }),
     rooms: Object.values(db.rooms).map((r) => ({
       id: r.id, code: r.code, mode: r.mode, status: r.status, stage: r.stage, pausedBy: r.pausedBy, reason: r.reason,
@@ -1181,7 +1378,8 @@ function onData(c, chunk) {
 
 function onUpgrade(req, socket) {
   const key = req.headers['sec-websocket-key'];
-  if (req.url.split('?')[0] !== '/ws' || !key || String(req.headers.upgrade).toLowerCase() !== 'websocket') {
+  const up = req.url.split('?')[0];
+  if ((BASE_PATH && up.startsWith(BASE_PATH + '/') ? up.slice(BASE_PATH.length) : up) !== '/ws' || !key || String(req.headers.upgrade).toLowerCase() !== 'websocket') {
     socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
     return;
   }
@@ -1236,6 +1434,13 @@ const server = http.createServer((req, res) => {
     res.writeHead(400, HEADERS);
     return res.end('bad request');
   }
+  if (BASE_PATH && p === BASE_PATH) {
+    // 子路径要带结尾斜杠，页面里的相对地址才对
+    const q = req.url.indexOf('?');
+    res.writeHead(301, Object.assign({ Location: BASE_PATH + '/' + (q >= 0 ? req.url.slice(q) : '') }, HEADERS));
+    return res.end();
+  }
+  if (BASE_PATH && p.startsWith(BASE_PATH + '/')) p = p.slice(BASE_PATH.length);
   if (p === '/api/health') {
     res.writeHead(200, Object.assign({ 'Content-Type': 'application/json' }, HEADERS));
     return res.end(JSON.stringify({ ok: true, version: VERSION, teams: Object.keys(db.teams).length, online: onlineTeams() }));
@@ -1312,6 +1517,8 @@ server.listen(PORT, HOST, () => {
   console.log(`  本机    http://localhost:${PORT}/`);
   console.log(`  数据    ${DATA_DIR}`);
   if (PUBLIC_URL) console.log(`  公网    ${PUBLIC_URL}`);
+  if (ACCOUNT_API) console.log(`  账号    用${ACCOUNT_LABEL}的账号登录（${ACCOUNT_API}）`);
+  if (BASE_PATH) console.log(`  子路径  ${BASE_PATH}/`);
   if (NO_ART) console.log('  形象    已隐藏（--no-art）');
   console.log('');
   save();

@@ -218,10 +218,12 @@ input[type=text],input[type=password],input[type=number],select,textarea{font-si
 </div>
 <div class="print" id="print"></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
-<script src="/kb.js"></script>
-<script src="/engine.js"></script>
-<script src="/duo.js"></script>
+<script src="kb.js"></script>
+<script src="engine.js"></script>
+<script src="duo.js"></script>
 <script>
+const wsUrl = () => { const u = new URL('ws', location.href); u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:'; u.search = ''; u.hash = ''; return u.href; };
+const appBase = () => new URL('./', location.href).href;
 'use strict';
 const E = window.ArenaEngine;
 const DUO_PHASES = ['draw', 'attack', 'defense', 'result']; // 2V2 赛制的四个限时阶段（第 1 轮没有抽卡）
@@ -246,7 +248,7 @@ const sw = (key, on, title, note) => `<div class="toggle"><div>${title}${note ? 
 /* ---------- 连接 ---------- */
 function connect() {
   conn(false, '连接中');
-  const ws = (A.ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'));
+  const ws = (A.ws = new WebSocket(wsUrl()));
   ws.onopen = () => { A.retry = 0; conn(true, '已连接'); if (A.key) hello(); else showLogin(''); };
   // 后台快照是完整状态：收到就回确认，服务器按确认节奏推送（外网慢时不积压）
   ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (err) { return; } if (m.t === 'admin') ws.send('{"t":"ack"}'); onMsg(m); };
@@ -374,10 +376,10 @@ function renderTeams() {
   const s = A.snap;
   if (!s.teams.length) return setHTML($('#teamsTable'), '<p class="sub">还没有队伍。可以在左侧批量创建，或让各队在选手端自助注册。</p>');
   const teams = s.teams.slice().sort((a, b) => b.online - a.online || a.name.localeCompare(b.name, 'zh'));
-  setHTML($('#teamsTable'), `<table><thead><tr><th>队伍</th><th>凭据</th><th>${isDuo() ? '2V2 阵容' : '配置'}</th><th class="num">正式场次</th><th class="num">轮空</th><th>当前</th><th>操作</th></tr></thead><tbody>${teams.map((t) => {
+  setHTML($('#teamsTable'), `<table><thead><tr><th>队伍</th><th>${A.snap && A.snap.acct ? '邀请码' : '凭据'}</th><th>${isDuo() ? '2V2 阵容' : '配置'}</th><th class="num">正式场次</th><th class="num">轮空</th><th>当前</th><th>操作</th></tr></thead><tbody>${teams.map((t) => {
     const now = t.room ? `${t.room.mode === 'formal' ? '正式' : '试玩'} · ${STATUS[t.room.status] || t.room.status}${t.room.code ? ` · 房间码 ${esc(t.room.code)}` : ''}` : t.queue ? `排队中（${t.queue.mode === 'formal' ? '正式' : '试玩'}）` : '大厅';
     const lock = t.cfgLocked ? (t.cfgDefaulted ? '<span class="chip warn">默认锁定</span>' : '<span class="chip ok">已锁定</span>') : '<span class="chip muted">未锁定</span>';
-    return `<tr><td><span class="dot ${t.online ? 'on' : ''}"></span>${esc(t.name)}</td><td class="cred">${esc(t.cred)}</td><td>${isDuo() ? lineupCell(t) : `${lock}<br><span style="font-size:11.5px">${cfgLine(t.cfg)}</span>`}</td><td class="num">${t.played}/${s.settings.maxFormal}</td><td class="num">${t.byes}<span class="muted"> / 试玩 ${t.tbyes}</span></td><td>${now}</td><td style="white-space:nowrap">${t.cfgLocked ? btn('解锁配置', 'unlock:' + t.id) : ''} ${btn('删除', 'remove:' + t.id, 'danger', t.played > 0 || !!(t.room && ['waiting', 'live', 'paused'].includes(t.room.status)))}</td></tr>`;
+    return `<tr><td><span class="dot ${t.online ? 'on' : ''}"></span>${esc(t.name)}${t.members && t.members.length ? `<br><span style="font-size:11.5px;color:var(--muted)">${t.members.map((x) => esc(x.nickname) + (x.cls ? '·' + esc(x.cls) : '')).join('、')}</span>` : ''}</td><td class="cred">${esc(t.cred)}</td><td>${isDuo() ? lineupCell(t) : `${lock}<br><span style="font-size:11.5px">${cfgLine(t.cfg)}</span>`}</td><td class="num">${t.played}/${s.settings.maxFormal}</td><td class="num">${t.byes}<span class="muted"> / 试玩 ${t.tbyes}</span></td><td>${now}</td><td style="white-space:nowrap">${t.cfgLocked ? btn('解锁配置', 'unlock:' + t.id) : ''} ${btn('删除', 'remove:' + t.id, 'danger', t.played > 0 || !!(t.room && ['waiting', 'live', 'paused'].includes(t.room.status)))}</td></tr>`;
   }).join('')}</tbody></table>`);
 }
 
@@ -514,7 +516,7 @@ $('#setForm').addEventListener('submit', (e) => {
 
 async function exportFile(kind) {
   try {
-    const res = await fetch('/api/export/' + kind, { headers: { 'x-admin-key': A.key } });
+    const res = await fetch('api/export/' + kind, { headers: { 'x-admin-key': A.key } });
     if (!res.ok) throw new Error(res.status === 403 ? '口令无效' : 'HTTP ' + res.status);
     const blob = await res.blob();
     const a = document.createElement('a');
@@ -532,8 +534,8 @@ async function exportFile(kind) {
 function printCreds() {
   const s = A.snap;
   if (!s.teams.length) return toast('还没有队伍', true);
-  const entry = (s.entry && s.entry.length && /^(localhost|127\.|\[::1\])/.test(location.hostname)) ? s.entry[0] : location.origin + '/';
-  $('#print').innerHTML = s.teams.slice().sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((t) => `<div class="slip">CYBER ARENA · 队伍凭据<b>${esc(t.name)}</b><div class="c">${esc(t.cred)}</div>选手入口：${esc(entry)}<br>打开入口 → 已有队伍凭据 → 输入上方 6 位凭据。请勿外传。</div>`).join('');
+  const entry = (s.entry && s.entry.length && /^(localhost|127\.|\[::1\])/.test(location.hostname)) ? s.entry[0] : appBase();
+  $('#print').innerHTML = s.teams.slice().sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((t) => `<div class="slip">CYBER ARENA · ${s.acct ? '队伍邀请码' : '队伍凭据'}<b>${esc(t.name)}</b><div class="c">${esc(t.cred)}</div>选手入口：${esc(entry)}<br>打开入口 → 已有队伍凭据 → 输入上方 6 位凭据。请勿外传。</div>`).join('');
   window.print();
 }
 

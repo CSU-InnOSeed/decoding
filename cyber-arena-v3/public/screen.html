@@ -204,7 +204,7 @@ main{display:grid;grid-template-columns:minmax(0,2.15fr) minmax(0,1fr);gap:1.6vw
     <div class="idle" id="idle" hidden>
       <div class="lineup" id="lineup"></div>
       <p class="kicker">CYBER ARENA · 网络攻防卡牌</p><h1>守住你的数字疆域。</h1>
-      <p>用手机或电脑浏览器打开选手入口，创建队伍或输入队伍凭据：</p>
+      <p id="entryTip">用手机或电脑浏览器打开选手入口，创建队伍或输入队伍凭据：</p>
       <div class="entry" id="entry">—</div>
       <div class="istats"><div><b id="iOnline">—</b><span>在线队伍</span></div><div><b id="iReady">—</b><span>配置已锁定</span></div><div><b id="iStage">—</b><span>已进行正式场次</span></div></div>
     </div>
@@ -218,10 +218,12 @@ main{display:grid;grid-template-columns:minmax(0,2.15fr) minmax(0,1fr);gap:1.6vw
 <div class="credit">角色立绘：抖音号 Mao920_YH_02「AI 娘形象对照图」（网友同人创作，与各模型公司无关）· 卡牌效果依据 MITRE ATT&amp;CK、OWASP 等公开知识库</div>
 </div>
 <div class="banner" id="banner" hidden><div><b></b><span></span></div></div>
-<script src="/kb.js"></script>
-<script src="/engine.js"></script>
-<script src="/duo.js"></script>
+<script src="kb.js"></script>
+<script src="engine.js"></script>
+<script src="duo.js"></script>
 <script>
+const wsUrl = () => { const u = new URL('ws', location.href); u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:'; u.search = ''; u.hash = ''; return u.href; };
+const appBase = () => new URL('./', location.href).href;
 'use strict';
 const E = window.ArenaEngine;
 const D = window.ArenaDuo;
@@ -229,7 +231,7 @@ const KB = E.KB;
 // 2V2 角色：只显示角色称号，不出现任何模型名称
 const duoName = (cid) => (D.BY_ID[cid] || {}).name || '';
 const artOn = () => document.documentElement.dataset.art !== '0';
-const faceOf = (cid) => (artOn() && D.BY_ID[cid] ? `background-image:url('/assets/chars/${cid}-face.webp?r31')` : '');
+const faceOf = (cid) => (artOn() && D.BY_ID[cid] ? `background-image:url('assets/chars/${cid}-face.webp?r31')` : '');
 const teamLocked = (tm) => (tm.chars ? tm.chars.some((c) => c.alive) && tm.chars.every((c) => !c.alive || c.locked) : !!tm.locked);
 const $ = (s) => document.querySelector(s);
 // 从角色形象对照图里取一块区域做立绘（元素宽高比要和区域一致）
@@ -265,7 +267,7 @@ const prev = new Map();
 let retry = 0;
 function connect() {
   setConn(false, '连接中');
-  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  const ws = new WebSocket(wsUrl());
   ws.onopen = () => { retry = 0; ws.send(JSON.stringify({ t: 'hello', role: 'screen', flow: 1 })); setConn(true, '直播中'); };
   ws.onmessage = (e) => {
     let m;
@@ -319,7 +321,8 @@ function renderRooms() {
   box.classList.toggle('dense', rooms.length > 6);
   box.classList.toggle('xl', rooms.length <= 2);
   box.classList.toggle('lg', rooms.length > 2 && rooms.length <= 4);
-  const entry = (s.entry && s.entry.length && /^(localhost|127\.|\[::1\])/.test(location.hostname)) ? s.entry[0] : location.origin + '/';
+  const entry = (s.entry && s.entry.length && /^(localhost|127\.|\[::1\])/.test(location.hostname)) ? s.entry[0] : appBase();
+  if (s.settings && s.settings.acct) $('#entryTip').textContent = `用手机或电脑浏览器打开选手入口，用${s.settings.acct}的账号登录，建队或输入队友的邀请码：`;
   setHTML($('#entry'), `${esc(entry)}${s.entry && s.entry.length > 1 ? `<small>其他地址：${s.entry.slice(1).map(esc).join('　')}</small>` : ''}`);
   $('#iOnline').textContent = `${s.online}/${s.teams}`;
   $('#iReady').textContent = `${s.ready}/${s.teams}`;
