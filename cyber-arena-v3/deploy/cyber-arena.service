@@ -6,7 +6,8 @@
 #   3. 按需修改下面的 Environment，然后：
 #        sudo systemctl daemon-reload
 #        sudo systemctl enable --now cyber-arena
-#   4. 首次启动的管理口令在日志里：sudo journalctl -u cyber-arena -n 30
+#   4. 管理口令：推荐按下面的说明用 EnvironmentFile 指定 ADMIN_KEY。不指定时首次启动随机生成，保存在数据目录的 arena.json
+#      （settings.adminKey）；作为服务运行时日志里只提示位置，不打印口令
 #
 # 说明：本模板按 systemd 常规写法编写，尚未在真实云服务器上验证；上线前请先自己走一遍。
 
@@ -26,10 +27,14 @@ Environment=HOST=127.0.0.1
 Environment=DATA_DIR=/var/lib/cyber-arena
 StateDirectory=cyber-arena
 DynamicUser=yes
+# 数据目录和服务新建的文件只允许本服务读写（里面有管理口令、队伍凭据和成绩）
+StateDirectoryMode=0700
+UMask=0077
 # 对外地址：大屏、凭据条和邀请链接都用它（换成你的域名或 http://公网IP:8080/）
 #Environment=PUBLIC_URL=https://arena.example.com/
-# 固定管理口令（不设则首次启动随机生成，见日志）；请用足够长的随机串
-#Environment=ADMIN_KEY=
+# 固定管理口令（不设则首次启动随机生成，保存在数据目录的 arena.json）；请用足够长的随机串。
+# 推荐写进只有 root 能读的文件（权限 600，内容一行 ADMIN_KEY=...），再取消下一行注释；不要直接写在本文件里
+#EnvironmentFile=/etc/cyber-arena/env
 # 角色形象未获作者授权时，取消下一行注释即可隐藏形象
 #Environment=ART=off
 Restart=always

@@ -156,6 +156,9 @@ test.before(async () => {
   for (let i = 0; i < 40 && !/账号/.test(serverOut); i++) await new Promise((r) => setTimeout(r, 50));
   assert.match(serverOut, /账号.*答题系统/);
   assert.match(serverOut, /子路径\s+\/card\//);
+  // 作为服务运行（输出不是终端）时，管理口令不进日志
+  assert.ok(!serverOut.includes(KEY), '启动日志里出现了管理口令');
+  assert.match(serverOut, /管理口令：见环境变量 ADMIN_KEY/);
 });
 test.after(async () => {
   if (server && server.exitCode === null) {

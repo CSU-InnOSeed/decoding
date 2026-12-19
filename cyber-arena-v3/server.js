@@ -1512,7 +1512,9 @@ server.listen(PORT, HOST, () => {
   console.log(`\nCYBER ARENA 联机服务器 v${VERSION} 已启动`);
   console.log(`  选手端  ${base}/`);
   console.log(`  大屏    ${base}/screen`);
-  console.log(`  后台    ${base}/admin   管理口令：${db.settings.adminKey}`);
+  // 在终端里直接运行时显示管理口令；作为服务在后台运行（systemd、PM2 等，输出写进日志）时只提示保管位置，口令不进日志
+  const keyNote = process.stdout.isTTY ? `管理口令：${db.settings.adminKey}` : process.env.ADMIN_KEY ? '管理口令：见环境变量 ADMIN_KEY' : `管理口令：保存在 ${DB_FILE} 的 settings.adminKey`;
+  console.log(`  后台    ${base}/admin   ${keyNote}`);
   if (addrs.length > 1) console.log(`  其他网卡地址：${addrs.slice(1).join('、')}`);
   console.log(`  本机    http://localhost:${PORT}/`);
   console.log(`  数据    ${DATA_DIR}`);

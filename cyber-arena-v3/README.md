@@ -18,15 +18,17 @@
 
 | 内容 | 获取方式 |
 | --- | --- |
+| 在线入口 | <https://decoding.nanocamp.club/card/>：答题系统网站上的 2V2 入口，答题系统首页和登录页的「网络攻防卡牌 · 2V2」按钮也能进；用答题系统的账号和密码登录，不用下载 |
 | GitHub 仓库 | <https://github.com/CSU-InnOSeed/decoding> 的 [`cyber-arena-v3/`](https://github.com/CSU-InnOSeed/decoding/tree/main/cyber-arena-v3) 文件夹（公开，v3.1.0 起在这里发布）；v3.0.0 及更早的版本和完整提交历史在 <https://github.com/xinbenxiangyang/cyber-arena>（私有仓库，需用有权限的账号登录） |
-| 下载 v3.2.0（最新） | [Releases · v3.2.0](https://github.com/CSU-InnOSeed/decoding/releases/tag/v3.2.0)：`cyber-arena-v3.2.0.zip`（完整发布包：源码 + 立绘 + 3D 渲染风格角色立绘 + 卡面和场景贴图 + 离线单文件版 + 部署模板 + 测试 + 文档，不含运行数据和原始角色卡）、`cyber-arena-offline.html`（离线单文件版，已内联知识库、2V2 规则、全息舞台、全部立绘和卡面贴图，约 5.4 MB，双击打开即可人机练习 2V2，不需要服务器） |
+| 下载 v3.2.1（最新） | [Releases · v3.2.1](https://github.com/CSU-InnOSeed/decoding/releases/tag/v3.2.1)：`cyber-arena-v3.2.1.zip`（完整发布包：源码 + 立绘 + 3D 渲染风格角色立绘 + 卡面和场景贴图 + 离线单文件版 + 部署模板 + 测试 + 文档，不含运行数据和原始角色卡）、`cyber-arena-offline.html`（离线单文件版，已内联知识库、2V2 规则、全息舞台、全部立绘和卡面贴图，约 5.4 MB，双击打开即可人机练习 2V2，不需要服务器） |
+| 历史版本 v3.2.0 | [Releases · v3.2.0](https://github.com/CSU-InnOSeed/decoding/releases/tag/v3.2.0)：答题系统入口版首发；作为服务运行时，日志里会打印管理口令 |
 | 历史版本 v3.1.0 | [Releases · v3.1.0](https://github.com/CSU-InnOSeed/decoding/releases/tag/v3.1.0)：保卫服务器版，只能用队伍凭据登录，要独占一个域名或端口，不能挂在子路径下 |
 | 历史版本 v3.0.0 | [Releases · v3.0.0](https://github.com/xinbenxiangyang/cyber-arena/releases/tag/v3.0.0)：2V2 组队版，伤害打在各名队员的防线值上，队员会被击破下线；立绘是从角色卡抠出的平面图 |
 | 历史版本 v2.2.0 | [Releases · v2.2.0](https://github.com/xinbenxiangyang/cyber-arena/releases/tag/v2.2.0)：外网联机版，只有经典 1V1 赛制 |
 | 历史版本 v2.1.0 | [Releases · v2.1.0](https://github.com/xinbenxiangyang/cyber-arena/releases/tag/v2.1.0)：纯形象版，只能在同一局域网联机 |
 | 历史版本 v2.0.0 | [Releases · v2.0.0](https://github.com/xinbenxiangyang/cyber-arena/releases/tag/v2.0.0)：知识库卡牌版，界面上标注各角色对应的 AI 名字 |
 | 历史版本 v1.0.0 | [Releases · v1.0.0](https://github.com/xinbenxiangyang/cyber-arena/releases/tag/v1.0.0)：深色网安风格，方案书 6 攻 6 防一一对应 |
-| 自行构建 | `npm run pack` 生成 `release/cyber-arena-v3.2.0.zip`；`npm run build:offline` 只生成 `dist/cyber-arena-offline.html` |
+| 自行构建 | `npm run pack` 生成 `release/cyber-arena-v3.2.1.zip`；`npm run build:offline` 只生成 `dist/cyber-arena-offline.html` |
 
 ## 版本变化
 
@@ -40,6 +42,16 @@
 | v3.0.0 | 2026-12-14 | 2V2 组队版 | 默认赛制改为 2V2 组队攻防：8 名角色、2.5D 全息立牌选角和对战场地、对战页面重做、两台设备组队或一台设备操控两人；经典 1V1 保留，见下 |
 | v3.1.0 | 2026-12-17 | 保卫服务器版 | 2V2 改为两人共同守护一台服务器：抽卡三选一、持续效果和防火墙、场上道具与特效、3D 渲染风格立绘、新卡面；经典 1V1 不变，见下 |
 | v3.2.0 | 2026-12-19 | 答题系统入口版 | 可以挂在答题系统网站下作为一个入口（子路径），用答题系统的账号和密码登录、按账号组队；规则、知识库和立绘不变，见下 |
+| v3.2.1 | 2026-12-19 | 答题系统入口版（加固） | 上线前的加固：作为服务运行时日志里不打印管理口令，部署模板收紧数据目录权限，nginx 片段只转发核实过的来源地址；功能不变，见下 |
+
+### v3.2.1 相对 v3.2.0 的变化
+
+上线前 ChatGPT 复核了服务器配置，按它的建议做了加固，功能和规则不变：
+
+- **管理口令不进日志**：在终端里直接运行时照常显示口令；作为服务在后台运行时（systemd、PM2 等，输出写进日志）只提示口令保存在哪里。
+- **部署模板**：`deploy/cyber-arena.service` 加上 `StateDirectoryMode=0700` 和 `UMask=0077`，数据目录只有本服务能读写；管理口令推荐写进只有 root 能读的 `EnvironmentFile`。
+- **nginx 片段**：`deploy/nginx-card-subpath.conf` 改为用 `$remote_addr` 覆盖 `X-Forwarded-For`，并加上 `X-Real-IP`，不保留客户端自带的转发链。
+- 测试里补上「启动日志里不出现管理口令」的检查，仍是 56 项。
 
 ### v3.2.0 相对 v3.1.0 的变化
 
@@ -498,18 +510,23 @@ npm start
 终端会打印三个地址和后台管理口令，例如：
 
 ```
-CYBER ARENA 联机服务器 v3.2.0 已启动
+CYBER ARENA 联机服务器 v3.2.1 已启动
   选手端  http://<本机局域网IP>:8080/
   大屏    http://<本机局域网IP>:8080/screen
   后台    http://<本机局域网IP>:8080/admin   管理口令：<首次启动随机生成>
 ```
 
 - 选手手机连同一个 Wi-Fi，打开「选手端」地址；大屏电脑打开 `/screen` 后按 F 全屏；主持人打开 `/admin` 输入管理口令。
-- 管理口令首次启动时随机生成，保存在 `data/arena.json`；也可用环境变量 `ADMIN_KEY` 指定。
+- 管理口令首次启动时随机生成，保存在 `data/arena.json`；也可用环境变量 `ADMIN_KEY` 指定。作为服务在后台运行时（systemd、PM2 等），日志里不打印口令，只提示保存位置。
 - macOS 首次启动时如弹出「是否允许 node 接受传入网络连接」，需要选择允许，否则手机连不上。
 - 默认赛制是 2V2 组队：队伍进大厅后，点队员 A、B 的角色位打开 3D 选角，各选一名角色，正式比赛前锁定阵容。一台手机就能操控两名队员；第二台设备用同一队伍凭据登录后，可以认领其中一名。
 - 第一次玩可以先在选手端首页点「图鉴与规则」，认识十位角色形象和全部卡牌。
 - 不在同一个 Wi-Fi 的队伍要联机，见「外网联机」。
+
+### 从 v3.2.0 升级
+
+- 直接替换代码，`data/` 不用动，替换后要**重启服务器**。
+- 已经作为服务运行过 v3.2.0 的，日志里可能留着当时打印的管理口令。升级后建议换一个新口令（用 `ADMIN_KEY` 指定），旧口令随之作废。
 
 ### 从 v3.1 升级
 
@@ -549,7 +566,7 @@ CYBER ARENA 联机服务器 v3.2.0 已启动
 | `CLOUDFLARED` | `cloudflared` | cloudflared 程序路径（不在 PATH 里时指定） |
 | `ACCOUNT_API` | 空 | 答题系统接口的根地址，如 `http://127.0.0.1:3100`。设置后改为用答题系统的账号登录、按账号组队，见「外网联机 · 方式三」 |
 | `ACCOUNT_LABEL` | `答题系统` | 页面上怎么称呼原网站（最多 12 个字） |
-| `ACCOUNT_HOME` | 空 | 原网站的登录或注册页地址，如 `/login.html`；设置后登录页显示「还没有账号？去答题系统注册」 |
+| `ACCOUNT_HOME` | 空 | 原网站的登录或注册页地址，如 `/login.html?reg=1&next=/card/`（答题系统的登录页：直接打开注册，注册后回到卡牌）；设置后登录页显示「还没有账号？去答题系统注册」 |
 | `BASE_PATH` | 空 | 子路径前缀，如 `/card`。只在反向代理转发时去不掉前缀才需要；按 `deploy/nginx-card-subpath.conf` 配置时不用设 |
 
 命令行参数：`--tunnel`（申请临时外网地址，`npm run online` 就是它）、`--no-art`（隐藏角色形象）。`npm run online -- --no-art` 可以同时使用。
@@ -822,6 +839,13 @@ cyber-arena/
 ```
 
 ## 开发历程
+
+### v3.2.1（2026-12-19）
+
+1. **复核**：ChatGPT 只读核对了线上配置。答题系统所在的站点没有统一的安全响应头（CSP），`/card/` 不用另外覆盖；答题系统的登录页 `/login.html` 带「同学注册」，加上 `?reg=1&next=/card/` 会直接打开注册，注册后回到卡牌。
+2. **加固**（按它的建议）：作为服务运行时管理口令不再写进日志；部署模板收紧数据目录权限；nginx 片段只转发核实过的来源地址；卡牌和 nginx 在同一台机器上，只信任本机的 nginx，不设 `TRUST_PROXY`。
+3. **上线**：ChatGPT 把 v3.2.0 部署到答题系统所在的服务器，入口是 <https://decoding.nanocamp.club/card/>。卡牌作为独立的服务运行，nginx 把 `/card/` 转给它；答题系统首页和登录页各加了一个「网络攻防卡牌 · 2V2」按钮，答题系统本身没有重启。上线后从公网复查了页面、WebSocket、大屏和原站。
+4. **测试**：56 项全部通过。
 
 ### v3.2.0（2026-12-19）
 
