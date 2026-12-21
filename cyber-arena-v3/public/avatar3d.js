@@ -565,8 +565,7 @@ class Layer {
   onReady(actor) {
     if (this.off || !this.renderer) return actor.dispose();
     this.scene.add(actor.group);
-    // 选人画面：出场时做一次施法动作
-    if (this.stage.opt.mode === 'solo') setTimeout(() => this.stage.act(actor.key, 'cast'), 350);
+    // 选人画面只站着展示（可拖动转身），出场不做动作
     this.stage.dirty = true;
     this.readyAt = performance.now();
     this.frames = [];

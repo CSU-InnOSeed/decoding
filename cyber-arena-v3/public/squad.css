@@ -232,7 +232,7 @@ button.sq-unit:hover{border-color:var(--line3)}
   .sq-mclock.warn{color:var(--gold);border-color:var(--gold)}.sq-mclock.crit{color:var(--atk);border-color:var(--atk)}.sq-mclock.paused{color:var(--muted)}
   .sq-actbar .sq-mclock+.sq-pick{flex-basis:calc(100% - 6em)}
 }
-@media(prefers-reduced-motion:reduce){.sq-beam{animation:none}.sq-hp i.lost{animation:none;opacity:.2}.sq-select{animation:none}.sq-gacha,.gx-flip,.gx-beam,.gx-back,.gx-pick:after,.gx-full,.sq-reveal .it,.r-SSR .gc-face:after,.sq-stag.down .nm{animation:none!important}.gx-flip{transform:none}.gx-beam{opacity:.6}.gx-full{opacity:1}}
+@media(prefers-reduced-motion:reduce){.sq-beam{animation:none}.sq-hp i.lost{animation:none;opacity:.2}.sq-select{animation:none}.sq-gacha,.gx-flip,.gx-beam,.gx-back,.gx-front,.gx-pick:after,.gx-full,.sq-reveal .it,.r-SSR .gc-face:after,.sq-stag.down .nm{animation:none!important}.gx-flip{transform:none}.gx-beam{opacity:.6}.gx-full{opacity:1}}
 
 /* ---------- v3.1 保卫服务器：状态栏服务器血条、场地上的服务器名牌 ---------- */
 .sq-srv{--c:var(--def);display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;padding:4px 8px;border:1px solid var(--line2);background:#0a121a}
@@ -341,27 +341,44 @@ button.sq-unit:hover{border-color:var(--line3)}
 @keyframes gxBeam{0%{opacity:0;transform:translateX(-50%) scaleY(.2)}30%{opacity:1;transform:translateX(-50%) scaleY(1.06)}100%{opacity:.75;transform:translateX(-50%) scaleY(1)}}
 @keyframes gxBeamR{0%{opacity:0;transform:translateX(-50%) scaleY(.2)}30%{opacity:.7}100%{opacity:.4;transform:translateX(-50%) scaleY(.9)}}
 @keyframes gxSpin{to{transform:translate(-50%,-50%) rotate(360deg)}}
-.gx-flip{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateY(180deg);animation:gxFlip .75s cubic-bezier(.3,1.35,.45,1) calc(var(--i) * .42s + .55s - var(--el)) forwards}
-@keyframes gxFlip{to{transform:rotateY(0)}}
+/* 翻牌：前半圈（背面转到侧面）放慢、卡牌微微抬起，转到 90° 时（第 45%）换面，后半圈带一点回弹。
+   换面除了 backface-visibility，还用 visibility 显式切换：Safari 等浏览器里，卡面上单独合成的动画层（SSR 扫光）
+   不受父元素背面隐藏的约束，会在翻开前透出来；visibility 会继承，所有层都跟着藏住 */
+.gx-flip{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateY(180deg);animation:gxFlip .8s linear calc(var(--i) * .42s + .55s - var(--el)) forwards}
+@keyframes gxFlip{0%{transform:rotateY(180deg) scale(1);animation-timing-function:cubic-bezier(.5,0,.9,.45)}45%{transform:rotateY(90deg) scale(1.07);animation-timing-function:cubic-bezier(.2,.65,.4,1)}80%{transform:rotateY(-9deg) scale(1.02);animation-timing-function:ease-in-out}100%{transform:rotateY(0) scale(1)}}
 .gx-back,.gx-front{position:absolute;inset:0;display:block;-webkit-backface-visibility:hidden;backface-visibility:hidden}
+.gx-front{animation:gxFaceF .8s linear calc(var(--i) * .42s + .55s - var(--el)) both}
+.gx-back{visibility:hidden;animation:gxFaceB .8s linear calc(var(--i) * .42s + .55s - var(--el)) both}
+@keyframes gxFaceF{0%,44.9%{visibility:hidden}45%,100%{visibility:visible}}
+@keyframes gxFaceB{0%,44.9%{visibility:visible}45%,100%{visibility:hidden}}
 .gx-front{container-type:inline-size}
 .gx-front .gc-face{height:100%;min-height:0}
-.gx-back{transform:rotateY(180deg);clip-path:polygon(2.7% 0,91% 0,100% 6.4%,100% 98%,97.3% 100%,8.9% 100%,0 93.6%,0 1.9%);background:linear-gradient(155deg,var(--r),#1a2a3a 45%,var(--r))}
-.gx-back:before{content:'';position:absolute;inset:2px;clip-path:var(--cut);background:radial-gradient(circle at 50% 50%,color-mix(in srgb,var(--r) 30%,transparent),transparent 45%),repeating-linear-gradient(60deg,#ffffff08 0 1px,transparent 1px 14px),repeating-linear-gradient(-60deg,#ffffff08 0 1px,transparent 1px 14px),linear-gradient(180deg,#0f1b28,#08101a)}
-.gx-back i{position:absolute;left:50%;top:50%;width:36%;aspect-ratio:1;transform:translate(-50%,-50%) rotate(45deg);border:2px solid color-mix(in srgb,var(--r) 85%,#fff);box-shadow:0 0 18px var(--r),inset 0 0 14px var(--r)}
-.gx-back i:after{content:'';position:absolute;inset:30%;background:var(--r);box-shadow:0 0 12px var(--r)}
-.gx-pick.r-SSR .gx-back{animation:gxCharge .5s ease-in-out calc(var(--i) * .42s + .05s - var(--el)) 1}
+.gx-back,.cs-back{transform:rotateY(180deg);clip-path:polygon(2.7% 0,91% 0,100% 6.4%,100% 98%,97.3% 100%,8.9% 100%,0 93.6%,0 1.9%);background:linear-gradient(155deg,var(--r),#1a2a3a 45%,var(--r))}
+.gx-back:before,.cs-back:before{content:'';position:absolute;inset:2px;clip-path:var(--cut);background:radial-gradient(circle at 50% 50%,color-mix(in srgb,var(--r) 30%,transparent),transparent 45%),repeating-linear-gradient(60deg,#ffffff08 0 1px,transparent 1px 14px),repeating-linear-gradient(-60deg,#ffffff08 0 1px,transparent 1px 14px),linear-gradient(180deg,#0f1b28,#08101a)}
+.gx-back i,.cs-back i{position:absolute;left:50%;top:50%;width:36%;aspect-ratio:1;transform:translate(-50%,-50%) rotate(45deg);border:2px solid color-mix(in srgb,var(--r) 85%,#fff);box-shadow:0 0 18px var(--r),inset 0 0 14px var(--r)}
+.gx-back i:after,.cs-back i:after{content:'';position:absolute;inset:30%;background:var(--r);box-shadow:0 0 12px var(--r)}
+.gx-pick.r-SSR .gx-back{animation:gxCharge .5s ease-in-out calc(var(--i) * .42s + .05s - var(--el)) 1,gxFaceB .8s linear calc(var(--i) * .42s + .55s - var(--el)) both}
 @keyframes gxCharge{25%{transform:rotateY(180deg) translateX(-3px)}50%{transform:rotateY(180deg) translateX(3px)}75%{transform:rotateY(180deg) translateX(-2px)}}
-.gx-pick.r-SSR:after,.gx-pick.r-SR:after{content:'';position:absolute;inset:-30%;z-index:3;pointer-events:none;opacity:0;mix-blend-mode:screen;background:radial-gradient(closest-side,#fffc,color-mix(in srgb,var(--r) 60%,transparent) 40%,transparent 70%);animation:gxFlash .9s ease-out calc(var(--i) * .42s + .8s - var(--el)) 1}
-.gx-pick.r-SR:after{inset:-12%;animation-duration:.7s}
-@keyframes gxFlash{20%{opacity:1}100%{opacity:0;transform:scale(1.25)}}
+/* 高稀有度翻开的一瞬：从卡牌四周扩散一圈光环（中间留空，不盖住卡面） */
+.gx-pick.r-SSR:after,.gx-pick.r-SR:after{content:'';position:absolute;inset:-30%;z-index:3;pointer-events:none;opacity:0;mix-blend-mode:screen;background:radial-gradient(closest-side,transparent 40%,color-mix(in srgb,var(--r) 75%,#fff) 52%,color-mix(in srgb,var(--r) 40%,transparent) 62%,transparent 74%);animation:gxFlash .75s cubic-bezier(.2,.7,.3,1) calc(var(--i) * .42s + .87s - var(--el)) 1}
+.gx-pick.r-SR:after{inset:-16%;animation-duration:.6s}
+@keyframes gxFlash{0%{opacity:0;transform:scale(.62)}22%{opacity:1}100%{opacity:0;transform:scale(1.28)}}
 .gx-full{position:absolute;left:50%;top:50%;z-index:4;transform:translate(-50%,-50%) rotate(-8deg);padding:3px 10px;font:800 12px/1.4 var(--sans);color:#fff;background:#ff4d63cc;border:1px solid #fff6;white-space:nowrap;opacity:0;animation:gxIn .3s ease-out calc(var(--i) * .42s + 1.2s - var(--el)) forwards}
 @keyframes gxIn{to{opacity:1}}
 .sq-gacha.shown{animation:none}
 .sq-gacha.shown .gx-flip{animation:none;transform:none}
 .sq-gacha.shown .gx-beam{animation:none;opacity:.7}.sq-gacha.shown .gx-pick.r-R .gx-beam{opacity:.4}
-.sq-gacha.shown .gx-back,.sq-gacha.shown .gx-pick:after{animation:none}
+.sq-gacha.shown .gx-back,.sq-gacha.shown .gx-front,.sq-gacha.shown .gx-pick:after{animation:none}
 .sq-gacha.shown .gx-full{animation:none;opacity:1}
+/* ---------- 出牌亮相：卡牌从出牌的角色身上螺旋升空，到顶放烟花（squad.js 的 cardShow；烟花画在 .sq-fw 画布上） ---------- */
+.sq-fw{position:absolute;inset:0;width:100%;height:100%}
+.sq-cast{position:absolute;width:var(--w,96px);aspect-ratio:.7;perspective:800px;filter:drop-shadow(0 0 10px var(--r)) drop-shadow(0 0 2px #ffffff80);will-change:transform,opacity}
+.cs-spin{position:absolute;inset:0;transform-style:preserve-3d}
+.sq-arena .sq-callout{transition:opacity .2s}.sq-arena.casting .sq-callout{opacity:.12}
+.cs-front,.cs-back{position:absolute;inset:0;display:block;-webkit-backface-visibility:hidden;backface-visibility:hidden}
+.cs-front{container-type:inline-size}
+.cs-front .gc{height:100%}.cs-front .gc-face{height:100%;min-height:0;padding:78cqw 9cqw 7cqw}
+.cs-front .gc-face:after,.cs-front .gc-en,.cs-front .gc-tx,.cs-front .gc-tags,.cs-front .gc-code,.cs-front .gc-fam{display:none}
 .gx-foot{display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;min-height:44px}
 .gx-hand{font:600 12px/1.4 var(--mono);color:var(--muted)}
 .gx-ok{font:700 13px/1.4 var(--sans);color:var(--acc)}.gx-wait{font:600 13px/1.4 var(--sans);color:var(--gold)}
@@ -476,3 +493,79 @@ button.sq-unit:hover{border-color:var(--line3)}
 .sq-fgo{flex:1 1 auto;padding:7px 10px;border:1px solid #c98bff;background:#b06cff26;color:#f6eaff;font:700 12px/1.3 var(--sans);cursor:pointer}
 .sq-fgo:hover:not(:disabled){background:#b06cff44}.sq-fgo:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:900px){.sq-dock .sq-fns .cards.fn{grid-template-columns:repeat(3,minmax(0,96px))}}
+
+/* ================= 组队 · 观战席（三人队的第三人：只看不操作，记录牌情给队友） ================= */
+.sq-seatmap{display:flex;flex-wrap:wrap;gap:4px 14px;margin:-2px 0 10px;font-size:12px;color:var(--muted)}.sq-seatmap b{color:var(--text);font-weight:700}
+.sq-dock.watch{display:grid;gap:12px}
+.sq-whead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding-bottom:10px;border-bottom:1px solid var(--line2)}
+.sq-whead>b{font:800 15px/1 var(--mono);letter-spacing:.24em;color:var(--acc)}
+.sq-whead>span{flex:1 1 260px;font-size:12.5px;color:var(--muted)}
+.sq-whead>small{flex-basis:100%;font:600 11.5px/1.4 var(--mono);letter-spacing:.04em;color:var(--dim)}
+.sq-wtake{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px;border:1px solid var(--tb);border-left:3px solid var(--gold);background:var(--tsoft);font-size:13px;color:#ffdca2}
+.sq-wtake>span{flex:1 1 240px}
+.sq-wcols{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:14px;align-items:start}
+.sq-wcol{display:grid;gap:8px;min-width:0}
+.sq-wcol h4{display:flex;align-items:baseline;gap:8px;margin:4px 0 0;font:800 12px/1.2 var(--mono);letter-spacing:.18em;color:#fff}
+.sq-wcol h4 small{font:600 11px/1.2 var(--sans);letter-spacing:0;color:var(--dim)}
+.sq-whand{display:grid;gap:5px;padding:8px 10px;border:1px solid var(--line2);background:#070b11b0}
+.sq-whand>small{font:700 11px/1.4 var(--mono);letter-spacing:.08em;color:var(--muted)}
+.sq-whand .wh-l{display:grid;grid-template-columns:30px minmax(0,1fr);gap:6px;align-items:start}
+.sq-whand .wh-l>span{display:flex;flex-wrap:wrap;gap:4px}
+.sq-whand .wh-l>i{padding-top:6px;font:700 10.5px/1 var(--mono);font-style:normal;color:var(--dim)}
+.sq-whand .wh-l .empty{font-size:11.5px;color:var(--dim)}
+.sq-whand .wh-c{display:inline-flex;align-items:baseline;gap:5px;padding:3px 7px;border:1px solid var(--line3);background:none;color:#fff;font:700 12px/1.3 var(--sans);cursor:pointer}
+.sq-whand .wh-c small{font:600 10.5px/1 var(--mono);color:var(--muted)}
+.sq-whand .wh-c.r-SSR{border-color:#f5c451aa;color:#ffe6a3}.sq-whand .wh-c.r-SR{border-color:#a78bfaaa;color:#e2d6ff}
+.sq-whand .wh-c.atk{border-left:3px solid var(--atk)}.sq-whand .wh-c.def{border-left:3px solid var(--def)}.sq-whand .wh-c.fn{border-left:3px solid #c98bff;color:#ecd6ff}
+.sq-whand .wh-c:hover,.sq-whand .wh-c:focus-visible{background:var(--accs);outline:none}
+@media(max-width:980px){.sq-wcols{grid-template-columns:minmax(0,1fr)}}
+
+/* 战况总览：观战席常驻，出牌记录里的「战况总览」是同一份 */
+.sq-board{display:grid;gap:10px}
+.sq-board .bd-r{border:1px solid var(--line2);background:#070b11b0}
+.sq-board .bd-r.now{border-color:var(--accb)}
+.sq-board .bd-r header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.sq-board .bd-r header b{font:800 12px/1.2 var(--mono);letter-spacing:.16em;color:#fff}
+.sq-board .bd-r header span{font:600 11.5px/1.3 var(--sans);color:var(--muted)}
+.sq-board .bd-r header .me{color:var(--acc)}.sq-board .bd-r header .op{color:var(--atk)}
+.sq-board .bd-srv{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:6px 10px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
+.sq-board .bd-srv>span b{font:800 14px/1 var(--mono)}.sq-board .bd-srv.me>span b{color:var(--acc)}.sq-board .bd-srv.op>span b{color:var(--atk)}
+.sq-board .bd-srv i{padding:0 6px;font:600 11px/1.6 var(--sans);font-style:normal;border:1px solid var(--line2)}
+.sq-board .bd-st{color:#ffb4bf;border-color:var(--ab)!important}.sq-board .bd-wl{color:#9fd0ff;border-color:var(--db)!important}.sq-board .bd-tp{color:#ffdca2;border-color:var(--tb)!important}
+.sq-board .bd-rows{display:grid}
+.sq-board .bd-row{display:grid;grid-template-columns:86px minmax(0,1fr) auto;gap:8px;align-items:center;width:100%;padding:7px 10px;border:0;border-top:1px solid var(--line);border-left:3px solid transparent;background:none;color:var(--text);font:500 12px/1.45 var(--sans);text-align:left}
+.sq-board .bd-row:first-child{border-top:0}
+.sq-board .bd-row.me .who b{color:var(--acc)}.sq-board .bd-row.op .who b{color:var(--atk)}
+.sq-board .bd-row.hit{border-left-color:var(--atk)}.sq-board .bd-row.block,.sq-board .bd-row.active{border-left-color:var(--def)}.sq-board .bd-row.mitigate{border-left-color:var(--trk)}.sq-board .bd-row.off{border-left-color:var(--off)}
+.sq-board button.bd-row{cursor:pointer}.sq-board button.bd-row:hover,.sq-board button.bd-row:focus-visible{background:var(--accs);outline:none}
+.sq-board .who{display:grid;gap:1px;min-width:0}.sq-board .who b{font:800 12px/1.2 var(--mono);letter-spacing:.06em}.sq-board .who small{overflow:hidden;color:var(--dim);font-size:11px;white-space:nowrap;text-overflow:ellipsis}
+.sq-board .what{min-width:0;color:var(--muted)}
+.sq-board .bd-c{display:inline-block;margin-right:4px;padding:0 6px;font:700 11.5px/1.6 var(--sans);font-style:normal;color:#fff;border:1px solid var(--line3)}
+.sq-board .bd-c.r-SSR{color:#ffe6a3;border-color:#f5c451aa;background:#f5c4511a}.sq-board .bd-c.r-SR{color:#e2d6ff;border-color:#a78bfaaa;background:#a78bfa1a}.sq-board .bd-c.r-R{color:#e3ecf5;border-color:#aebbc988}.sq-board .bd-c.unk{color:var(--muted);border-style:dashed}
+.sq-board .what em{margin-right:4px;padding:0 5px;font:700 10.5px/1.6 var(--sans);font-style:normal;color:#ffd48a;border:1px solid var(--tb)}
+.sq-board .bd-f{display:inline-block;margin:2px 4px 0 0;padding:0 6px;font:600 11px/1.6 var(--sans);font-style:normal;color:#e7b3ff;border:1px solid #b06cff77}
+.sq-board .cp{justify-self:end;white-space:nowrap;font:600 11.5px/1.3 var(--mono);color:var(--muted)}.sq-board .cp b{color:#ffe27a;font-size:13px}.sq-board .cp small{margin-left:4px;color:var(--dim);font-size:11px}
+.sq-board .bd-none,.sq-dock .bd-none,.sq-logp .bd-none{margin:4px 0;color:var(--muted);font:600 12px/1.6 var(--sans)}
+@media(max-width:420px){.sq-board .bd-row{grid-template-columns:64px minmax(0,1fr) auto;gap:6px;padding:7px 8px}}
+
+/* 观战记录：观战员在页面底部输入，两名队员的对战界面实时可见 */
+.sq-notes{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.sq-notes li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:start;padding:7px 9px;border:1px solid var(--line2);border-left:3px solid var(--acc);background:#070b11b0;font-size:12.5px;line-height:1.5}
+.sq-notes li i{font:700 10.5px/1.9 var(--mono);font-style:normal;color:var(--dim);white-space:nowrap}
+.sq-notes li span{color:var(--text);word-break:break-word}
+.sq-notes li button{width:24px;height:24px;border:1px solid var(--line2);background:none;color:var(--muted);cursor:pointer}
+.sq-notes li button:hover{color:var(--atk);border-color:var(--ab)}
+.sq-wstrip{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;margin-bottom:10px;padding:8px 12px;border:1px solid var(--accb);border-left:3px solid var(--acc);background:var(--accs);color:var(--text);font:500 13px/1.4 var(--sans);text-align:left;cursor:pointer}
+.sq-wstrip small{font:800 11px/1.2 var(--mono);letter-spacing:.12em;color:var(--acc);white-space:nowrap}
+.sq-wstrip span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sq-wstrip b{font:700 12px/1 var(--sans);color:var(--acc)}
+.sq-wcompose{display:none}
+body.sq-watching .sq-wcompose{position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));z-index:70;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;width:min(680px,calc(100% - 20px));padding:8px;border:1px solid var(--accb);background:#0a0f16f2;box-shadow:0 10px 40px #000b;transform:translateX(-50%);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+body.sq-watching .sq-wcompose small{font:800 10.5px/1.3 var(--mono);letter-spacing:.1em;color:var(--acc)}
+body.sq-watching .sq-wcompose input{min-width:0;padding:9px 10px;border:1px solid var(--line2);background:#070c12;color:var(--text);font:500 15px/1.3 var(--sans)}
+body.sq-watching .sq-wcompose input:focus{border-color:var(--acc);outline:none}
+body.sq-watching .sq-game{padding-bottom:76px}
+@media(max-width:420px){body.sq-watching .sq-wcompose small{display:none}body.sq-watching .sq-wcompose{grid-template-columns:minmax(0,1fr) auto}}
+.sq-logp .lp-box.nodetail{grid-template-rows:auto minmax(0,1fr)}
+.sq-logp .lp-tabs{flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:520px){.sq-logp .lp-head{flex-wrap:wrap}.sq-logp .lp-tabs{order:3;width:100%;margin-left:0;justify-content:flex-start}.sq-logp .lp-tabs button{padding:5px 9px}}

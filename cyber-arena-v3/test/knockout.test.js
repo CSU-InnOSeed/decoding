@@ -44,8 +44,10 @@ class Client {
   }
 }
 
-async function arena(t, count) {
+async function arena(t, count, funcs) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arena-ko-'));
+  const file = path.join(dir, 'arena.json');
+  if (funcs) fs.writeFileSync(file, JSON.stringify({ settings: { format: 'duo', funcs } }));
   const port = 32000 + Math.floor(Math.random() * 5000);
   const key = randomUUID();
   const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
@@ -102,7 +104,7 @@ async function arena(t, count) {
     assert.equal(res.status, 200);
     return kind === 'data.json' ? res.json() : res.text();
   }
-  return { admin, screen, teams, seeds, cmd, snap, exported };
+  return { admin, screen, teams, seeds, cmd, snap, exported, file };
 }
 
 // 全部跳过会平局。指定出牌时只让一方首轮攻击一次，另一方超时不防守。
@@ -120,6 +122,46 @@ async function finish(cmd, team, attack = false) {
   assert.equal(room.status, 'ended');
   return room.id;
 }
+
+test('功能牌设置读档和保存时规整，权重按键合并，已开房间和新开的淘汰赛各用自己的快照', async (t) => {
+  const { cmd, snap, seeds, teams, screen, exported, file } = await arena(t, 4, { per: -1, w: { trap: 8, other: 1 } });
+  const before = { on: true, per: 0, max: 3, from: 1, w: { scan: 1, boost: 1, intel: 1, trap: 5, ir: 1 } };
+  assert.deepEqual(teams[0].last.lobby.settings.funcs, before);
+  await cmd('match', { a: seeds[0], b: seeds[1], mode: 'formal' });
+  const first = await teams[0].wait('match', (x) => x.room.status === 'live');
+  assert.equal(first.view.funcs.per, 0);
+  assert.ok(first.view.me.chars.every((ch) => !ch.fn.length));
+
+  await cmd('settings', { settings: { funcs: { on: false, per: 9, max: 0, from: '无效', w: { scan: 0, boost: -1, other: 3 } } } });
+  const interim = await snap((x) => !x.settings.funcs.on);
+  assert.deepEqual(interim.settings.funcs, { on: false, per: 3, max: 1, from: 1, w: { scan: 0, boost: 0, intel: 1, trap: 5, ir: 1 } });
+  await cmd('settings', { settings: { funcs: { on: true, max: 5, w: { intel: 0, ir: 0 } } } });
+  const after = { on: true, per: 3, max: 5, from: 1, w: { scan: 0, boost: 0, intel: 0, trap: 5, ir: 0 } };
+  const lobby = await teams[2].wait('lobby', (x) => x.settings.funcs.max === 5);
+  assert.deepEqual(lobby.settings.funcs, after);
+  assert.deepEqual((await exported('data.json')).settings.funcs, after);
+  await cmd('koCreate', { seeds: seeds.slice(2) });
+  await cmd('koStart', { m: 0 });
+  const second = await teams[2].wait('match', (x) => x.room.status === 'live');
+  assert.deepEqual(second.view.funcs, { on: true, per: 3, max: 5, from: 1, keys: ['trap'] });
+  for (const ch of second.view.me.chars) assert.deepEqual(ch.fn.map((c) => c.k), ['trap', 'trap', 'trap']);
+  const broadcast = await screen.wait('screen', (x) => x.rooms.some((r) => r.id === second.room.id));
+  assert.deepEqual(broadcast.settings.funcs, after);
+  for (const { room, view } of [first, second]) {
+    assert.deepEqual(broadcast.rooms.find((r) => r.id === room.id).view.funcs, view.funcs);
+  }
+
+  // 只读本测试的临时存档，等服务器合并写盘后检查完整权重。
+  let saved;
+  for (let i = 0; i < 80; i++) {
+    saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (saved.rooms?.[second.room.id]?.state) break;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.deepEqual(saved.settings.funcs, after);
+  assert.deepEqual(saved.rooms[first.room.id].state.funcs, before);
+  assert.deepEqual(saved.rooms[second.room.id].state.funcs, after);
+});
 
 test('手动批量配对先校验全表，统一计时，轮空和试玩各自计数', async (t) => {
   const { cmd, snap, seeds, teams } = await arena(t, 5);

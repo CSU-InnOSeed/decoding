@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const E = require('../shared/engine.js');
+const { FUNC_DEFAULT } = require('../shared/duo.js');
 
 if (typeof WebSocket !== 'function') {
   test('联机测试需要 Node.js 22 及以上（内置 WebSocket 客户端）', { skip: true }, () => {});
@@ -353,7 +354,10 @@ test('正式统一开赛：配置锁定/默认锁定、并行房间、胜场奖�
   const own = new Set();
   for (const c of all) for (const m of c.all.filter((x) => x.t === 'match' && x.view.me)) for (const k of ['atk', 'def', 'trk']) m.view.me[k].forEach((z) => own.add(z.id));
   for (const m of screen.all.filter((x) => x.t === 'screen')) {
-    const s = JSON.stringify(m);
+    // 公开设置的 w.intel 是威胁情报的抽取权重。单独校验整份设置，其余字段仍不得含队伍侦察情报。
+    const { funcs, ...settings } = m.settings;
+    assert.deepEqual(funcs, FUNC_DEFAULT);
+    const s = JSON.stringify({ ...m, settings });
     assert.ok(!/"(cand|sel|intel|lock|discard)"/.test(s), '大屏不含私有字段');
     m.rooms.forEach((r) => r.view.teams.forEach((tm) => assert.equal(typeof tm.counts.atk, 'number')));
     assert.ok(!/"id":"c\d+"/.test(s), '大屏不含卡牌实例');

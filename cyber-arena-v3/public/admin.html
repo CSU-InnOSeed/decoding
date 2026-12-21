@@ -60,7 +60,8 @@ dialog.pick::backdrop{background:#000b}dialog.pick select{width:100%;padding:8px
 .toggle:last-child{border-bottom:0}.toggle small{display:block;color:var(--muted);font-size:11.5px}.toggle>b{white-space:nowrap}
 .switch{position:relative;width:44px;height:24px;flex:none;border-radius:2px;border:1px solid var(--line2);background:#15202b}
 .switch:after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:1px;background:#8697ab;transition:transform .2s,background .2s}
-.switch[aria-checked="true"]{background:#2ee6d633;border-color:var(--acc)}.switch[aria-checked="true"]:after{transform:translateX(20px);background:var(--acc)}
+input.switch{appearance:none;margin:0;cursor:pointer}
+.switch:checked,.switch[aria-checked="true"]{background:#2ee6d633;border-color:var(--acc)}.switch:checked:after,.switch[aria-checked="true"]:after{transform:translateX(20px);background:var(--acc)}
 label.f{display:grid;gap:5px;font-size:12px;color:var(--muted)}
 input[type=text],input[type=password],input[type=number],select,textarea{background:#070c12;border:1px solid var(--line2);border-radius:2px;padding:8px 10px;font-size:14px;width:100%}
 input:focus,select:focus,textarea:focus{border-color:var(--acc);outline:none;box-shadow:0 0 0 3px #2ee6d622}
@@ -68,6 +69,18 @@ option{background:#0c131b;color:var(--text)}
 textarea{min-height:120px;resize:vertical;font-family:var(--mono);font-size:13px}
 .form{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));gap:12px}
 .form .wide{grid-column:1/-1}
+#funcRules{border:1px solid var(--line2);padding:12px;background:var(--panel)}
+#funcRules .toggle{padding:0 0 8px;margin-bottom:8px;cursor:pointer}
+#funcRules input[type=number]{width:72px;padding:5px 7px}
+#funcRules .row{gap:8px 24px;margin:0 0 10px}
+#funcRules .row label{display:flex;align-items:center;gap:6px;font-size:13px}
+#funcRules td{padding-block:5px}
+@media(max-width:480px){
+#funcRules{padding:8px}
+#funcRules th,#funcRules td{padding-inline:2px;letter-spacing:0}
+#funcRules th span{display:block}
+#funcRules input[type=number]{width:54px}
+}
 .notice{border-radius:2px;padding:10px 12px;margin:10px 0;background:var(--asoft);border-left:2px solid var(--acc);color:#c2efeb;font-size:13px}
 .notice.alert{background:var(--gsoft);border-color:var(--gold);color:#ffdca2}
 .notice.bad{background:var(--rsoft);border-color:var(--red);color:#ffc4cc}
@@ -260,7 +273,7 @@ input[type=text],input[type=password],input[type=number],select,textarea{font-si
         <label class="f">每队正式场次<input type="number" name="maxFormal" min="1" max="10"></label>
         <label class="f">排名方式<select name="rankBy"><option value="total">累计总积分（等场次）</option><option value="avg">场均总积分（场次不等）</option></select></label>
         <label class="f">掉线宽限（秒）<input type="number" name="graceSec" min="10" max="600"></label>
-        <label class="f">赛制（之后新开的对局生效）<select name="format"><option value="duo">2V2 组队（每队两名队员）</option><option value="classic">经典 1V1（每队一手牌）</option></select></label>
+        <label class="f">赛制（之后新开的对局生效）<select name="format"><option value="duo">2V2 组队（两人上场，可加一人观战）</option><option value="classic">经典 1V1（每队一手牌）</option></select></label>
         <label class="f">卡池（之后新开的对局生效）<select name="pool" id="poolSelect"></select></label>
         <label class="f">活动口令（自助注册时需要，留空不需要）<input type="text" name="eventCode" maxlength="20" autocomplete="off"></label>
         <label class="f">选牌 / 补牌（秒）<input type="number" name="t_draft" min="5" max="600"></label>
@@ -272,6 +285,19 @@ input[type=text],input[type=password],input[type=number],select,textarea{font-si
           <select name="defHint"><option value="auto">自动（正式赛隐藏，试玩显示）</option><option value="show">始终显示</option><option value="hide">始终隐藏</option></select>
           <span>自动模式下，带「审慎研判」的队伍在正式赛也能看到提示。赛后始终显示。攻击牌提示不受影响。</span>
         </label>
+        <div id="funcRules" class="wide">
+          <label class="toggle"><b>功能牌（仅 2V2）</b><span class="row" style="margin:0">启用功能牌<input class="switch" role="switch" type="checkbox" name="funcOn" aria-label="启用功能牌"></span></label>
+          <p class="sub">保存后对新开的对局生效，进行中的对局沿用开局时的设置。权重 0 表示不发这张。</p>
+          <div class="row">
+            <label>每轮每人补<input type="number" name="funcPer" min="0" max="3" required>张</label>
+            <label>每人最多<input type="number" name="funcMax" min="1" max="5" required>张</label>
+            <label>从第<input type="number" name="funcFrom" min="1" max="10" required>轮开始发</label>
+          </div>
+          <table>
+            <thead><tr><th>名称</th><th>阶段</th><th>算力</th><th>抽取权重 <span>0–5</span></th><th class="num">抽中概率</th></tr></thead>
+            <tbody id="funcRows"></tbody>
+          </table>
+        </div>
         <label class="f">2V2 · 抽卡三选一（秒）<input type="number" name="d_draw" min="5" max="600"></label>
         <label class="f">2V2 · 攻击选突破口（秒）<input type="number" name="d_attack" min="5" max="600"></label>
         <label class="f">2V2 · 防御部署（秒）<input type="number" name="d_defense" min="5" max="600"></label>
@@ -299,6 +325,7 @@ const appBase = () => new URL('./', location.href).href;
 const E = window.ArenaEngine;
 const DUO_PHASES = ['draw', 'attack', 'defense', 'result']; // 2V2 赛制的四个限时阶段（第 1 轮没有抽卡）
 const D = window.ArenaDuo;
+const FUNC_KEYS = Object.keys(D.FUNCS);
 const duoName = (cid) => (D.BY_ID[cid] || {}).name || '未选';
 const isDuo = () => !!A.snap && A.snap.settings.format === 'duo';
 const readyOf = (t) => (isDuo() ? t.lineupLocked : t.cfgLocked); // 正式比赛前的锁定：2V2 锁阵容，经典锁配置
@@ -602,20 +629,21 @@ function renderRooms() {
 }
 
 // 2V2 房间：每队两名角色和服务器剩余血量
+const seatLabel = (seat) => seat === 2 ? '观战席' : `队员 ${'AB'[seat]}`;
 const charsLine = (r, i) => (r.chars && r.chars[i] ? `<br><span class="muted" style="font-size:11.5px">${r.chars[i].map((c) => esc(duoName(c.cid))).join(' + ')}${r.server && r.server[i] ? ` · 服务器 ${r.server[i].hp}/${r.server[i].max}` : ''}</span>` : '');
 function lineupCell(t) {
   const lock = t.lineupLocked ? (t.lineupDefaulted ? '<span class="chip warn">默认锁定</span>' : '<span class="chip ok">已锁定</span>') : '<span class="chip muted">未锁定</span>';
   const lu = t.lineup || ['', ''];
-  const seats = (t.seats || [false, false]).map((x, i) => `队员 ${'AB'[i]}${x ? ' · 有设备' : ''}`).join('　');
+  const seats = (t.seats || [false, false, false]).map((x, i) => seatLabel(i) + (x ? ' · 有设备' : '')).join('　');
   return `${lock}<br><span style="font-size:11.5px">${lu.map((cid) => esc(cid ? duoName(cid) : '未选')).join(' + ')}</span>${A.snap && A.snap.acct ? '' : `<br><span class="muted" style="font-size:11px">${seats}</span>`}`;
 }
 const inRoom = (t) => !!(t.room && ['waiting', 'live', 'paused'].includes(t.room.status));
-// 账号模式的队员：昵称·班级、账号、在线与座位（2V2 的队员 A / B）和他操控的角色
+// 账号模式的队员：昵称·班级、账号、在线与座位（2V2 的队员 A / B 或观战席）和他操控的角色
 function membersCell(t) {
   const list = t.members || [];
   if (!list.length) return '<span class="muted" style="font-size:12px">（没有队员账号）</span>';
   return list.map((x) => {
-    const seat = x.seat === 0 || x.seat === 1 ? `队员 ${'AB'[x.seat]}` : x.online ? '在线 · 未占位' : '离线';
+    const seat = x.seat >= 0 ? seatLabel(x.seat) : x.online ? '在线 · 未占位' : '离线';
     const ch = isDuo() && (x.seat === 0 || x.seat === 1) && t.lineup && t.lineup[x.seat] ? ' · ' + esc(duoName(t.lineup[x.seat])) : '';
     return `<div class="mem"><span class="mn" title="${esc(x.nickname)}"><span class="dot ${x.online ? 'on' : ''}"></span>${esc(x.nickname)}</span><span class="mb">${btn('调队', `move:${t.id}:${x.uid}`, '', inRoom(t))}${btn('移出', `kick:${t.id}:${x.uid}`, 'danger', inRoom(t))}</span><small>${esc(x.username)}${x.cls ? ' · ' + esc(x.cls) : ''} · ${seat}${ch}</small></div>`;
   }).join('');
@@ -679,6 +707,37 @@ function renderBoard() {
   setHTML($('#boardTable'), `<table><thead><tr><th class="num">#</th><th>队伍</th><th class="num">场</th><th class="num">胜</th><th class="num">平</th><th class="num">负</th><th class="num">基础</th><th class="num">奖励</th><th class="num">修正</th><th class="num">总积分</th><th class="num">场均</th><th class="num">成功防御</th></tr></thead><tbody>${s.board.map((r) => `<tr><td class="num"><b>${r.rank}</b></td><td>${esc(r.name)}</td><td class="num">${r.played}</td><td class="num">${r.wins}</td><td class="num">${r.draws}</td><td class="num">${r.losses}</td><td class="num">${sign(r.base)}</td><td class="num">${r.bonus}</td><td class="num ${r.adj ? 'gold' : 'muted'}">${r.adj ? sign(r.adj) : '—'}</td><td class="num"><b>${sign(r.total)}</b></td><td class="num">${r.avg}</td><td class="num">${r.defOk}</td></tr>`).join('')}</tbody></table>`);
 }
 
+function readFuncs(f) {
+  const w = {};
+  for (const k of FUNC_KEYS) w[k] = Number(f['weight_' + k].value);
+  return { on: f.funcOn.checked, per: Number(f.funcPer.value), max: Number(f.funcMax.value), from: Number(f.funcFrom.value), w };
+}
+
+function updateFuncOdds(f) {
+  const { on, per, w } = D.normFuncs(readFuncs(f));
+  const total = FUNC_KEYS.reduce((n, k) => n + w[k], 0);
+  for (const k of FUNC_KEYS) {
+    const active = on && per && w[k];
+    const cell = $('#odds_' + k);
+    cell.textContent = active ? Number((100 * w[k] / total).toFixed(1)) + '%' : '不发';
+    cell.className = active ? 'num cyan' : 'num muted';
+  }
+}
+
+function renderFuncs(f, funcs) {
+  const rules = D.normFuncs(funcs);
+  f.funcOn.checked = rules.on;
+  f.funcPer.value = rules.per;
+  f.funcMax.value = rules.max;
+  f.funcFrom.value = rules.from;
+  if (!$('#funcRows').children.length) setHTML($('#funcRows'), FUNC_KEYS.map((k) => {
+    const card = D.FUNCS[k];
+    return `<tr><td>${esc(card.name)}</td><td>${card.phase === 'attack' ? '攻击' : '防御'}</td><td>${card.cost} 点</td><td><input type="number" name="weight_${k}" aria-label="${esc(card.name)}抽取权重" min="0" max="5" required></td><td id="odds_${k}" class="num"></td></tr>`;
+  }).join(''));
+  for (const k of FUNC_KEYS) f['weight_' + k].value = rules.w[k];
+  updateFuncOdds(f);
+}
+
 function renderSettings(force) {
   if (A.dirty && !force) return;
   const st = A.snap.settings;
@@ -689,6 +748,7 @@ function renderSettings(force) {
   if (!f.pool.options.length) f.pool.innerHTML = E.POOL_KEYS.map((k) => `<option value="${k}" title="${esc(E.POOLS[k].note)}">${esc(E.POOLS[k].name)}（${E.POOLS[k].normal.length + E.POOLS[k].high.length} 攻 ${E.POOLS[k].def.length} 防）</option>`).join('');
   f.pool.value = st.pool || 'extended';
   f.defHint.value = st.defHint || 'auto';
+  renderFuncs(f, st.funcs);
   f.format.value = st.format || 'classic'; // 新版服务器总会给出赛制；没有这个字段的是旧版服务器，只有经典赛制
   if (document.activeElement !== f.eventCode) f.eventCode.value = st.eventCode || '';
   for (const k of Object.keys(E.TIMING)) f['t_' + k].value = st.timing[k];
@@ -823,10 +883,10 @@ document.addEventListener('click', (e) => {
       if (!r) break;
       const opts = [];
       (r.teamIds || []).forEach((tid, i) => ((r.seats || [])[i] || []).forEach((on, k) => {
-        if (on) opts.push({ value: `${tid}:${k}`, label: `${i ? '红方' : '蓝方'}「${r.names[i]}」· 队员 ${'AB'[k]}${r.chars && r.chars[i] && r.chars[i][k] ? ' · ' + duoName(r.chars[i][k].cid) : ''}` });
+        if (on) opts.push({ value: `${tid}:${k}`, label: `${i ? '红方' : '蓝方'}「${r.names[i]}」· ${seatLabel(k)}${r.chars && r.chars[i] && r.chars[i][k] ? ' · ' + duoName(r.chars[i][k].cid) : ''}` });
       }));
       if (!opts.length) { toast('现在没有被设备占用的位置', true); break; }
-      pick('让出哪个位置？', '队员的设备还连着但人不在时用：让出后队友的设备可以代为操作这名角色，原设备回来后可以重新认领（写入日志）。', opts).then((v) => {
+      pick('让出哪个位置？', '让出队员位置后，场上队友可以代打，观战员也可以顶替上场。让出观战席后，其他设备可以认领。操作将写入日志。', opts).then((v) => {
         if (!v) return;
         const [team, k] = v.split(':');
         send({ t: 'admin.freeSeat', team, seat: +k });
@@ -881,7 +941,7 @@ document.addEventListener('click', (e) => {
       if (!x) break;
       const opts = s.teams.filter((y) => y.id !== tid).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((y) => {
         const n = (y.members || []).length;
-        return { value: y.id, label: `${y.name}（${n}/2${inRoom(y) ? ' · 对局中' : n >= 2 ? ' · 已满' : ''}）`, disabled: n >= 2 || inRoom(y) };
+        return { value: y.id, label: `${y.name}（${n}/3${inRoom(y) ? ' · 对局中' : n >= 3 ? ' · 已满' : ''}）`, disabled: n >= 3 || inRoom(y) };
       });
       if (!opts.some((o) => !o.disabled)) { toast('没有空位的队伍可以调入；可以先新建队伍', true); break; }
       pick(`把 ${x.nickname} 调到…`, `从「${t.name}」调出；只能选有空位、不在房间或对局中的队伍（写入日志）。`, opts).then((to) => { if (to) send({ t: 'admin.moveMember', team: tid, uid, to }); });
@@ -925,6 +985,7 @@ document.addEventListener('click', (e) => {
 });
 $('#showEnded').addEventListener('change', () => A.snap && renderRooms());
 $('#anomOnly').addEventListener('change', () => A.snap && renderAudit());
+$('#funcRules').addEventListener('input', () => updateFuncOdds($('#setForm')));
 $('#setForm').addEventListener('input', () => { A.dirty = true; $('#formState').textContent = '有未保存的修改'; });
 $('#setForm').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -933,7 +994,7 @@ $('#setForm').addEventListener('submit', (e) => {
   for (const k of Object.keys(E.TIMING)) timing[k] = Number(f['t_' + k].value);
   const timingDuo = {};
   for (const k of DUO_PHASES) timingDuo[k] = Number(f['d_' + k].value);
-  setting({ maxFormal: Number(f.maxFormal.value), rankBy: f.rankBy.value, graceSec: Number(f.graceSec.value), eventCode: f.eventCode.value, pool: f.pool.value, format: f.format.value, defHint: f.defHint.value, timing, timingDuo });
+  setting({ maxFormal: Number(f.maxFormal.value), rankBy: f.rankBy.value, graceSec: Number(f.graceSec.value), eventCode: f.eventCode.value, pool: f.pool.value, format: f.format.value, defHint: f.defHint.value, funcs: readFuncs(f), timing, timingDuo });
   A.dirty = false;
   $('#formState').textContent = '已提交';
 });

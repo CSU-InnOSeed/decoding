@@ -109,11 +109,12 @@ class Client {
   }
 }
 
-async function team(name, token, seat) {
+async function team(name, token, seat, dev) {
   const c = new Client();
   await c.opened;
   const hello = token ? { t: 'hello', role: 'team', token, flow: 0 } : { t: 'hello', role: 'team', name };
   if (seat !== undefined) hello.seat = seat;
+  if (dev !== undefined) hello.dev = dev;
   c.send(hello);
   await c.until((x) => x.last.welcome && x.last.lobby, '登录 ' + (name || '令牌'));
   c.token = c.last.welcome.token;
@@ -131,7 +132,7 @@ const errAfter = (c, n, re, label) => c.until((x) => x.errors.length > n && re.t
 
 // 2V2 机器人：只替本设备能操控的队员出牌（自己认领的座位，或者没人认领的座位）
 function mine(m, seat) {
-  return m.you === seat || !m.room.seats[seat];
+  return (m.you === 0 || m.you === 1) && (m.you === seat || !m.room.seats[seat]);
 }
 function decide(v, seat) {
   const ch = v.me.chars[seat];
@@ -206,10 +207,24 @@ test('2V2 座位与阵容：两台设备各认领一名队员；同队角色不�
   A2 = await team('', A1.token);
   assert.equal(A2.last.lobby.seat, 1, '第二台设备是队员 B');
   await A1.until((x) => x.last.lobby.seats[0] && x.last.lobby.seats[1], '队友上线后座位都被认领');
+  const before = A1.errors.length;
+  A1.send({ t: 'seat', seat: 2 });
+  await errAfter(A1, before, /观战席/, '只有两台设备时不能改为观战');
   const extra = await team('', A1.token);
-  assert.equal(extra.last.lobby.seat, -1, '第三台设备不占座位，只能观战和看手牌');
-  extra.send({ t: 'lineup', seat: 0, cid: 'moon' });
-  await errAfter(extra, 0, /队友的设备/, '没有座位的设备不能替已认领的位置选角色');
+  assert.equal(extra.last.lobby.seat, 2);
+  assert.deepEqual(extra.last.lobby.seats, [true, true, true]);
+  assert.deepEqual(extra.last.lobby.seatNames, ['', '', '']);
+  const fourth = await team('', A1.token, 2);
+  assert.equal(fourth.last.lobby.seat, -1);
+  for (const c of [extra, fourth]) {
+    c.send({ t: 'lineup', seat: 0, cid: 'moon' });
+    await errAfter(c, 0, /上场队员/, '不能选角色');
+    c.send({ t: 'lineupLock' });
+    await errAfter(c, 1, /上场队员/, '不能锁阵容');
+  }
+  fourth.send({ t: 'seat', seat: 2 });
+  await errAfter(fourth, 2, /观战席/, '不能挤占观战席');
+  await fourth.close();
   await extra.close();
 
   let n = A1.errors.length;
@@ -235,7 +250,7 @@ test('2V2 座位与阵容：两台设备各认领一名队员；同队角色不�
   await ADM.until((x) => x.last.admin.audit.some((e) => e.ev === 'cfg.lock' && e.team === '蓝鲸队'), '锁定写入日志');
   const row = ADM.last.admin.teams.find((t) => t.name === '蓝鲸队');
   assert.deepEqual(row.lineup, ['fox', 'dragon']);
-  assert.deepEqual(row.seats, [true, true]);
+  assert.deepEqual(row.seats, [true, true, false]);
 
   // 赤狐队只有一台设备：两个位置都能选
   B = await team('赤狐队');
@@ -255,8 +270,8 @@ test('2V2 试玩：双设备分别操控、单设备操控两人；意向只给�
   assert.equal(A1.view.rounds, 3, '试玩 3 轮');
   assert.equal(A1.view.phase, 'attack');
   assert.deepEqual([A1.you, A2.you, B.you], [0, 1, 0]);
-  assert.deepEqual(A1.room.seats, [true, true]);
-  assert.deepEqual(B.room.seats, [true, false], '赤狐队的队员 B 没人认领，由同一台设备操控');
+  assert.deepEqual(A1.room.seats, [true, true, false]);
+  assert.deepEqual(B.room.seats, [true, false, false], '赤狐队的队员 B 没人认领，由同一台设备操控');
   assert.deepEqual(A1.view.me.chars.map((c) => c.cid), ['fox', 'dragon']);
   assert.deepEqual(B.view.me.chars.map((c) => c.cid), ['star', 'sun'], '试玩用当前阵容（未锁定也可以）');
   for (const c of [A1, A2, B]) assertPrivate(c.view);
@@ -381,7 +396,10 @@ test('2V2 正式开赛：未锁定阵容按当前选择补齐锁定并记录；�
   for (const c of all) for (const m of c.all.filter((x) => x.t === 'match' && x.view.fmt === 'duo')) m.view.me.chars.forEach((ch) => ch.atk.concat(ch.def, ch.fn).forEach((z) => own.add(z.id)));
   assert.ok(own.size > 0);
   for (const m of screen.all.filter((x) => x.t === 'screen')) {
-    const s = JSON.stringify(m);
+    // 公开设置的 w.intel 是威胁情报的抽取权重。单独校验整份设置，其余字段仍不得含队伍侦察情报。
+    const { funcs, ...settings } = m.settings;
+    assert.deepEqual(funcs, D.FUNC_DEFAULT);
+    const s = JSON.stringify({ ...m, settings });
     assert.ok(!/"(aim|lock|intel|atk|def|fn|played|seeAll|traps)":/.test(s.replace(/"counts":\{"atk":\d+,"def":\d+,"fn":\d+\}/g, '').replace(/"reveal":\{"round":\d+,"atk":/g, '')), '大屏不含私有字段');
     for (const id of own) assert.ok(!s.includes(`"${id}"`), '大屏不含手牌实例');
     assert.ok(!AI_WORDS.test(s), '大屏不出现 AI 名称');
@@ -544,8 +562,17 @@ test('大屏遥控与全场公告：聚焦一场、只看排行榜、倒计时�
   for (const c of [blue, red, screen]) await c.close();
 });
 
+function roomCommands(adm) {
+  return async (action, opts = {}) => {
+    const from = adm.all.length;
+    adm.send({ t: 'admin.' + action, ...opts });
+    const reply = await adm.until((x) => x.all.slice(from).find((m) => m.t === 'admin.result'), action);
+    assert.ok(reply.ok, reply.err);
+  };
+}
+
 // 两名队员可由同一台设备代操。测试用独立房间，不依赖前序比赛的阵容或场次。
-async function ruleRoom(t, name) {
+async function ruleRoom(t, name, funcs) {
   const adm = await admin();
   const blue = await team(name + '蓝队');
   const red = await team(name + '红队');
@@ -555,13 +582,14 @@ async function ruleRoom(t, name) {
   t.after(async () => {
     for (const c of [screen, blue, red, adm]) await c.close();
   });
-  const cmd = async (action, opts = {}) => {
-    const from = adm.all.length;
-    adm.send({ t: 'admin.' + action, ...opts });
-    const reply = await adm.until((x) => x.all.slice(from).find((m) => m.t === 'admin.result'), action);
-    assert.ok(reply.ok, reply.err);
-  };
-  await cmd('match', { a: blue.id, b: red.id, mode: 'formal' });
+  const cmd = roomCommands(adm);
+  const previous = adm.last.admin.settings.funcs;
+  if (funcs) await cmd('settings', { settings: { funcs } });
+  try {
+    await cmd('match', { a: blue.id, b: red.id, mode: 'formal' });
+  } finally {
+    if (funcs) await cmd('settings', { settings: { funcs: previous } });
+  }
   for (const c of [blue, red]) await c.until((x) => x.room && x.room.status === 'live', '正式开赛');
   return { adm, blue, red, screen, cmd, room: blue.room.id };
 }
@@ -593,14 +621,36 @@ test('2V2 防御提示设置同步到大厅、大屏、管理台和进行中及�
   await cmd('abort', { room });
 });
 
-test('2V2 联机扣除算力后对手和大屏立即看到余额', async (t) => {
-  const { blue, red, screen, cmd, room } = await ruleRoom(t, '算力');
+test('2V2 联机功能牌仅推送本队，攻击与防御阶段对手和大屏只见轮初资源', async (t) => {
+  const { blue, red, screen, cmd, room } = await ruleRoom(t, '算力', { w: { scan: 0, boost: 1, intel: 0, trap: 0, ir: 0 } });
+  const live = (c) => c.last.screen.rooms.find((r) => r.id === room).view;
+  const check = (ch, cp, fn) => assert.deepEqual([ch.cp, ch.counts.fn], [cp, fn]);
   const ch = blue.view.me.chars[0];
   const card = ch.atk[0];
-  const cp = ch.cp - D.costOf(card.k);
-  blue.send({ t: 'act', room, seq: blue.view.seq, action: { kind: 'attack', seat: 0, id: card.id, target: 0 } });
-  await red.until((x) => x.view.op.chars[0].cp === cp, '对手看到扣除后的算力');
-  await screen.until((x) => x.last.screen.rooms.some((r) => r.id === room && r.view.teams[0].chars[0].cp === cp), '大屏算力同步');
+  const cp = ch.cp - D.FUNCS.boost.cost - D.costOf(card.k);
+  const act = (action) => blue.send({ t: 'act', room, seq: blue.view.seq, action: { seat: 0, ...action } });
+  await screen.until((x) => live(x).phase === 'attack', '大屏进入攻击阶段');
+  const from = red.all.length;
+  act({ kind: 'func', id: ch.fn[0].id });
+  await blue.until((x) => x.view.me.chars[0].fn.length === 0, '本队立即看到功能牌移除');
+  assert.equal(blue.view.me.chars[0].cp, ch.cp - D.FUNCS.boost.cost);
+  act({ kind: 'attack', id: card.id, target: 0 });
+  await blue.until((x) => x.view.me.chars[0].cp === cp, '本队看到实际余额');
+  await red.until((x) => x.view.op.chars[0].locked, '对手看到已锁定');
+  assert.equal(red.all.slice(from).filter((m) => m.t === 'match').length, 1, '功能牌未触发额外推送');
+  await screen.until((x) => live(x).teams[0].chars[0].locked, '大屏看到已锁定');
+  check(red.view.op.chars[0], ch.cp, 1);
+  check(live(screen).teams[0].chars[0], ch.cp, 1);
+  await cmd('skip', { room });
+  await red.until((x) => x.view.phase === 'defense', '对手开始防御');
+  await screen.until((x) => live(x).phase === 'defense', '大屏进入防御阶段');
+  check(red.view.op.chars[0], ch.cp, 1);
+  check(live(screen).teams[0].chars[0], ch.cp, 1);
+  await cmd('skip', { room });
+  await red.until((x) => x.view.phase === 'result', '对手看到结算');
+  await screen.until((x) => live(x).phase === 'result', '大屏显示结算');
+  check(red.view.op.chars[0], cp, 0);
+  check(live(screen).teams[0].chars[0], cp, 0);
   await cmd('abort', { room });
 });
 
@@ -649,7 +699,7 @@ test('2V2 对方一台设备代操两名角色时仍然限制连续集火', asyn
   const { blue, red, cmd, room } = await ruleRoom(t, '集火');
   const second = await team('', red.token, 1);
   t.after(() => second.close());
-  await red.until((x) => x.room.seats.every(Boolean), '对手两台设备就位');
+  await red.until((x) => x.room.seats.slice(0, 2).every(Boolean), '对手两台设备就位');
   const attack = (seat, target = 0) => {
     const ch = blue.view.me.chars[seat];
     const card = ch.atk.find((c) => D.costOf(c.k) <= ch.cp);
@@ -685,4 +735,188 @@ test('2V2 对方一台设备代操两名角色时仍然限制连续集火', asyn
   const after = attack(1, 1);
   await blue.until((x) => x.view.me.chars[1].lock && x.view.me.chars[1].cp === after, '换目标后可以攻击');
   await cmd('abort', { room });
+});
+
+test('同队同设备重新登录接回原席位，旧连接收到提示并关闭，不影响异队及无效设备码', async (t) => {
+  const dev = require('node:crypto').randomBytes(8).toString('hex');
+  const a = await team('重连甲', undefined, 1, dev);
+  const other = await team('重连乙', undefined, 0, dev);
+  const b = await team('', a.token, 2, '无效');
+  const watch = await team('', a.token, 2, '无效');
+  const clients = [a, b, other, watch];
+  t.after(async () => { for (const c of clients) await c.close(); });
+  assert.equal(a.last.lobby.seat, 1);
+  assert.equal(b.last.lobby.seat, 0, '空缺队员优先于观战席');
+  assert.equal(watch.last.lobby.seat, 2);
+  const fresh = await team('', a.token, 0, dev.toUpperCase());
+  clients.push(fresh);
+  assert.equal(fresh.last.lobby.seat, 1, '原席位优先于登录偏好');
+  assert.deepEqual(fresh.last.lobby.seats, [true, true, true]);
+  await a.until((x) => x.last.toast?.msg === '这台设备在别处重新登录了', '旧设备收到提示');
+  assert.equal((await a.closed).code, 4001);
+  assert.equal(other.ws.readyState, WebSocket.OPEN);
+  assert.equal(b.ws.readyState, WebSocket.OPEN);
+  assert.equal(watch.ws.readyState, WebSocket.OPEN);
+});
+
+test('2V2 观战与无席设备只能看，队友可代打空位，观战员顶替上场后全队收到通知', async (t) => {
+  const { adm, blue, red, cmd, room } = await ruleRoom(t, '顶替');
+  const b = await team('', blue.token);
+  const watcher = await team('', blue.token);
+  const spare = await team('', blue.token);
+  t.after(async () => { for (const c of [b, watcher, spare]) await c.close(); });
+  await blue.until((x) => x.room.seats.every(Boolean), '本队三席');
+  await adm.until((x) => x.last.admin.teams.find((row) => row.id === blue.id)?.seats[2], '管理台显示观战席');
+  for (const c of [b, watcher, spare]) await c.until((x) => x.view, '对局同步');
+  assert.deepEqual([blue.you, b.you, watcher.you, spare.you], [0, 1, 2, -1]);
+  assert.deepEqual(watcher.room.seatNames, ['', '', '']);
+  assert.deepEqual(blue.view, watcher.view);
+  assertPrivate(watcher.view);
+  const act = (c, action) => c.send({ t: 'act', room, seq: c.view.seq, action });
+  for (const c of [watcher, spare]) {
+    act(c, { kind: 'aim', seat: 0, id: c.view.me.chars[0].atk[0].id, target: 0 });
+    act(c, { kind: 'attack', seat: 0, pass: true });
+    await errAfter(c, 0, /观战席只能看和记录，不能出牌/, '非上场设备不能出牌');
+    assert.equal(c.errors.length, 1, '意向被静默忽略');
+  }
+  await cmd('freeSeat', { team: blue.id, seat: 2 });
+  await watcher.until((x) => x.you === -1 && x.last.toast?.msg.includes('观战席'), '管理员让出观战席');
+  watcher.send({ t: 'seat', seat: 2 });
+  await watcher.until((x) => x.you === 2, '观战席重新认领');
+  await blue.close();
+  await watcher.until((x) => !x.room.seats[0], '队员 A 下线');
+  for (const c of [watcher, spare]) {
+    act(c, { kind: 'attack', seat: 0, pass: true });
+    await errAfter(c, 1, /观战席只能看和记录/, '队员离线也不能直接代打');
+  }
+  assert.equal(b.view.me.chars[0].aim, null);
+  act(b, { kind: 'attack', seat: 0, pass: true });
+  await watcher.until((x) => x.view.me.chars[0].lock?.pass, 'B 能替空位 A 操作');
+  watcher.send({ t: 'seat', seat: 0 });
+  const msg = '观战席顶替队员 A 上场';
+  for (const c of [watcher, b, spare]) await c.until((x) => x.last.toast?.msg === msg && !x.room.seats[2], '本队看到顶替');
+  assert.equal(watcher.you, 0);
+  assert.ok(!red.all.some((m) => m.msg === msg));
+  await cmd('skip', { room });
+  await watcher.until((x) => x.view.phase === 'result', '双方超时不出牌后进入结算');
+  act(watcher, { kind: 'ready', seat: 0 });
+  await b.until((x) => x.view.me.chars[0].lock?.ready, '顶替队员可确认结算');
+  for (const phase of ['draw', 'attack']) {
+    await cmd('skip', { room });
+    await watcher.until((x) => x.view.phase === phase, '进入下一轮');
+  }
+  const card = watcher.view.me.chars[0].atk[0];
+  act(watcher, { kind: 'attack', seat: 0, id: card.id, target: 0 });
+  await b.until((x) => x.view.me.chars[0].lock?.id === card.id, '顶替队员能实际出牌');
+  await cmd('abort', { room });
+});
+
+test('观战记录只在本队同步，校验席位、房间、长度与频率，暂停时可增删', async (t) => {
+  const { adm, blue, red, screen, cmd, room } = await ruleRoom(t, '记录');
+  const b = await team('', blue.token);
+  const watcher = await team('', blue.token);
+  const spare = await team('', blue.token);
+  const rb = await team('', red.token);
+  const rw = await team('', red.token);
+  t.after(async () => { for (const c of [b, watcher, spare, rb, rw]) await c.close(); });
+  await rw.until((x) => x.you === 2, '红方观战席');
+  await watcher.until((x) => x.you === 2, '蓝方观战席');
+  const reject = async (c, data, re) => {
+    const n = c.errors.length;
+    c.send({ t: 'note', room, text: '本队记录', ...data });
+    await errAfter(c, n, re, '拒绝不合规的记录');
+  };
+  for (const c of [blue, spare]) await reject(c, {}, /只有观战席/);
+  await reject(watcher, { room: '其他房间' }, /对局/);
+  for (const text of ['  \n\t\u0007 ', '长'.repeat(121), {}]) await reject(watcher, { text }, /120/);
+  const text = '本队专属测试记录 先守左路';
+  const matchCount = () => red.all.filter((x) => x.t === 'match').length;
+  const before = matchCount();
+  watcher.send({ t: 'note', room, text: '  本队专属测试记录\t\r\n 先守\u0000左路\u007f  ' });
+  await reject(watcher, { text: '连续添加' }, /频繁/);
+  for (const c of [blue, b, watcher, spare]) {
+    await c.until((x) => x.last.match.notes?.[0]?.text === text, '同队所有设备收到同一条记录');
+    assert.deepEqual(c.last.match.notes, blue.last.match.notes);
+    assert.ok(!JSON.stringify(c.view).includes(text));
+  }
+  const note = blue.last.match.notes[0];
+  assert.deepEqual(Object.keys(note).sort(), ['at', 'id', 'ph', 'r', 'text']);
+  assert.ok(note.id && Number.isInteger(note.at));
+  assert.equal(note.ph, 'attack');
+  assert.equal(note.r, 1);
+  assert.equal(matchCount(), before, '添加记录没有给对手推送对局');
+  await reject(blue, { t: 'note.del', id: note.id }, /只有观战席/);
+  await reject(rw, { t: 'note.del', id: note.id }, /不存在/);
+  await cmd('pause', { room });
+  await watcher.until((x) => x.room.status === 'paused', '暂停刷新');
+  await screen.until((x) => x.last.screen.rooms.some((r) => r.id === room && r.status === 'paused'), '大屏刷新');
+  await adm.until((x) => x.last.admin.rooms.some((r) => r.id === room && r.status === 'paused'), '管理台刷新');
+  for (const c of [red, rb, rw, screen, adm]) assert.ok(!JSON.stringify(c.all).includes(text), '对手和公共快照没有本队记录');
+  assert.deepEqual(red.last.match.notes, []);
+  assert.ok(!JSON.stringify(screen.last.screen).includes('"seatNames"'));
+  assert.ok(!JSON.stringify(adm.last.admin).includes('"seatNames"'));
+  const len = matchCount();
+  watcher.send({ t: 'note.del', room, id: note.id });
+  await b.until((x) => x.last.match.notes.length === 0, '暂停时可删除');
+  assert.equal(matchCount(), len, '删除记录没有给对手推送对局');
+  await new Promise((resolve) => setTimeout(resolve, 810));
+  watcher.send({ t: 'note', room, text: '字'.repeat(120) });
+  await blue.until((x) => x.last.match.notes[0]?.text.length === 120, '暂停时可以写满 120 字');
+  await cmd('abort', { room });
+  await reject(watcher, { t: 'note.del', id: blue.last.match.notes[0].id }, /对局/);
+});
+
+test('观战记录随临时存档恢复，每队限 60 条，结算复核文件单独保存两队记录', async (t) => {
+  const { blue, red, room } = await ruleRoom(t, '恢复记录');
+  const teammate = await team('', blue.token);
+  const watcher = await team('', blue.token);
+  const clients = [teammate, watcher];
+  t.after(async () => { for (const c of clients) await c.close(); });
+  const text = '仅供蓝方复核的记录';
+  watcher.send({ t: 'note', room, text });
+  await blue.until((x) => x.last.match.notes?.[0]?.text === text, '记录落盘前已同步');
+  const original = blue.last.match.notes[0];
+  await stop();
+  // 仅在测试专用的临时目录内补齐到 59 条，避免用真实时间等候 60 次限频。
+  const file = path.join(DIR, 'arena.json');
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const record = saved.rooms[room];
+  assert.deepEqual(record.notes, [[original], []]);
+  assert.ok(!JSON.stringify(D.publicView(record.state)).includes(text));
+  for (let i = 1; i < 59; i++) record.notes[0].push({ ...original, id: '补入' + i, text: '占位' + i });
+  fs.writeFileSync(file, JSON.stringify(saved));
+  await start();
+  const adm = await admin();
+  const cmd = roomCommands(adm);
+  const a = await team('', blue.token);
+  const b = await team('', blue.token);
+  const watch = await team('', blue.token, 2);
+  const op = await team('', red.token);
+  clients.push(adm, a, b, watch, op);
+  await watch.until((x) => x.room.status === 'live', '重连恢复');
+  assert.deepEqual(watch.last.match.notes[0], original);
+  assert.equal(watch.last.match.notes.length, 59);
+  watch.send({ t: 'note', room, text: '第六十条' });
+  await b.until((x) => x.last.match.notes.length === 60, '可以写满六十条');
+  watch.send({ t: 'note', room, text: '第六十一条' });
+  await errAfter(watch, 0, /60 条/, '达到上限');
+  for (let i = 0; i < 24 && !ended(a); i++) {
+    const seq = a.view.seq;
+    await cmd('skip', { room });
+    await a.until((x) => x.view.seq > seq || ended(x), '推进比赛');
+  }
+  assert.ok(ended(a));
+  await op.until(ended, '对手结算');
+  assert.ok(!JSON.stringify(op.all).includes(text));
+  assert.ok(!JSON.stringify(adm.all).includes(text));
+  watch.send({ t: 'note', room, text: '赛后不能写' });
+  await errAfter(watch, 1, /对局/, '结算后禁止添加');
+  const review = path.join(DIR, 'matches', room + '.json');
+  for (let i = 0; i < 60 && !fs.existsSync(review); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+  const archive = JSON.parse(fs.readFileSync(review, 'utf8'));
+  assert.deepEqual(archive.notes, [a.last.match.notes, []]);
+  assert.equal(archive.notes[0].length, 60);
+  assert.ok(!JSON.stringify(archive.summary).includes(text));
+  assert.ok(!JSON.stringify(D.publicView(archive.state)).includes(text));
+  assert.deepEqual(archive.summary.history[0].cp, [[[3, 0], [3, 0]], [[3, 0], [3, 0]]]);
 });

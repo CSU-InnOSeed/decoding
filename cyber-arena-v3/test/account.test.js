@@ -1,5 +1,5 @@
 // 挂到答题系统下的验收：用一个模拟的答题系统账号接口（登录、查询本人），真实启动卡牌服务器
-// 覆盖：账号密码登录、令牌续用、建队、邀请码加入、每队最多两个账号、只带队伍令牌不能进队、退出与解散、
+// 覆盖：账号密码登录、令牌续用、建队、邀请码加入、每队最多三个账号、只带队伍令牌不能进队、退出与解散、
 // 答题系统连不上、密码不落盘，以及挂在 /card/ 子路径下的页面、脚本、健康检查和 WebSocket
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -185,7 +185,7 @@ test('账号模式：答题系统账号登录、建队、邀请码加入、满�
   assert.equal(login.fmt, 'duo', '账号登录页收到当前赛制');
   assert.equal(login.acct.user, null);
   assert.equal(login.acct.label, '答题系统');
-  assert.equal(login.acct.max, 2);
+  assert.equal(login.acct.max, 3);
 
   // 密码错：原样转告答题系统的提示
   let w = a.next(isAuth(/用户名或密码不正确/), '密码错');
@@ -226,13 +226,20 @@ test('账号模式：答题系统账号登录、建队、邀请码加入、满�
   assert.equal((await wb).team.id, T.id);
   assert.deepEqual((await aSeesBob).team.members.map((x) => x.nickname), ['爱丽丝', '鲍勃']);
 
-  // 第三个账号：满员；同名建队被拒
+  // 第三人自动观战，第四人不能加入。
+  const third = await opened();
+  const joined = third.next((m) => m.t === 'lobby' && m.team.id === T.id, '第三人进入观战席');
+  third.send({ t: 'hello', role: 'team', acctUser: 'dave', acctPass: USERS.dave.pw, cred: T.cred });
+  const spectator = await joined;
+  assert.equal(spectator.seat, 2);
+  assert.deepEqual(spectator.seats, [true, true, true]);
+  assert.deepEqual(spectator.seatNames, [USERS.alice.nickname, USERS.bob.nickname, USERS.dave.nickname]);
   const c = await opened();
   let wc = c.next((m) => m.t === 'auth' && m.acct.user, 'carol 登录');
   c.send({ t: 'hello', role: 'team', acctUser: 'carol', acctPass: 'pw-carol-123' });
   await wc;
   const carolTok = c.last.acct.token;
-  wc = c.next(isAuth(/2 个账号/), '满员');
+  wc = c.next(isAuth(/每队最多三个账号/), '满员');
   c.send({ t: 'hello', role: 'team', cred: T.cred, acct: carolTok });
   await wc;
   wc = c.next(isAuth(/队名已被使用/), '重名');
@@ -241,6 +248,11 @@ test('账号模式：答题系统账号登录、建队、邀请码加入、满�
   wc = c.next(isAuth(/邀请码无效/), '邀请码错');
   c.send({ t: 'hello', role: 'team', cred: 'ZZZZZZ', acct: carolTok });
   await wc;
+
+  const left = third.next(isAuth(/已退出队伍/), '观战员退出');
+  third.send({ t: 'teamLeave' });
+  await left;
+  third.close();
 
   // 不带账号：拿着队伍令牌、或者只报队名，都进不了队
   const d = await opened();
@@ -528,9 +540,33 @@ test('管理台队员管理：队员在线与座位、改名、重置邀请码�
   adm.send({ t: 'admin.moveMember', team: A1.id, uid: mem[1].uid, to: B1.id });
   assert.ok((await r).ok);
   await moved;
+  const watcher = await login('dave');
+  const seated = watcher.next((m) => m.t === 'lobby' && m.seat === 2, '乙队观战席');
+  watcher.send({ t: 'hello', role: 'team', cred: B1.cred, acct: watcher.tok });
+  await seated;
   r = result('满员');
   adm.send({ t: 'admin.moveMember', team: A1.id, uid: mem[0].uid, to: B1.id });
-  assert.match((await r).err, /已经有 2 个账号/);
+  assert.match((await r).err, /每队最多三个账号/);
+  const match = watcher.next((m) => m.t === 'match' && m.you === 2, '观战员收到比赛');
+  r = result('开赛');
+  adm.send({ t: 'admin.match', a: A1.id, b: B1.id, mode: 'formal' });
+  assert.ok((await r).ok);
+  const { room } = await match;
+  assert.deepEqual(room.seatNames, [USERS.finn.nickname, USERS.gina.nickname, USERS.dave.nickname]);
+  r = result('管理员让出队员位置');
+  adm.send({ t: 'admin.freeSeat', team: B1.id, seat: 0 });
+  assert.ok((await r).ok);
+  const sub = gina.next((m) => m.t === 'toast' && m.msg.includes('观战席顶替队员 A 上场'), '顶替带昵称');
+  watcher.send({ t: 'seat', seat: 0 });
+  assert.ok((await sub).msg.includes(USERS.dave.nickname));
+  assert.ok(!eve.all.some((m) => m.t === 'match' && m.room.seatNames.includes(USERS.dave.nickname)));
+  r = result('终止');
+  adm.send({ t: 'admin.abort', room: room.id });
+  assert.ok((await r).ok);
+  const leave = watcher.next(isAuth(/已退出队伍/), '顶替队员退出');
+  watcher.send({ t: 'teamLeave' });
+  await leave;
+  watcher.close();
 
   // 移出：吉娜回到建队页并看到原因，乙队只剩芬恩
   const out = gina.next(isAuth(/被管理员移出队伍/), '吉娜被移出');

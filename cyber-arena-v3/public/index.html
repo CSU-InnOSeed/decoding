@@ -441,6 +441,34 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
 };
 const TOKEN_KEY = 'ca.token';
+// 本页面的设备码（存在标签页自己的会话里）：刷新或断线重连时，服务器凭它把原来的席位还给这个页面，
+// 不会被自己没断干净的旧连接挡住；同一浏览器开两个标签页仍算两台设备，各坐各的位置
+const tabStore = {
+  get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} },
+};
+function devKey() {
+  let k = tabStore.get('ca.dev') || '';
+  if (!/^[0-9a-f]{16}$/.test(k)) {
+    const b = new Uint8Array(8);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(b);
+    else b.forEach((_, i) => (b[i] = Math.floor(Math.random() * 256)));
+    k = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+    tabStore.set('ca.dev', k);
+  }
+  return k;
+}
+// 上次用的席位：0 队员 A / 1 队员 B / 2 观战席；-1 没有。本页面记的优先，没有就用这台浏览器上次的
+function seatPref() {
+  const own = tabStore.get('ca.seat');
+  const s = own !== null ? Number(own) : store.get('ca.seat', -1);
+  return [0, 1, 2].includes(s) ? s : -1;
+}
+function saveSeat(s) {
+  if (![-1, 0, 1, 2].includes(s)) return;
+  tabStore.set('ca.seat', String(s));
+  store.set('ca.seat', s);
+}
 const wsUrl = () => { const u = new URL('ws', location.href); u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:'; u.search = ''; u.hash = ''; return u.href; };
 const appBase = () => new URL('./', location.href).href;
 // 挂到答题系统下时用它的账号登录。同域时自动沿用答题系统的登录状态，但只沿用同学身份：
@@ -633,6 +661,14 @@ const SFX = {
   chime() { this.tone(1318, 0.18, 'sine', 0.05); this.tone(1760, 0.24, 'sine', 0.04, 0, 0.07); },
   // 2V2 v3.1：抽卡翻牌（按稀有度）、立起防火墙、持续效果发作 / 清除、服务器宕机
   deal() { this.noise(0.18, 0.06, 1800, 5200); },
+  // 出牌亮相：卡牌升到顶时的烟花（闷响 + 炸开 + 噼啪声），稀有度越高越热闹
+  firework(r) {
+    this.tone(120, 0.32, 'sine', 0.12, 50);
+    this.noise(0.55, 0.13, 2400, 260);
+    const n = r === 'SSR' ? 9 : r === 'SR' ? 6 : 3;
+    for (let i = 0; i < n; i++) this.noise(0.04, 0.05, 5200 + Math.random() * 2600, 3600, 0.16 + i * 0.06 + Math.random() * 0.05);
+    if (r === 'SSR') [1175, 1568, 2093].forEach((f, i) => this.tone(f, 0.3, 'sine', 0.035, 0, 0.12 + i * 0.07));
+  },
   flip(r) {
     if (r === 'SSR') { [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, 0.42, 'triangle', 0.08, 0, i * 0.07)); this.noise(0.6, 0.05, 3000, 9000, 0.1); }
     else if (r === 'SR') { this.tone(880, 0.26, 'triangle', 0.08); this.tone(1320, 0.3, 'sine', 0.06, 0, 0.08); }
@@ -1066,12 +1102,19 @@ const Net = {
       C.net.status = 'online';
       C.net.fails = 0;
       netState();
-      this.send({ t: 'hello', role: 'team', token: store.get(TOKEN_KEY, ''), acct: Acct.token(), staff: Acct.staff(), flow: 1 });
+      this.send({ t: 'hello', role: 'team', token: store.get(TOKEN_KEY, ''), acct: Acct.token(), staff: Acct.staff(), flow: 1, dev: devKey(), seat: seatPref() });
     };
     // 大厅是完整快照：收到就回确认，服务器按确认节奏推送（外网慢时不积压）
     ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (err) { return; } if (m.t === 'lobby') ws.send('{"t":"ack"}'); onServer(m); };
-    ws.onclose = () => {
+    ws.onclose = (e) => {
       if (this.ws !== ws) return;
+      if (e && e.code === 4001) {
+        // 同一页面在别处（复制出来的标签页）重新登录了：这里停止自动重连，免得两边轮流抢回席位
+        C.net.status = 'replaced';
+        netState();
+        if (C.mode === 'game' && C.src === 'net') render();
+        return;
+      }
       C.net.status = 'offline';
       C.net.fails++;
       netState();
@@ -1083,12 +1126,12 @@ const Net = {
   retry() { this.timer = setTimeout(() => this.connect(), Math.min(8000, 700 * 2 ** this.tries++)); },
   send(o) {
     if (this.ws && this.ws.readyState === 1) { this.ws.send(JSON.stringify(o)); return true; }
-    toast('网络未连接，正在自动重连…', 'err');
+    toast(C.net.status === 'replaced' ? '本页面已在另一个页面登录，刷新本页可回到这里继续' : '网络未连接，正在自动重连…', 'err');
     return false;
   },
 };
 function netState() {
-  document.getElementById('netState').textContent = C.offline ? '离线人机模式' : C.net.status === 'online' ? '已连接对战服务器' : C.net.status === 'connecting' ? '正在连接服务器' : '连接中断，自动重连中';
+  document.getElementById('netState').textContent = C.offline ? '离线人机模式' : C.net.status === 'online' ? '已连接对战服务器' : C.net.status === 'connecting' ? '正在连接服务器' : C.net.status === 'replaced' ? '已在另一个页面登录 · 刷新本页可回到这里' : '连接中断，自动重连中';
   document.getElementById('brandMode').textContent = C.offline ? '离线练习' : '联机对战';
 }
 
@@ -1121,6 +1164,7 @@ function onServer(m) {
       break;
     case 'lobby':
       C.net.lobby = m;
+      saveSeat(m.seat);
       if (m.now) C.net.offset = m.now - Date.now();
       if (C.mode === 'lobby' || C.mode === 'connecting') { C.mode = 'lobby'; render(); }
       else if (C.mode === 'game') headerButtons();
@@ -1512,7 +1556,7 @@ function renderLogin() {
     ? '<div class="notice alert">活动入口已关闭，感谢参与！如需复盘，请联系现场技术人员。</div>'
     : a.allowReg === false
       ? `<p class="sub" style="margin-top:4px">本场活动由后台统一发放队伍凭据，请输入纸条上的 6 位凭据进入大厅。</p>${credForm}`
-      : `<div class="login"><label for="teamName">队伍名称<input id="teamName" maxlength="16" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="例如：第 3 小队"></label>${a.needCode ? '<label for="eventCode">活动口令<input id="eventCode" maxlength="20" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="现场公布的口令"></label>' : ''}${btn('创建队伍 · 进入大厅', 'login', true)}</div><p class="sub" style="margin-top:10px">每队共用一台设备和一套手牌，由操作员提交、队员一起决策；也可以在多台设备上登录同一队伍轮换操作。</p><details class="cred"><summary>已有队伍凭据？在新设备上登录</summary>${credForm}</details>`;
+      : `<div class="login"><label for="teamName">队伍名称<input id="teamName" maxlength="16" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="例如：第 3 小队"></label>${a.needCode ? '<label for="eventCode">活动口令<input id="eventCode" maxlength="20" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="现场公布的口令"></label>' : ''}${btn('创建队伍 · 进入大厅', 'login', true)}</div><p class="sub" style="margin-top:10px">${a.fmt === 'duo' ? '2V2 组队：每队 2–3 人。一人先创建队伍，队友在自己的设备上用「队伍凭据」登录同一队伍：两人时两人都上场，各操控一名角色；三人时第三人进观战席，看双方每轮出牌、算力和服务器状态，记录牌情给队友。一个人也可以在一台设备上同时操控两名队员。' : '每队共用一台设备和一套手牌，由操作员提交、队员一起决策；也可以在多台设备上登录同一队伍轮换操作。'}</p><details class="cred"><summary>已有队伍凭据？在新设备上登录</summary>${credForm}</details>`;
   const invite = C.invite && !a.closed ? `<div class="notice">收到房间邀请：登录后自动加入房间 <b>${esc(C.invite)}</b></div>` : '';
   app.innerHTML = `${heroHtml()}<div class="panel"><h2>加入对战</h2>${invite}${body}<div class="sep"></div><div class="actions" style="justify-content:flex-start;margin-top:0">${btn('离线人机练习', 'home')}</div></div>`;
   const input = document.getElementById('teamName') || document.getElementById('credInput');
@@ -1532,7 +1576,7 @@ function renderAcctLogin(a) {
     const create = a.allowReg === false
       ? '<p class="sub" style="margin-top:12px">本场活动由后台统一建队，请向主持人要队伍邀请码。</p>'
       : `<h3 style="margin-top:14px">创建队伍</h3><div class="login"><label for="teamName">队伍名称<input id="teamName" maxlength="16" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="例如：第 3 小队"></label>${a.needCode ? '<label for="eventCode">活动口令<input id="eventCode" maxlength="20" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="现场公布的口令"></label>' : ''}${btn('创建队伍 · 进入大厅', 'login', true)}</div>`;
-    const join = `<h3 style="margin-top:14px">加入队友的队伍</h3><div class="login"><label for="credInput">队伍邀请码<input id="credInput" maxlength="8" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="6 位字母数字" style="text-transform:uppercase"></label>${btn('加入队伍', 'credLogin')}</div><p class="sub" style="margin-top:10px">每队最多 ${ac.max || 2} 个账号；一个人也可以在一台设备上同时操控两名队员。</p>`;
+    const join = `<h3 style="margin-top:14px">加入队友的队伍</h3><div class="login"><label for="credInput">队伍邀请码<input id="credInput" maxlength="8" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="6 位字母数字" style="text-transform:uppercase"></label>${btn('加入队伍', 'credLogin')}</div><p class="sub" style="margin-top:10px">每队 2–3 人，最多 ${ac.max || 3} 个账号：两人时两人都上场，各操控一名角色；三人时第三人进观战席，看双方每轮出牌、算力和服务器状态，记录牌情给队友。一个人也可以在一台设备上同时操控两名队员。</p>`;
     body = who + create + join;
   }
   app.innerHTML = `${heroHtml()}<div class="panel"><h2>加入对战</h2>${invite}${body}<div class="sep"></div><div class="actions" style="justify-content:flex-start;margin-top:0">${btn('离线人机练习', 'home')}</div></div>`;
@@ -1713,20 +1757,20 @@ function click(actName) {
       const name = (document.getElementById('teamName') || {}).value || '';
       const code = (document.getElementById('eventCode') || {}).value || '';
       if (!name.trim()) return toast('请输入队伍名称', 'err');
-      Net.send({ t: 'hello', role: 'team', name, code, acct: Acct.token() });
+      Net.send({ t: 'hello', role: 'team', name, code, acct: Acct.token(), dev: devKey(), seat: seatPref() });
       break;
     }
     case 'credLogin': {
       const cred = (document.getElementById('credInput') || {}).value || '';
       if (!cred.trim()) return toast(C.net.auth && C.net.auth.acct ? '请输入队伍邀请码' : '请输入队伍凭据', 'err');
-      Net.send({ t: 'hello', role: 'team', cred, acct: Acct.token() });
+      Net.send({ t: 'hello', role: 'team', cred, acct: Acct.token(), dev: devKey(), seat: seatPref() });
       break;
     }
     case 'acctLogin': {
       const user = ((document.getElementById('acctUser') || {}).value || '').trim();
       const pass = (document.getElementById('acctPass') || {}).value || '';
       if (!user || !pass) return toast('请输入用户名和密码', 'err');
-      Net.send({ t: 'hello', role: 'team', acctUser: user, acctPass: pass });
+      Net.send({ t: 'hello', role: 'team', acctUser: user, acctPass: pass, dev: devKey(), seat: seatPref() });
       break;
     }
     case 'acctSwitch':
@@ -1844,7 +1888,7 @@ document.getElementById('rulesBtn').onclick = () => openCodex(C.ui.codex || 'rul
 rules.addEventListener('click', (e) => { if (e.target === rules) rules.close(); });
 
 // 2V2 组队模块（squad.js）共用的页面能力
-Squad.init({ C, app, Net, toast, render, store, esc, SFX, FX, cardBtn, glyph, codeOf, pips, names: (ks) => names(ks), inPool, poolOfView, tickScores, updateClock, phaseBanner, headerButtons, goLobby });
+Squad.init({ C, app, Net, toast, render, store, saveSeat, esc, SFX, FX, cardBtn, glyph, codeOf, pips, names: (ks) => names(ks), inPool, poolOfView, tickScores, updateClock, phaseBanner, headerButtons, goLobby });
 FX.init();
 netState();
 if (C.offline) { C.mode = 'home'; render(); }

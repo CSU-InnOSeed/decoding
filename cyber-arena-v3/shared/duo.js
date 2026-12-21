@@ -14,7 +14,7 @@
  * 两人不能连续两轮集火同一名对手。只有一人攻击该目标仍可出牌，仅当对方存活角色少于两名时解除限制，与设备和座位数无关。
  * 防御牌的完全防御与部分缓解提示可由管理台单独控制，默认跟随原克制提示，赛后始终显示。
  * 正面突破按原强度出牌，隐蔽渗透隐藏牌名，横向移动分路攻击且不参与集火。后两种方式额外消耗 1 点算力。
- * 每人每轮补一张功能牌，最多三张。在对应阶段锁定前可以连续使用，立即生效，当轮结算后公开。
+ * 功能牌默认每人每轮补一张，最多三张。发放规则和各牌权重按开局时的设置执行。在对应阶段锁定前可以连续使用，立即生效，当轮结算后公开。
  * 打满轮数或一方服务器血量归零即结束：服务器先宕机的一方落败，其次比剩余血量，再比得分。
  */
 (function (root, factory) {
@@ -75,6 +75,30 @@
     },
   };
   const FUNC_KEYS = Object.keys(FUNCS);
+  const FUNC_DEFAULT = { on: true, per: 1, max: FUN_MAX, from: 1, w: { scan: 1, boost: 1, intel: 1, trap: 1, ir: 1 } };
+
+  // 每场对局单独保存一份规则，权重也复制，避免后台修改影响进行中的房间。
+  function normFuncs(x) {
+    const d = FUNC_DEFAULT;
+    const int = (v, lo, hi, fallback) => {
+      if (typeof v === 'string' && v.trim()) v = Number(v);
+      return Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.trunc(v))) : fallback;
+    };
+    const w = {};
+    for (const k of FUNC_KEYS) w[k] = int(x?.w?.[k], 0, 5, d.w[k]);
+    return {
+      on: typeof x?.on === 'boolean' ? x.on : d.on,
+      per: int(x?.per, 0, 3, d.per),
+      max: int(x?.max, 1, 5, d.max),
+      from: int(x?.from, 1, 10, d.from),
+      w,
+    };
+  }
+
+  function funcRules(s) {
+    const { on, per, max, from, w } = s.funcs || FUNC_DEFAULT;
+    return { on, per, max, from, keys: FUNC_KEYS.filter((k) => w[k] > 0) };
+  }
 
   const ROSTER = [
     {
@@ -198,6 +222,7 @@
       v: 2, // v2：保卫服务器 + 抽卡三选一 + 持续效果
       fmt: 'duo',
       defHint: opt.defHint || 'auto',
+      funcs: normFuncs(opt.funcs),
       id: opt.id || '',
       mode,
       pool: POOLS[opt.pool] ? opt.pool : 'extended',
@@ -234,7 +259,7 @@
       final: null,
     };
     deal(s);
-    scout(s);
+    beginAttack(s);
     pushLog(s, '双方阵容就位，服务器上线，第 1 轮发牌完成。');
     autoLock(s);
     return s;
@@ -346,14 +371,25 @@
       );
     // 功能牌独立发放，不占三选一的候选位或普通手牌上限。
     rec.fn = [];
+    dealFuncs(s, rec);
+    s.deals.push(rec);
+  }
+
+  function dealFuncs(s, rec) {
+    const F = s.funcs || FUNC_DEFAULT; // 旧存档沿用原规则
+    if (!F.on || !F.per || s.round < F.from) return;
+    // 等权时继续从原列表抽取，同一种子下保持原发牌顺序。其余按权重重复放入，最多 25 项。
+    const equal = FUNC_KEYS.every((k) => F.w[k] === F.w[FUNC_KEYS[0]]);
+    const keys = equal && F.w[FUNC_KEYS[0]] > 0 ? FUNC_KEYS : FUNC_KEYS.flatMap((k) => Array(F.w[k]).fill(k));
+    if (!keys.length) return;
     s.teams.forEach((tm, ti) => tm.chars.forEach((ch) => {
       const hand = (ch.fn ||= []);
-      if (hand.length >= FUN_MAX) return;
-      const k = pick(s, FUNC_KEYS);
-      hand.push(mk(s, k));
-      rec.fn.push([ti, ch.seat, k]);
+      for (let i = 0; i < F.per && hand.length < F.max; i++) {
+        const k = pick(s, keys);
+        hand.push(mk(s, k));
+        rec.fn.push([ti, ch.seat, k]);
+      }
     }));
-    s.deals.push(rec);
   }
 
   // 超时没选：替他收下能放进手牌的候选里稀有度最高的一张
@@ -386,6 +422,13 @@
     });
   }
 
+  function beginAttack(s) {
+    s.phase = 'attack';
+    // 所有扣费都在攻击开始到防御结束之间。记录起点，结算时按余额差计算，横向移动只扣一次。
+    s.cpStart = s.teams.map((tm) => tm.chars.map(cpOf));
+    scout(s);
+  }
+
   // 情报侦察：每轮出牌前看每名对手随机 2 张防御牌
   function scout(s) {
     s.teams.forEach((tm, ti) => {
@@ -411,6 +454,7 @@
   // 记录出牌顺序，防御结算前只把本队记录发给玩家。
   const played = (s) => s.actions.filter((a) => a.round === s.round && a.func);
   function useFunc(s, side, ch, id, target) {
+    if (!(s.funcs || FUNC_DEFAULT).on) return fail('本场未启用功能牌');
     const tm = s.teams[side];
     const op = s.teams[1 - side];
     const card = byId(ch.fn || [], id);
@@ -559,7 +603,7 @@
         else if (s.phase === 'attack' && !ch.atk.some((c) => costOf(c.k) <= cpOf(ch))) ch.lock = { pass: true, auto: 'empty' };
         else if (s.phase === 'defense') {
           // 没有普通防御牌时仍要给可用的功能牌留出操作机会，尤其是无来袭时的应急响应。
-          const useful = (ch.fn || []).some(({ k }) => FUNCS[k].phase === 'defense' && FUNCS[k].cost <= cpOf(ch) && (k === 'ir' ? tm.status.length : incoming));
+          const useful = (s.funcs || FUNC_DEFAULT).on && (ch.fn || []).some(({ k }) => FUNCS[k].phase === 'defense' && FUNCS[k].cost <= cpOf(ch) && (k === 'ir' ? tm.status.length : incoming));
           if (useful) return;
           if (!incoming && !canCure(tm, ch)) ch.lock = { auto: 'none' };
           else if (!ch.def.length && !(skillOf(ch) === 'off' && ch.off)) ch.lock = { pass: true, auto: 'empty' };
@@ -781,8 +825,11 @@
     if (win >= 0) s.teams[win].wins++;
     s.result = { round: R, ev, tick, p, win, deployed, off: offUsed };
     const fn = played(s).map(({ side, seat, func }) => ({ from: side, seat, ...func }));
+    // 旧存档可能在半轮时恢复，没有起点就不补造本轮数据。
+    const cp = s.cpStart?.map((pair, i) => pair.map((start, j) => [start, start - cpOf(s.teams[i].chars[j])]));
     s.history.push({
       r: R,
+      ...(cp ? { cp } : {}),
       fn,
       p,
       win,
@@ -874,8 +921,7 @@
     switch (from) {
       case 'draw':
         takePicks(s);
-        scout(s);
-        s.phase = 'attack';
+        beginAttack(s);
         break;
       case 'attack':
         resolveAttack(s);
@@ -922,6 +968,19 @@
       walls: tm.walls.map((w) => ({ k: w.c.k, by: w.by, lane: w.lane, from: w.from, until: w.until })),
     };
   }
+  // 攻防结算前，对手和大屏只能看轮初算力、功能牌张数。锁定进度仍然公开。
+  function publicResources(s, side, ch, roundFuncs) {
+    const hidden = s.cpStart && (s.phase === 'attack' || s.phase === 'defense');
+    let fn = (ch.fn || []).length;
+    if (hidden) {
+      for (const a of roundFuncs) if (a.side === side && a.seat === ch.seat) fn++;
+    }
+    return {
+      cp: hidden ? s.cpStart[side][ch.seat] : cpOf(ch),
+      counts: { atk: ch.atk.length, def: ch.def.length, fn },
+    };
+  }
+
   // 大屏没有所属队伍，任何一方的威胁情报都不会解开大屏上的隐蔽牌。
   function revealCard(s, x, side) {
     const style = x.style || 'direct';
@@ -933,6 +992,7 @@
   function view(s, side, { defHint = s.defHint } = {}) {
     const me = s.teams[side];
     const op = s.teams[1 - side];
+    const roundFuncs = played(s);
     const hint = s.mode !== 'formal' || s.phase === 'end' || has(me, 'insight');
     const rel = (sd) => (sd === side ? 'me' : 'op');
     const flip = (arr) => [arr[side], arr[1 - side]];
@@ -943,6 +1003,7 @@
       id: s.id,
       mode: s.mode,
       pool: s.pool,
+      funcs: funcRules(s),
       rounds: s.rounds,
       round: s.round,
       phase: s.phase,
@@ -963,7 +1024,7 @@
           intel: me.intel,
           traps: me.traps || [],
           seeAll: !!me.seeAll,
-          played: played(s).filter((a) => a.side === side).map((a) => ({ seat: a.seat, ...a.func })),
+          played: roundFuncs.filter((a) => a.side === side).map((a) => ({ seat: a.seat, ...a.func })),
         },
         field(me, rel)
       ),
@@ -973,7 +1034,7 @@
           score: op.score,
           wins: op.wins,
           defOk: op.defOk,
-          chars: op.chars.map((ch) => ({ seat: ch.seat, cid: ch.cid, max: ch.max, alive: ch.alive, cp: cpOf(ch), counts: { atk: ch.atk.length, def: ch.def.length, fn: (ch.fn || []).length }, drawing: ch.offer.length > 0, active: act(ch), off: ch.off, locked: !!ch.lock, auto: !!(ch.lock && ch.lock.auto) })),
+          chars: op.chars.map((ch) => ({ seat: ch.seat, cid: ch.cid, max: ch.max, alive: ch.alive, ...publicResources(s, 1 - side, ch, roundFuncs), drawing: ch.offer.length > 0, active: act(ch), off: ch.off, locked: !!ch.lock, auto: !!(ch.lock && ch.lock.auto) })),
         },
         field(op, rel, s.phase === 'defense')
       ),
@@ -992,6 +1053,7 @@
         : null,
       history: s.history.map((h) => ({
         r: h.r, my: h.p[side], op: h.p[1 - side], win: winOf(h.win), hp: flip(h.hp),
+        ...(h.cp ? { cp: flip(h.cp) } : {}),
         atk: h.ev.map(([from, seat, to, k, kind, lost, style = 'direct']) => ({ from: rel(from), seat, to, k, style, kind, lost })),
         fn: (h.fn || []).map((a) => ({ ...a, from: rel(a.from) })),
       })),
@@ -1018,17 +1080,19 @@
 
   // 大屏 / 后台公开视图：不含手牌、候选和未揭晓的选择；防御阶段只公开隐蔽攻击的方向
   function publicView(s) {
+    const roundFuncs = played(s);
     return {
       fmt: 'duo',
       id: s.id,
       mode: s.mode,
       pool: s.pool,
+      funcs: funcRules(s),
       rounds: s.rounds,
       round: s.round,
       phase: s.phase,
       seq: s.seq,
       matchNo: s.matchNo,
-      teams: s.teams.map((tm) =>
+      teams: s.teams.map((tm, side) =>
         Object.assign(
           {
             name: tm.name,
@@ -1036,7 +1100,7 @@
             score: tm.score,
             wins: tm.wins,
             defOk: tm.defOk,
-            chars: tm.chars.map((ch) => ({ cid: ch.cid, max: ch.max, alive: ch.alive, cp: cpOf(ch), active: ch.active.map((z) => ({ k: z.c.k, until: z.until })), counts: { atk: ch.atk.length, def: ch.def.length, fn: (ch.fn || []).length }, drawing: ch.offer.length > 0, locked: !!ch.lock, off: ch.off })),
+            chars: tm.chars.map((ch) => ({ cid: ch.cid, max: ch.max, alive: ch.alive, ...publicResources(s, side, ch, roundFuncs), active: ch.active.map((z) => ({ k: z.c.k, until: z.until })), drawing: ch.offer.length > 0, locked: !!ch.lock, off: ch.off })),
           },
           field(tm, null, s.phase === 'defense')
         )
@@ -1067,6 +1131,7 @@
     const R0 = s.round;
     // 一次只返回一个动作。功能牌立即生效，同一座位可继续决策直到锁定。
     const use = (k, target = -1) => {
+      if (!(s.funcs || FUNC_DEFAULT).on) return null;
       const c = (ch.fn || []).find((x) => x.k === k);
       return c && cpOf(ch) >= FUNCS[k].cost ? { kind: 'func', seat, id: c.id, target } : null;
     };
@@ -1176,7 +1241,7 @@
   }
 
   return {
-    ROSTER, BY_ID, ROLE_STYLES, STYLES, FUNCS, FUN_MAX, DEFAULT_LINEUP, HAND_MAX, CP_START, CP_GAIN, CP_MAX, FOCUS, OFF_COST, DRAW_N, TIMING, PHASE_NAMES, SEAT_NAMES,
+    ROSTER, BY_ID, ROLE_STYLES, STYLES, FUNCS, FUN_MAX, FUNC_DEFAULT, normFuncs, DEFAULT_LINEUP, HAND_MAX, CP_START, CP_GAIN, CP_MAX, FOCUS, OFF_COST, DRAW_N, TIMING, PHASE_NAMES, SEAT_NAMES,
     normLineup, charName, skillOf, rarity, lineOf, costOf,
     create, act, step, isReady, waiting, autoLock, view, publicView, aiAct,
   };

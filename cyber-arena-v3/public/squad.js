@@ -28,8 +28,10 @@
   let A = null; // 主页面接口
 
   const S = {
-    you: -1, // 本设备认领的座位
-    seats: [false, false], // 本队哪些座位已被设备认领
+    you: -1, // 本设备认领的席位：0 队员 A / 1 队员 B / 2 观战席 / -1 没有
+    seats: [false, false, false], // 本队哪些席位已被设备认领 [A, B, 观战]
+    notes: [], // 本队观战席的记录（只发给本队）
+    noteIds: null, // 已经提示过的记录 id：队友新记了一条时弹一下
     seat: -1, // 当前操作（查看）的队员
     manual: -1, // 玩家在这一阶段手动切换过队员（记录 seq）
     pick: [blank(), blank()],
@@ -82,10 +84,14 @@
     for (let i = 0; i < max; i++) h += `<i class="${i < hp ? 'on' : i < hp + (lost || 0) ? 'lost' : ''}"></i>`;
     return `<span class="sq-hp ${side || ''}" role="img" aria-label="服务器血量 ${hp}/${max}">${h}</span>`;
   }
+  // 能不能操作这名队员：自己的席位；或者自己是上场队员、这一路没人坐（队友掉线时代打）。观战席只看不操作
   function canAct(seat) {
     if (isLocal()) return true;
-    return S.you === seat || !S.seats[seat];
+    if (S.you === seat) return true;
+    return (S.you === 0 || S.you === 1) && !S.seats[seat];
   }
+  const isWatch = () => !isLocal() && S.you === 2;
+  const seatName = (i) => ((A.C.room && A.C.room.seatNames) || [])[i] || '';
   const sideIdx = (side) => (side === 'me' ? 0 : 1);
   const srvHp = (v, side) => (S.srvShown ? S.srvShown[sideIdx(side)] : v[side].server.hp);
   const statusOf = (v, side) => (S.stShown ? S.stShown[sideIdx(side)] : v[side].status);
@@ -152,12 +158,19 @@
   const ATK_KEYS = HAS_STYLES ? Object.keys(D.STYLES) : [];
   const atkStyle = (p) => (p && ATK_KEYS.includes(p.style) ? p.style : 'direct');
   const styleName = (k) => (ATK_KEYS.includes(k) ? D.STYLES[k].name : STYLE_TAG[k] || '');
-  function fnCardHtml(c, o) {
+  // 功能牌卡面（手牌按钮和出牌亮相共用）
+  function fnFace(c, o) {
     const d = D.FUNCS[c.k];
     o = o || {};
     const ph = d.phase === 'attack' ? '攻击阶段' : '防御阶段';
     const tag = o.why ? (o.why === ph + '用' ? ph.slice(0, 2) + '时用' : o.why.split(' · ')[0]) : '';
-    return `<button class="gc fn r-SR mini ${o.sel ? 'sel' : ''} ${o.why ? 'short' : ''}" ${o.attr || 'data-sq="noop"'} ${o.disabled ? 'disabled' : ''} aria-pressed="${!!o.sel}" aria-label="${esc(`${d.name} · 功能牌 · 算力 ${d.cost} · ${ph}用${o.why && o.why !== ph + '用' ? ' · ' + o.why : ''}`)}"><span class="gc-face"><span class="gc-top"><span class="gc-r">功能</span><span class="gc-type">${ph.slice(0, 2)}</span><span class="gc-code">${esc(d.id)}</span></span>${tag ? `<span class="gc-badge bad" title="${esc(o.why)}">${esc(tag)}</span>` : ''}<span class="gc-art"><span class="gc-cp">算力 ${d.cost}</span><span class="gc-ic">${fnIcon(c.k)}</span></span><span class="gc-nm">${esc(d.name)}</span><span class="gc-en">${esc(d.en || '')}</span></span></button>`;
+    return `<span class="gc-face"><span class="gc-top"><span class="gc-r">功能</span><span class="gc-type">${ph.slice(0, 2)}</span><span class="gc-code">${esc(d.id)}</span></span>${tag ? `<span class="gc-badge bad" title="${esc(o.why)}">${esc(tag)}</span>` : ''}<span class="gc-art"><span class="gc-cp">算力 ${d.cost}</span><span class="gc-ic">${fnIcon(c.k)}</span></span><span class="gc-nm">${esc(d.name)}</span><span class="gc-en">${esc(d.en || '')}</span></span>`;
+  }
+  function fnCardHtml(c, o) {
+    const d = D.FUNCS[c.k];
+    o = o || {};
+    const ph = d.phase === 'attack' ? '攻击阶段' : '防御阶段';
+    return `<button class="gc fn r-SR mini ${o.sel ? 'sel' : ''} ${o.why ? 'short' : ''}" ${o.attr || 'data-sq="noop"'} ${o.disabled ? 'disabled' : ''} aria-pressed="${!!o.sel}" aria-label="${esc(`${d.name} · 功能牌 · 算力 ${d.cost} · ${ph}用${o.why && o.why !== ph + '用' ? ' · ' + o.why : ''}`)}">${fnFace(c, o)}</button>`;
   }
   // 这张功能牌现在为什么不能用；能用返回空串
   function fnWhy(v, ch, c) {
@@ -171,8 +184,12 @@
     if (c.k === 'trap' && v.me.chars.every((m) => !m.alive || (v.me.traps || []).some((t) => t.lane === m.seat))) return '已放满 · 两路都有蜜罐';
     return '';
   }
+  // 本场功能牌规则（管理台设置，开局时固定）；旧服务器不下发时按默认：每轮补 1 张、最多 3 张
+  const fnRules = (v) => Object.assign({ on: true, per: 1, max: D.FUN_MAX || 3, from: 1, keys: Object.keys(D.FUNCS || {}) }, v && v.funcs);
   function fnStrip(v, ch) {
     if (!D.FUNCS || !Array.isArray(ch.fn)) return '';
+    const F = fnRules(v);
+    if (!F.on && !ch.fn.length) return ''; // 本场关闭了功能牌：整块不显示
     const can = ch.alive && canAct(ch.seat) && !ch.lock;
     const f = byId(ch.fn, S.fsel);
     const cards = ch.fn.map((c) => {
@@ -192,7 +209,8 @@
       const to = fd.target === 'op' && x.target >= 0 ? ` → 对手 ${SEAT[x.target]}` : fd.target === 'me' && x.target >= 0 ? ` → ${SEAT[x.target]} 路` : '';
       return `<i>${SEAT[x.seat]}：${esc(fd.name)}${to}</i>`;
     }).join('');
-    return `<div class="sq-fns"><div class="sq-fh"><b>功能牌</b><small>只花算力，一轮可出多张 · ${ch.fn.length}/${D.FUN_MAX || 3}</small></div>${ch.fn.length ? `<div class="cards fn">${cards}</div>` : '<p class="sq-fnone">还没有功能牌：从第 2 轮起每轮补 1 张</p>'}${d ? `<p class="sq-fdesc"><b>${esc(d.name)}</b>：${esc(d.desc)}</p>` : ''}${go ? `<div class="sq-fgos">${go}</div>` : ''}${used ? `<p class="sq-fused">本轮已用：${used}</p>` : ''}</div>`;
+    const none = !F.per || !F.keys.length ? '本场不补发功能牌' : v.round < F.from ? `还没有功能牌：第 ${F.from} 轮起每轮补 ${F.per} 张` : `手里没有功能牌：每轮补 ${F.per} 张，最多 ${F.max} 张`;
+    return `<div class="sq-fns"><div class="sq-fh"><b>功能牌</b><small>只花算力，一轮可出多张 · ${ch.fn.length}/${F.max}</small></div>${ch.fn.length ? `<div class="cards fn">${cards}</div>` : `<p class="sq-fnone">${none}</p>`}${d ? `<p class="sq-fdesc"><b>${esc(d.name)}</b>：${esc(d.desc)}</p>` : ''}${go ? `<div class="sq-fgos">${go}</div>` : ''}${used ? `<p class="sq-fused">本轮已用：${used}</p>` : ''}</div>`;
   }
   function useFn(t) {
     const v = A.C.view;
@@ -264,20 +282,23 @@
       const ids = D.ROSTER.map((r) => r.id).filter((id) => !lineup.includes(id)).sort(() => Math.random() - 0.5); // 陪练避开你的阵容，场上四个角色各不相同
       S.lastLocal = lineup.slice();
       S.localGame = (S.localGame || 0) + 1;
-      const s = D.create({ id: 'L' + Date.now(), mode: 'ai', pool: C.ui.homePool || 'extended', seed: (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0, teams: [{ name: '你的小队', cfg: { chars: lineup } }, { name: '陪练小队', cfg: { chars: ids.slice(0, 2) } }] });
+      const lobby = C.net && C.net.lobby && C.net.lobby.settings; // 连着服务器时，功能牌按本次活动的设置发（练习和正式赛一致）
+      const s = D.create({ id: 'L' + Date.now(), mode: 'ai', pool: C.ui.homePool || 'extended', funcs: (lobby && lobby.funcs) || undefined, seed: (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0, teams: [{ name: '你的小队', cfg: { chars: lineup } }, { name: '陪练小队', cfg: { chars: ids.slice(0, 2) } }] });
       C.src = 'local';
       C.local = s;
       C.view = null;
       C.room = { mode: 'ai', status: 'live' };
       S.you = -1;
-      S.seats = [false, false];
+      S.seats = [false, false, false];
+      S.notes = [];
+      S.noteIds = null;
       this.ai();
       onView(D.view(s, 0), C.room);
     },
     ai() {
       const s = A.C.local;
       for (const seat of [0, 1]) {
-        for (let n = 0; n <= (D.FUN_MAX || 0); n++) {
+        for (let n = 0; n <= ((s.funcs && s.funcs.max) || D.FUN_MAX || 0); n++) {
           const a = D.aiAct(s, 1, seat);
           if (!a) break;
           const r = D.act(s, 1, Object.assign(a, { seq: s.seq }));
@@ -351,13 +372,16 @@
     const was = S.seats;
     const wasYou = S.you;
     const sameMatch = C.view && C.view.fmt === 'duo' && m.view && C.view.id === m.view.id;
-    S.you = m.you === 0 || m.you === 1 ? m.you : -1;
-    S.seats = (m.room && m.room.seats) || [false, false];
-    // 同一局里队友的位置空出来了（他的设备掉线，或者管理员让出了位置）：这台设备可以代为操作他的角色
+    S.you = [0, 1, 2].includes(m.you) ? m.you : -1;
+    const seats = (m.room && m.room.seats) || [];
+    S.seats = [0, 1, 2].map((i) => !!seats[i]);
+    if (A.saveSeat) A.saveSeat(S.you);
+    // 同一局里队友的位置空出来了（他的设备掉线，或者管理员让出了位置）：上场队员可以代打，观战席可以顶替上场
     if (live && sameMatch) {
       const freed = [0, 1].filter((i) => i !== S.you && i !== wasYou && was[i] && !S.seats[i]);
-      if (freed.length) A.toast(`队员 ${freed.map((i) => 'AB'[i]).join('、')} 的位置空出来了，你可以代为操作 Ta 的角色`);
+      if (freed.length) A.toast(`队员 ${freed.map((i) => 'AB'[i]).join('、')} 的位置空出来了，${S.you === 2 ? '你可以顶替上场' : '你可以代为操作 Ta 的角色'}`);
     }
+    takeNotes(m, sameMatch);
     onView(m.view, m.room);
   }
   function fnTarget(f, from) {
@@ -372,7 +396,11 @@
     list.forEach((x, i) => {
       if (S.fnSeen.has(key(x, i))) return;
       S.fnSeen.add(key(x, i));
-      if (!fresh && S.stage && S.stage.spell && fxOn()) S.stage.spell('me' + x.seat, x.k, fnTarget(x, 'me'));
+      if (!fresh && S.stage && S.stage.spell && fxOn()) {
+        // 用出功能牌：先亮相（螺旋升空 + 烟花），再施法
+        const key = 'me' + x.seat;
+        cardShow(key, x, { fn: true }).then(() => S.stage && S.stage.spell(key, x.k, fnTarget(x, 'me')));
+      }
     });
   }
   function onView(v, room) {
@@ -525,6 +553,239 @@
     L.appendChild(el);
     el.animate([{ opacity: 0, transform: 'translate(-50%,-50%) scale(.7)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1.05)', offset: 0.25 }, { opacity: 0.9, transform: 'translate(-50%,-50%) scale(1)', offset: 0.75 }, { opacity: 0, transform: 'translate(-50%,-50%) scale(1.1)' }], { duration: 1150, easing: 'ease-out' }).onfinish = () => el.remove();
   }
+  /* ================= 出牌亮相：卡牌从出牌的角色身上螺旋升空，到顶炸开烟花，随后接上攻击 / 施法动作 ================= */
+  const RISE_MS = 820; // 螺旋上升
+  const HOLD_MS = 240; // 到顶停一下、烟花炸开，然后才出招
+  const RAR_COL = { R: '#aebbc9', SR: '#a78bfa', SSR: '#f5c451', FN: '#c98bff' }; // 卡框颜色（squad.css 的 --r）
+  // 烟花配色跟稀有度走：R 冷蓝、SR 紫、SSR 金；再掺一点出牌方的队伍色
+  const FW_COL = { R: ['#a9d2ff', '#e9f4ff'], SR: ['#b997ff', '#efe5ff', '#86dcff'], SSR: ['#ffd36a', '#fff4c8', '#ffa04d'] };
+  const FW_TEAM = { me: '#5ff3e6', op: '#ff6b7d' };
+  const FW = { parts: [], rises: [], raf: 0, last: 0, cv: null, u: 1, dpr: 1 };
+  function fwCanvas() {
+    const L = fxLayer();
+    if (!L) return null;
+    if (!FW.cv || FW.cv.parentNode !== L) {
+      FW.cv = doc.createElement('canvas');
+      FW.cv.className = 'sq-fw';
+      L.prepend(FW.cv); // 压在飘字和飞起的卡牌下面
+    }
+    const dpr = Math.min(2, root.devicePixelRatio || 1);
+    const w = Math.max(1, Math.round(L.clientWidth * dpr));
+    const h = Math.max(1, Math.round(L.clientHeight * dpr));
+    if (FW.cv.width !== w || FW.cv.height !== h) {
+      FW.cv.width = w;
+      FW.cv.height = h;
+    }
+    FW.dpr = dpr;
+    FW.u = Math.max(0.7, Math.min(1.5, L.clientHeight / 420)); // 场地越高，烟花炸得越开
+    return FW.cv;
+  }
+  function fwAdd(p) {
+    if (FW.parts.length < 900) FW.parts.push(Object.assign({ vx: 0, vy: 0, life: 1, size: 2, drag: 1.4, grav: 240, kind: 'spark' }, p, { max: p.life || 1 }));
+  }
+  // 一团向四周散开的火花（球状烟花）
+  function fwBurst(x, y, n, cols, speed, o) {
+    o = o || {};
+    const u = FW.u;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.25;
+      const v = speed * u * (0.5 + Math.random() * 0.55);
+      fwAdd({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, col: cols[i % cols.length], life: (o.life || 1) * (0.7 + Math.random() * 0.5), size: (o.size || 2) * (0.8 + Math.random() * 0.5), grav: (o.grav === undefined ? 240 : o.grav) * u, drag: o.drag || 1.4 });
+    }
+  }
+  // 螺旋路径：p 从 0 到 1；绕竖直轴转两圈，半径逐渐收拢，越往上越慢；depth 近大远小
+  function riseAt(r, p) {
+    const e = 1 - Math.pow(1 - p, 2.4);
+    const th = r.th0 + p * Math.PI * 4;
+    return { x: r.x0 + Math.sin(th) * r.R0 * (1 - e), y: r.y0 - r.H * e, depth: Math.cos(th) * (1 - e), e, th };
+  }
+  function fwLoop(now) {
+    const cv = FW.cv;
+    const dt = Math.min(0.05, Math.max(0, (now - FW.last) / 1000));
+    FW.last = now;
+    if (!cv || !cv.isConnected || (!FW.parts.length && !FW.rises.length)) {
+      if (cv) cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+      FW.parts = [];
+      FW.rises = [];
+      FW.raf = 0;
+      return;
+    }
+    FW.raf = requestAnimationFrame(fwLoop);
+    const u = FW.u;
+    // 上升途中的卡牌拖出一串细碎的光点
+    FW.rises = FW.rises.filter((r) => {
+      const p = (now - r.t0) / RISE_MS;
+      if (p >= 1) return false;
+      if (p > 0) {
+        const q = riseAt(r, p);
+        for (let i = 0; i < 2; i++) fwAdd({ x: q.x + (Math.random() - 0.5) * r.w * 0.5, y: q.y + (Math.random() - 0.2) * r.w * 0.5, vx: (Math.random() - 0.5) * 30 * u, vy: (10 + Math.random() * 40) * u, col: Math.random() < 0.6 ? r.col : '#ffffff', life: 0.35 + Math.random() * 0.35, size: 1.6, grav: 40 * u, kind: 'dust' });
+      }
+      return true;
+    });
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(FW.dpr, 0, 0, FW.dpr, 0, 0);
+    ctx.clearRect(0, 0, cv.width / FW.dpr, cv.height / FW.dpr);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    const born = [];
+    FW.parts = FW.parts.filter((p) => {
+      p.life -= dt;
+      if (p.life <= 0) return false;
+      const k = p.life / p.max; // 1 → 0
+      if (p.kind === 'ring') {
+        const t = 1 - k;
+        ctx.globalAlpha = k * 0.85;
+        ctx.strokeStyle = p.col;
+        ctx.lineWidth = 0.6 + 2.6 * k;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r0 + (p.r1 - p.r0) * (1 - Math.pow(1 - t, 3)), 0, Math.PI * 2);
+        ctx.stroke();
+        return true;
+      }
+      if (p.kind === 'flash') {
+        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r1);
+        g.addColorStop(0, p.col);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = k * k;
+        ctx.fillStyle = g;
+        ctx.fillRect(p.x - p.r1, p.y - p.r1, p.r1 * 2, p.r1 * 2);
+        return true;
+      }
+      const dr = Math.exp(-p.drag * dt);
+      p.vx *= dr;
+      p.vy = p.vy * dr + p.grav * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.kind === 'shell') {
+        // 礼花弹：升到引信燃尽时在空中开花
+        p.fuse -= dt;
+        if (p.fuse <= 0) {
+          born.push(p);
+          return false;
+        }
+      }
+      // 先画一道宽而淡的光晕，再画亮芯；拖尾长度跟速度走
+      const a = p.kind === 'glitter' ? (Math.random() < 0.45 ? k : k * 0.2) : Math.min(1, k * 1.7);
+      const lw = p.size * (0.45 + 0.55 * k);
+      ctx.strokeStyle = p.col;
+      ctx.beginPath();
+      ctx.moveTo(p.x - p.vx * 0.05, p.y - p.vy * 0.05);
+      ctx.lineTo(p.x, p.y);
+      ctx.globalAlpha = a * 0.28;
+      ctx.lineWidth = lw * 2.8;
+      ctx.stroke();
+      ctx.globalAlpha = a;
+      ctx.lineWidth = lw;
+      ctx.stroke();
+      return true;
+    });
+    born.forEach((p) => {
+      fwBurst(p.x, p.y, 30, [p.col, '#ffffff', p.col2 || p.col], 220, { life: 0.95, size: 2.3 });
+      fwAdd({ kind: 'flash', x: p.x, y: p.y, life: 0.22, col: p.col, r1: 46 * u });
+    });
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  function fwStart() {
+    if (FW.raf) return;
+    FW.last = performance.now();
+    FW.raf = requestAnimationFrame(fwLoop);
+  }
+  // 到顶的烟花：光环 + 闪光 + 一团火花；SR / SSR 再往上打出礼花弹，SSR 还有金色碎闪
+  function fireworks(x, y, rar, side) {
+    if (!fwCanvas()) return;
+    const u = FW.u;
+    const big = rar === 'SSR' ? 2 : rar === 'SR' ? 1 : 0;
+    const cols = FW_COL[rar].concat(FW_TEAM[side] || FW_TEAM.me);
+    fwAdd({ kind: 'flash', x, y, life: 0.3, col: FW_COL[rar][1], r1: (60 + 18 * big) * u });
+    fwAdd({ kind: 'ring', x, y, life: 0.55, col: FW_COL[rar][0], r0: 12 * u, r1: (90 + 30 * big) * u });
+    fwBurst(x, y, [38, 54, 72][big], cols, [270, 310, 360][big], { life: 1.05, size: 2.7 });
+    const shells = [0, 2, 4][big];
+    const up = Math.max(70, Math.min(330 * u, (y - 10) * 2.6)); // 礼花弹别飞出场地上沿
+    for (let i = 0; i < shells; i++) {
+      const dir = (i % 2 ? 1 : -1) * (0.45 + 0.55 * Math.floor(i / 2));
+      fwAdd({ kind: 'shell', x, y, vx: dir * 150 * u, vy: -up * (0.9 + Math.random() * 0.25), col: cols[(i + 1) % cols.length], col2: FW_TEAM[side] || '#ffffff', life: 3, fuse: 0.32 + i * 0.08, size: 2.4, grav: 320 * u, drag: 0.5 });
+    }
+    if (big === 2) for (let i = 0; i < 44; i++) fwAdd({ kind: 'glitter', x: x + (Math.random() - 0.5) * 170 * u, y: y + (Math.random() - 0.75) * 100 * u, vx: (Math.random() - 0.5) * 36 * u, vy: Math.random() * 28 * u, col: '#ffe39a', life: 1.1 + Math.random() * 0.8, size: 1.7, grav: 55 * u, drag: 1.2 });
+    fwStart();
+  }
+  // 一张牌的亮相。key 是出牌角色（me0 / op1 …），c 是卡牌 { k }；fn 为 true 时是功能牌。
+  // 返回的 Promise 在烟花炸开、该出招的时候兑现；卡牌随后化作一团光消散。没有特效或被跳过时立即兑现。
+  function cardShow(key, c, o) {
+    o = o || {};
+    const L = fxLayer();
+    const q = S.stage && S.stage.rects()[key];
+    const alive = o.alive || (() => true);
+    const fnCard = !!o.fn && !!(D.FUNCS && D.FUNCS[c.k]);
+    if (!fxOn() || S.skip || !L || !q || !L.clientWidth || (!fnCard && !CARDS[c.k])) return Promise.resolve();
+    const side = key.slice(0, 2);
+    const rar = fnCard ? 'SR' : D.rarity(c.k);
+    const col = fnCard ? RAR_COL.FN : RAR_COL[rar];
+    const fw = L.clientWidth, fh = L.clientHeight;
+    const w = Math.round(Math.max(58, Math.min(104, fw * 0.1)));
+    const x0 = Math.max(w * 0.7, Math.min(fw - w * 0.7, q.chest.x));
+    const y0 = q.chest.y;
+    const top = Math.max((w / 0.7) * 0.56 + 6, y0 - fh * 0.4); // 卡牌升到的高度：不出场地上沿
+    const r = { t0: performance.now(), x0, y0, H: Math.max(40, y0 - top), R0: w * 0.55, th0: side === 'me' ? 0.6 : -0.6, w, col };
+    const face = fnCard ? `<div class="gc fn r-SR">${fnFace(c)}</div>` : `<div class="gc ${isAtk(c.k) ? 'atk' : 'def'} r-${rar}">${cardFace(c)}</div>`;
+    const el = doc.createElement('div');
+    el.className = 'sq-cast';
+    el.setAttribute('aria-hidden', 'true');
+    el.style.cssText = `left:${x0}px;top:${y0}px;--w:${w}px;--r:${col}`;
+    el.innerHTML = `<div class="cs-spin"><div class="cs-front">${face}</div><div class="cs-back"><i></i></div></div>`;
+    L.appendChild(el);
+    const spin = el.firstElementChild;
+    const kf = [];
+    for (let i = 0; i <= 20; i++) {
+      const p = i / 20;
+      const z = riseAt(r, p);
+      const sc = (0.34 + 0.66 * z.e) * (1 + 0.16 * z.depth);
+      kf.push({ offset: p, opacity: Math.min(1, p * 6), transform: `translate(-50%,-50%) translate(${(z.x - x0).toFixed(1)}px,${(z.y - y0).toFixed(1)}px) rotate(${(Math.sin(z.th) * 16 * (1 - z.e)).toFixed(1)}deg) scale(${sc.toFixed(3)})` });
+    }
+    const at = `translate(-50%,-50%) translate(0px,${(-r.H).toFixed(1)}px)`; // 顶点
+    el.animate(kf, { duration: RISE_MS, easing: 'linear', fill: 'forwards' });
+    spin.animate([{ transform: 'rotateY(1080deg)' }, { transform: 'rotateY(0deg)' }], { duration: RISE_MS, easing: 'cubic-bezier(.25,.6,.35,1)', fill: 'forwards' });
+    if (fwCanvas()) {
+      FW.rises.push(r);
+      fwStart();
+    }
+    A.SFX.rise();
+    // 卡牌升到场地上部时，顶部的战况说明先淡下去，免得挡住卡牌；出招时恢复
+    S.casting = (S.casting || 0) + 1;
+    if (S.field.parentNode) S.field.parentNode.classList.add('casting');
+    const uncap = () => {
+      if (r.capDone) return;
+      r.capDone = true;
+      S.casting = Math.max(0, S.casting - 1);
+      const arena = S.field && S.field.parentNode;
+      if (!S.casting && arena) arena.classList.remove('casting');
+    };
+    const gone = () => {
+      const k = FW.rises.indexOf(r);
+      if (k >= 0) FW.rises.splice(k, 1);
+      uncap();
+      el.remove();
+    };
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        if (!el.isConnected || S.skip || !alive()) {
+          gone();
+          return resolve();
+        }
+        // 到顶：卡牌一亮，烟花炸开
+        el.animate([{ transform: at + ' scale(1)' }, { transform: at + ' scale(1.14)', offset: 0.35 }, { transform: at + ' scale(1)' }], { duration: HOLD_MS + 80, easing: 'ease-out' });
+        fireworks(x0, y0 - r.H, rar, side);
+        A.SFX.firework(rar);
+        setTimeout(() => {
+          resolve();
+          uncap();
+          if (!el.isConnected) return gone();
+          // 出招：卡牌化作一团光消散
+          el.animate([{ opacity: 1, transform: at + ' scale(1)', filter: `drop-shadow(0 0 10px ${col}) brightness(1)` }, { opacity: 0, transform: at + ' scale(1.35)', filter: `drop-shadow(0 0 18px ${col}) brightness(2.4)` }], { duration: 360, easing: 'ease-in', fill: 'forwards' }).onfinish = gone;
+        }, S.skip ? 0 : HOLD_MS);
+      }, RISE_MS);
+    });
+  }
   async function playSettle(v, ending) {
     const id = ++S.playId;
     S.playing = true;
@@ -538,13 +799,16 @@
     const fns = (((v.history || []).find((h) => h.r === r.round) || {}).fn || []).filter((f) => D.FUNCS && D.FUNCS[f.k]);
     if (fns.length && live()) {
       const foe = isLocal() ? '陪练' : '对手';
-      fns.forEach((f) => S.stage.spell && S.stage.spell(f.from + f.seat, f.k, fnTarget(f, f.from)));
       caption(`功能牌 · ${fns.map((f) => `${f.from === 'me' ? '本队' : foe} ${SEAT[f.seat]}「${esc(D.FUNCS[f.k].name)}」`).join('、')}`, fns.every((f) => f.from === 'op') ? 'op' : '');
       A.SFX.blip();
       renderGame();
+      // 对手的功能牌这时才公开：先亮相（螺旋升空 + 烟花）再施放；本队的在使用时已经亮过相
+      await Promise.all(fns.filter((f) => f.from === 'op').map((f, i) => wait(i * 140).then(() => cardShow(f.from + f.seat, f, { fn: true, alive: live }))));
+      if (live()) fns.forEach((f) => S.stage.spell && S.stage.spell(f.from + f.seat, f.k, fnTarget(f, f.from)));
       await wait(1400);
     }
     const latSeen = new Set();
+    const cardSeen = new Set(); // 已经亮过相的攻击牌（横向移动打两路，只亮一次）
     // ① 防御部署揭晓：Web 应用防火墙在服务器前立起一道墙
     const walls = ['me', 'op'].filter((side) => r.deployed[side].some((d) => d.wall));
     if (walls.length && live()) {
@@ -568,6 +832,12 @@
       S.beams = [{ from: fk, to: tk, cls: e.from.side + ' live ghost', label: nameOf(e.card.k), anim: true }];
       caption(evLine(e, false), e.from.side);
       renderGame();
+      // 出牌亮相：攻击牌从出牌的角色身上螺旋升空、到顶放烟花，随后才出招
+      if (!cardSeen.has(fk + ':' + e.card.k)) {
+        cardSeen.add(fk + ':' + e.card.k);
+        await cardShow(fk, e.card, { alive: live });
+        if (!live()) break;
+      }
       S.stage.set(fk, { glow: 1 });
       A.SFX.launch();
       const wall = !!(e.def && e.def.wall);
@@ -987,7 +1257,7 @@
         ch.offer.forEach((c, i) =>
           setTimeout(() => {
             if (S.gx === key) A.SFX.flip(D.rarity(c.k));
-          }, 700 + i * 420)
+          }, 880 + i * 420) // 卡面在翻到 90° 时亮出（squad.css 的 gxFlip 45% 处）
         );
       }
     }
@@ -1069,6 +1339,7 @@
     else tip = '本场结束';
     if (S.playing && S.cap) return `<div class="sq-callout"><span class="cap ${S.cap.side}">${S.cap.html}<small>点场地或「跳过演出」可跳过</small></span></div>`;
     const who = ch ? `${canAct(S.seat) ? '操作' : '查看'} · 队员 ${SEAT[S.seat]} ${R(ch.cid).name}` : '';
+    if (isWatch() && !S.playing) tip = '观战中 · ' + tip;
     return `<div class="sq-callout"><span>${esc(tip)}</span>${who && v.phase !== 'end' && v.phase !== 'result' ? `<span class="who">${esc(who)}</span>` : ''}</div>`;
   }
 
@@ -1114,7 +1385,7 @@
       .map((ch) => {
         const i = ch.seat;
         const on = i === S.seat;
-        const owner = isLocal() ? '本机操控' : S.you === i ? '本设备' : S.seats[i] ? '队友设备' : '空位 · 本设备代操作';
+        const owner = isLocal() ? '本机操控' : S.you === i ? '本设备' : S.seats[i] ? seatName(i) || '队友设备' : '空位 · 本设备代操作';
         const st = seatStatus(v, ch);
         return `<button class="sq-seat ${on ? 'on' : ''} ${ch.alive ? '' : 'dead'}" role="tab" aria-selected="${on}" data-sq="seat:${i}">${face(ch.cid)}<span><small>队员 ${SEAT[i]} · ${owner}</small><b>${esc(R(ch.cid).name)}</b><span class="st ${st[1]}">${esc(st[0])}</span>${cpHtml(ch, 'tab')}</span></button>`;
       })
@@ -1289,7 +1560,10 @@
     return `<div class="sq-final ${cls}"><h2>${title}</h2><p class="sub" style="margin:0">${esc(f.win === 'tie' ? by : `判定：${by}`)} · ${esc(note)}</p><div class="stats"><div><b>${sign(f.total[0])} : ${sign(f.total[1])}</b><span>总积分（含胜场奖励 ${f.bonus[0] || f.bonus[1] ? '+3' : '0'}）</span></div><div><b>${f.hp[0]} : ${f.hp[1]}</b><span>服务器剩余血量</span></div><div><b>${f.dmg[0]} : ${f.dmg[1]}</b><span>造成伤害</span></div><div><b>${f.defOk[0]} : ${f.defOk[1]}</b><span>成功防御</span></div><div><b>${f.cured[0]} : ${f.cured[1]}</b><span>清除持续效果</span></div></div><div class="actions" style="justify-content:center">${acts}</div></div>`;
   }
   function dockHtml(v) {
+    if (isWatch()) return watchDock(v);
     const ch = v.me.chars[S.seat];
+    const last = !isLocal() && S.notes.length ? S.notes[S.notes.length - 1] : null;
+    const strip = (last ? `<button class="sq-wstrip" data-sq="lognote"><small>观战记录 · ${S.notes.length} 条</small><span>${esc(last.text)}</span><b>查看</b></button>` : '') + seatClaim(v);
     let body;
     if (v.phase === 'end' && v.final && !S.playing) body = finalBody(v);
     else if (v.phase === 'result' || v.phase === 'end') body = resultBody(v);
@@ -1301,12 +1575,13 @@
     else if (v.phase === 'draw') body = drawBody(v, ch);
     else if (v.phase === 'attack') body = attackBody(v, ch);
     else body = defenseBody(v, ch);
-    return `<section class="sq-dock panel">${v.phase === 'end' ? '' : seatTabs(v)}${body}</section>`;
+    return `<section class="sq-dock panel">${strip}${v.phase === 'end' ? '' : seatTabs(v)}${body}</section>`;
   }
 
   // 手机上状态栏不吸顶：把倒计时同步到吸底的出牌栏（宽屏隐藏）
   const mclock = () => (A.C.src === 'net' ? '<span class="sq-mclock" aria-hidden="true"></span>' : '');
   function mirrorClock() {
+    if (doc.body.classList.contains('sq-watching') && !A.app.querySelector('.sq-game.watch')) doc.body.classList.remove('sq-watching');
     const els = doc.querySelectorAll('.sq-mclock');
     if (!els.length) return;
     const src = doc.getElementById('clock');
@@ -1360,9 +1635,183 @@
     const intel = (v.me.intel || []).filter((z) => z.round === v.round);
     const intelHtml = intel.length && v.phase !== 'end' ? `<div class="panel"><h3>情报侦察 · 第 ${v.round} 轮</h3>${v.op.chars.map((o) => { const ks = intel.filter((z) => z.seat === o.seat).map((z) => `<span class="chip def">${esc(nameOf(z.k))}</span>`); return ks.length ? `<p style="margin:4px 0">${isLocal() ? '陪练' : '对手'} ${SEAT[o.seat]} · ${esc(R(o.cid).name)}：${ks.join(' ')}</p>` : ''; }).join('')}<p class="sub" style="margin:6px 0 0">月律奏者每轮查看对手手里随机 2 张防御牌，挑它防不住的攻击打。</p></div>` : '';
     const log = v.log.slice(-8).reverse();
-    return `<div>${S.focus ? explainCard(S.focus, v) : tipHtml(v)}</div>${intelHtml}<div class="panel"><h3>战报</h3>${log.length ? `<ul class="sq-log">${log.map((e) => `<li>${esc(e.txt)}</li>`).join('')}</ul>` : '<p class="empty">暂无</p>'}</div><details class="panel"><summary>2V2 规则速览</summary><ol class="sq-rules"><li><b>组队</b>：每队两名队员，各操控一名角色、各有一手牌，共同守护本队服务器；服务器血量是两人防线值之和。</li><li><b>抽卡</b>：从第 2 轮起，每轮先保底补牌，再翻开 3 张候选牌三选一（SSR / SR / R）；每类手牌最多 ${D.HAND_MAX} 张。</li><li><b>攻击</b>：每人每轮最多出一张攻击牌，选对手一名队员作为突破口，伤害打在对方服务器上；两人从同一路突破为集火，第二击 +${D.FOCUS}。</li><li><b>防御</b>：攻击揭晓后部署，守住自己或队友那一路；完全防御 +1，部分缓解伤害 −1。Web 应用防火墙立在服务器前，两路都护住、持续两轮。</li><li><b>持续效果</b>：勒索软件、供应链投毒、DDoS 完整命中后留在服务器上，之后每轮扣血；部署对口的防御牌即可清除。</li><li><b>胜负</b>：服务器宕机直接判负；打满 ${v.rounds} 轮比服务器剩余血量，再比积分。造成的伤害记给攻击方；正式比赛胜方再 +3。</li></ol></details>`;
+    return `<div>${S.focus ? explainCard(S.focus, v) : tipHtml(v)}</div>${intelHtml}<div class="panel"><h3>战报</h3>${log.length ? `<ul class="sq-log">${log.map((e) => `<li>${esc(e.txt)}</li>`).join('')}</ul>` : '<p class="empty">暂无</p>'}</div><details class="panel"><summary>2V2 规则速览</summary><ol class="sq-rules"><li><b>组队</b>：每队 2–3 人。两名队员上场，各操控一名角色、各有一手牌，共同守护本队服务器；服务器血量是两人防线值之和。三人组队时第三人进观战席：只看不操作，看到的和上场队员一样，可以记录牌情给队友。</li><li><b>抽卡</b>：从第 2 轮起，每轮先保底补牌，再翻开 3 张候选牌三选一（SSR / SR / R）；每类手牌最多 ${D.HAND_MAX} 张。</li><li><b>攻击</b>：每人每轮最多出一张攻击牌，选对手一名队员作为突破口，伤害打在对方服务器上；两人从同一路突破为集火，第二击 +${D.FOCUS}。</li><li><b>防御</b>：攻击揭晓后部署，守住自己或队友那一路；完全防御 +1，部分缓解伤害 −1。Web 应用防火墙立在服务器前，两路都护住、持续两轮。</li><li><b>持续效果</b>：勒索软件、供应链投毒、DDoS 完整命中后留在服务器上，之后每轮扣血；部署对口的防御牌即可清除。</li><li><b>胜负</b>：服务器宕机直接判负；打满 ${v.rounds} 轮比服务器剩余血量，再比积分。造成的伤害记给攻击方；正式比赛胜方再 +3。</li></ol></details>`;
   }
 
+
+  /* ================= 组队 · 观战席：三人队的第三人只看不操作，记录牌情给队友（记录只发给本队） ================= */
+  const PH_SHORT = { draw: '抽卡', attack: '攻击', defense: '防御', result: '结算', end: '赛后' };
+  const NOTE_MAX = 60;
+  function takeNotes(m, sameMatch) {
+    const list = Array.isArray(m.notes) ? m.notes : [];
+    // 上场队员：观战席新记了一条就提示一下（观战员自己记的不提示）
+    if (sameMatch && S.noteIds && S.you !== 2) {
+      const fresh = list.filter((n) => !S.noteIds.has(n.id));
+      if (fresh.length) {
+        A.toast(`观战席：${fresh[fresh.length - 1].text}`);
+        A.SFX.blip();
+      }
+    }
+    S.notes = list;
+    S.noteIds = new Set(list.map((n) => n.id));
+  }
+  // 某一轮某名队员的算力：新服务器在 history 里给出 [开始时, 花掉]；旧对局只能按打出的牌推算花掉的部分
+  function cpRound(h, atk, side, seat) {
+    const z = h.cp && h.cp[side === 'me' ? 0 : 1];
+    if (z && z[seat]) return { start: z[seat][0], spent: z[seat][1] };
+    let spent = 0;
+    const a = atk.find((x) => x.from === side && x.seat === seat);
+    if (a && known(a)) spent += costOf(a.k, a.style);
+    (h.fn || []).forEach((f) => {
+      if (f.from === side && f.seat === seat && D.FUNCS && D.FUNCS[f.k]) spent += D.FUNCS[f.k].cost;
+    });
+    return { start: null, spent };
+  }
+  const bdCard = (x) => (known(x) ? `<i class="bd-c r-${D.rarity(x.k)}">${esc(nameOf(x.k))}</i>` : '<i class="bd-c unk">未知攻击</i>') + (STYLE_TAG[x.style] ? `<em>${esc(styleName(x.style))}</em>` : '');
+  const bdFns = (list) => list.map((f) => (D.FUNCS && D.FUNCS[f.k] ? `<i class="bd-f">${esc(D.FUNCS[f.k].name)}</i>` : '')).join('');
+  const bdWho = (side, ch) => `<span class="who"><b>${side === 'me' ? '本队' : isLocal() ? '陪练' : '对手'} ${SEAT[ch.seat]}</b><small>${esc(R(ch.cid).name)}${ch.alive ? '' : ' · 出局'}</small></span>`;
+  function bdOut(x) {
+    const one = (z) => KIND_TXT[z.kind] + (z.lost ? ` −${z.lost}` : '');
+    if (!x.kind) return '等待防御结算';
+    return x.both && x.parts.length > 1 ? x.parts.map((z) => `${SEAT[z.to]} 路${one(z)}`).join('，') : one(x);
+  }
+  // 当前这一轮：本队看得到队友的选择（和队友互相看到的一样）；对手只有锁定状态、手牌张数和已揭晓的攻击
+  function bdNow(v, watch) {
+    const foe = isLocal() ? '陪练' : '对手';
+    const rv = v.reveal && v.reveal.round === v.round ? v.reveal.atk : [];
+    const row = (side, ch) => {
+      const mine = mergeLateral(rv.filter((x) => x.from === side && x.seat === ch.seat))[0];
+      const atk = mine ? `${bdCard(mine)} → ${side === 'me' ? foe : '本队'}${mine.both ? '两路' : ` ${SEAT[mine.to]} 路`}` : '';
+      let st;
+      if (side === 'me') st = esc(seatStatus(v, ch)[0]) + bdFns((v.me.played || []).filter((x) => x.seat === ch.seat));
+      else st = (ch.locked ? '已锁定' : v.phase === 'draw' && ch.drawing ? '抽卡中' : '还没锁定') + (ch.counts ? ` · 手牌 攻 ${ch.counts.atk} 防 ${ch.counts.def}${ch.counts.fn ? ` 功能 ${ch.counts.fn}` : ''}` : '');
+      // 对手本轮花了多少算力要到结算才公布：攻击、防御阶段服务器给的是本轮开始时的算力
+      const frozen = side === 'op' && (v.phase === 'attack' || v.phase === 'defense');
+      const cp = hasCp(ch) ? `<span class="cp"${frozen ? ' title="对手本轮花了多少算力，结算后公布"' : ''}>${frozen ? '轮初算力' : '算力'} <b>${ch.cp}</b>/${cpMax()}</span>` : '<span class="cp"></span>';
+      return `<div class="bd-row ${side}">${bdWho(side, ch)}<span class="what">${atk ? atk + '<br>' : ''}${st}</span>${cp}</div>`;
+    };
+    const rows = ['me', 'op'].map((side) => v[side].chars.map((ch) => row(side, ch)).join('')).join('');
+    return `<section class="bd-r now"><header><b>第 ${v.round} 轮 · 进行中</b><span>${esc(D.PHASE_NAMES[v.phase] || '')}</span></header>${bdSrv(v)}<div class="bd-rows">${rows}</div></section>`;
+  }
+  // 两边服务器现在的状态：血量、持续效果、防火墙、本队蜜罐
+  function bdSrv(v) {
+    const one = (side) => {
+      const t = v[side];
+      const hp = srvHp(v, side);
+      const bits = (statusOf(v, side) || []).map((z) => `<i class="bd-st">${esc(z.name)} · 每轮 −${z.dmg} · 还剩 ${z.left} 轮</i>`);
+      (t.walls || []).forEach((w) => bits.push(`<i class="bd-wl">${esc(nameOf(w.k))} · ${w.until <= v.round ? '本轮后撤下' : `到第 ${w.until} 轮`}</i>`));
+      if (side === 'me') (v.me.traps || []).forEach((z) => bits.push(`<i class="bd-tp">蜜罐 · ${SEAT[z.lane]} 路</i>`));
+      return `<div class="bd-srv ${side}"><span>${side === 'me' ? '本队' : isLocal() ? '陪练' : '对手'}服务器 <b>${hp <= 0 ? '宕机' : hp}</b>/${t.server.max}</span>${bits.join('')}</div>`;
+    };
+    return one('me') + one('op');
+  }
+  function bdPast(v, h, watch) {
+    const foe = isLocal() ? '陪练' : '对手';
+    const atk = h.atk || (S.atkLog || {})[h.r] || null;
+    const row = (side, ch) => {
+      const a = atk ? mergeLateral(atk.filter((x) => x.from === side && x.seat === ch.seat))[0] : null;
+      const fns = (h.fn || []).filter((f) => f.from === side && f.seat === ch.seat);
+      const cp = cpRound(h, atk || [], side, ch.seat);
+      const who = `${side === 'me' ? '本队' : foe} ${SEAT[ch.seat]}`;
+      const what = (atk === null ? '这一轮没有记录（旧版本对局）' : a ? `${bdCard(a)} → ${side === 'me' ? foe : '本队'}${a.both ? '两路' : ` ${SEAT[a.to]} 路`} · ${esc(bdOut(a))}` : '不攻击') + (fns.length ? '<br>' : '');
+      const cpTxt = cp.start !== null && cp.start !== undefined ? `<b>${cp.start}</b>→<b>${cp.start - cp.spent}</b><small>花 ${cp.spent}</small>` : `<small>花</small> <b>${cp.spent}</b>`;
+      let attr = '';
+      if (watch) {
+        const fnTxt = fns.map((f) => (D.FUNCS[f.k] || {}).name).filter(Boolean);
+        const snip = `第${h.r}轮 ${who}${a && known(a) ? `「${nameOf(a.k)}」${a.kind ? bdOut(a) : ''}` : a ? '隐蔽攻击' : ' 没攻击'}${fnTxt.length ? ` 用了${fnTxt.join('、')}` : ''} 花${cp.spent}算力`;
+        S.snips.push(snip);
+        attr = ` data-sq="noteins:${S.snips.length - 1}" title="引用到观战记录"`;
+      }
+      const cls = a ? (a.both && a.parts.some((z) => z.kind === 'hit') ? 'hit' : a.kind || '') : '';
+      return `<${watch ? 'button' : 'div'} class="bd-row ${side} ${cls}"${attr}>${bdWho(side, ch)}<span class="what">${what}${bdFns(fns)}</span><span class="cp">${cpTxt}</span></${watch ? 'button' : 'div'}>`;
+    };
+    const res = h.win === 'me' ? '本轮胜' : h.win === 'op' ? '本轮负' : '本轮平';
+    const hp = h.hp ? `<span>服务器 ${h.hp[0]} : ${h.hp[1]}</span>` : '';
+    const rows = ['me', 'op'].map((side) => v[side].chars.map((ch) => row(side, ch)).join('')).join('');
+    return `<section class="bd-r"><header><b>第 ${h.r} 轮</b><span class="${h.win}">${res} ${sign(h.my)} : ${sign(h.op)}</span>${hp}</header><div class="bd-rows">${rows}</div></section>`;
+  }
+  // 战况总览：观战席常驻；上场队员在「出牌记录」里也能打开同一份（两人队不吃亏）
+  function boardHtml(v, watch) {
+    S.snips = [];
+    const out = [];
+    if (['draw', 'attack', 'defense'].includes(v.phase)) out.push(bdNow(v, watch));
+    else out.push(`<section class="bd-r now"><header><b>服务器状态</b><span>${v.phase === 'end' ? '本场结束' : `第 ${v.round} 轮结算`}</span></header>${bdSrv(v)}</section>`);
+    const playing = S.playing && v.result ? v.result.round : -1; // 结算演出还没放完的这一轮先不剧透
+    v.history.filter((h) => h.r !== playing).sort((a, b) => b.r - a.r).forEach((h) => out.push(bdPast(v, h, watch)));
+    if (playing > 0) out.splice(1, 0, `<p class="bd-none">第 ${playing} 轮结算演出中…</p>`);
+    return `<div class="sq-board">${out.join('')}</div>`;
+  }
+  function notesHtml(canEdit) {
+    if (!S.notes.length) return `<p class="bd-none">${canEdit ? '在页面底部的输入框记下牌情，两名队员的对战界面里实时可见；点战况记录里的一行可以直接引用。' : isLocal() ? '人机练习没有观战席。' : '本队观战席还没有记录。三人组队时，第三名队员在观战席记下的牌情会实时出现在这里。'}</p>`;
+    return `<ol class="sq-notes">${S.notes
+      .slice()
+      .reverse()
+      .map((n) => `<li><i>第 ${n.r} 轮 · ${PH_SHORT[n.ph] || ''}</i><span>${esc(n.text)}</span>${canEdit ? `<button data-sq="notedel:${esc(String(n.id))}" aria-label="删除这条记录">×</button>` : ''}</li>`)
+      .join('')}</ol>`;
+  }
+  // 本队两人的手牌（和队友之间互相看到的一样）：紧凑的牌名条，点一张看说明
+  function handsHtml(v) {
+    const chip = (name, cls, sub, attr) => `<button class="wh-c ${cls}" data-sq="${attr}">${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
+    const line = (label, list) => `<div class="wh-l"><i>${label}</i><span>${list.join('') || '<span class="empty">空</span>'}</span></div>`;
+    return v.me.chars
+      .map((ch) => {
+        const atk = ch.atk.map((c) => chip(nameOf(c.k), `atk r-${D.rarity(c.k)}`, `${D.rarity(c.k)} · 伤害 ${CARDS[c.k].power}${D.costOf ? ` · 算力 ${costOf(c.k)}` : ''}`, 'wcard:' + c.k));
+        const def = ch.def.map((c) => chip(nameOf(c.k), `def r-${D.rarity(c.k)}`, D.rarity(c.k), 'wcard:' + c.k));
+        const fn = (ch.fn || []).filter((c) => D.FUNCS && D.FUNCS[c.k]).map((c) => chip(D.FUNCS[c.k].name, 'fn', `算力 ${D.FUNCS[c.k].cost}`, 'wcard:fn:' + c.k));
+        return `<div class="sq-whand"><small>队员 ${SEAT[ch.seat]} · ${esc(R(ch.cid).name)}${ch.alive ? '' : ' · 已出局'}${hasCp(ch) ? ` · 算力 ${ch.cp}/${cpMax()}` : ''}</small>${line('攻击', atk)}${line('防御', def)}${fn.length || (ch.fn || []).length ? line('功能', fn) : ''}</div>`;
+      })
+      .join('');
+  }
+  // 对局中本设备没有席位（比如第四台设备，或者刚重新打开页面）：只能查看；有空位时可以坐下
+  function seatClaim(v) {
+    const room = A.C.room;
+    if (isLocal() || S.you !== -1 || !room || !['live', 'paused'].includes(room.status) || v.phase === 'end') return '';
+    const free = [0, 1].filter((i) => !S.seats[i] && v.me.chars[i] && v.me.chars[i].alive);
+    const watch = !S.seats[2] && S.seats[0] && S.seats[1];
+    const btns = free.map((i) => btn(`我来当队员 ${SEAT[i]}`, 'takeover:' + i, true)).join('') + (watch ? btn('去观战席', 'takeover:2', false, false, 'ghost') : '');
+    return `<div class="sq-wtake"><span>${btns ? '本设备还没有席位，现在只能查看本队对局。' : '本设备没有席位，只能查看：队员 A、B 和观战席都已有人。'}</span>${btns}</div>`;
+  }
+  function watchDock(v) {
+    const C = A.C;
+    const live = !!C.room && ['live', 'paused'].includes(C.room.status);
+    const free = live && v.phase !== 'end' ? [0, 1].filter((i) => !S.seats[i] && v.me.chars[i] && v.me.chars[i].alive) : [];
+    const take = free.length ? `<div class="sq-wtake"><span>队员 ${free.map((i) => SEAT[i]).join('、')} 的位置空出来了（队友掉线或离开）。顶替上场后由你操作这名角色，观战记录会留着。</span>${free.map((i) => btn(`顶替队员 ${SEAT[i]} 上场`, 'takeover:' + i, true)).join('')}</div>` : '';
+    let phase = '';
+    if (v.phase === 'end' && v.final && !S.playing) phase = finalBody(v);
+    else if (v.phase === 'result' || v.phase === 'end') phase = resultBody(v);
+    const mates = [0, 1].map((i) => `队员 ${SEAT[i]}：${S.seats[i] ? esc(seatName(i) || '队友设备') : '空位'}`).join(' · ');
+    return `<section class="sq-dock panel watch">${take}<div class="sq-whead"><b>观战席</b><span>只看不操作：看到的和上场队员完全一样，对手手牌和未揭晓的出牌都看不到；记录只给本队看。</span><small>${mates}</small></div>${phase}<div class="sq-wcols"><div class="sq-wcol"><h4>战况记录<small>点一行可引用到观战记录</small></h4>${boardHtml(v, true)}</div><div class="sq-wcol"><h4>观战记录<small>${S.notes.length}/${NOTE_MAX} · 队友实时可见</small></h4>${notesHtml(true)}<h4>本队手牌</h4>${handsHtml(v)}</div></div></section>`;
+  }
+  // 观战记录的输入框放在 body 上、不随对局界面重绘：打字（含中文输入法）不会被队友的操作打断
+  function composer(on) {
+    if (!on) return doc.body.classList.remove('sq-watching');
+    if (!S.compose) {
+      const el = (S.compose = doc.createElement('form'));
+      el.className = 'sq-wcompose';
+      el.setAttribute('aria-label', '观战记录');
+      el.innerHTML = '<small>观战记录<br>队友可见</small><input maxlength="120" autocomplete="off" enterkeyhint="send" aria-label="记一条牌情" placeholder="记下牌情，如：对手 A 攻击牌只剩 1 张"><button class="btn primary" type="submit">记下</button>';
+      el.addEventListener('submit', (e) => {
+        e.preventDefault();
+        sendNote();
+      });
+      doc.body.appendChild(el);
+    }
+    doc.body.classList.add('sq-watching');
+  }
+  function sendNote() {
+    const C = A.C;
+    const inp = S.compose && S.compose.querySelector('input');
+    if (!inp || !isWatch() || !C.room || !C.room.id) return;
+    const text = inp.value.replace(/\s+/g, ' ').trim();
+    if (!text) return;
+    if (Date.now() - (S.noteAt || 0) < 800) return A.toast('记得太快了，稍等一下再记', 'err');
+    if (S.notes.length >= NOTE_MAX) return A.toast(`本场观战记录已满 ${NOTE_MAX} 条，可以先删掉几条`, 'err');
+    if (A.Net.send({ t: 'note', room: C.room.id, text })) {
+      S.noteAt = Date.now();
+      inp.value = '';
+      A.SFX.blip();
+    }
+  }
 
   /* ================= 出牌记录：按轮查看对手 / 本队打出的攻击牌和功能牌 ================= */
   const KIND_TXT = { block: '完全防御', active: '持续防御挡下', mitigate: '部分缓解', off: '断网 · 攻击无效', hit: '命中' };
@@ -1404,8 +1853,13 @@
       body += `<section class="lp-r"><h4>第 ${z.r} 轮${z.done ? '' : ' · 进行中'}</h4><div class="lp-list">${items}</div>${fns}</section>`;
     });
     if (!body) body = `<p class="lp-none">${v.phase === 'attack' && v.round === 1 ? '第 1 轮还没开打：双方攻击牌在防御阶段揭晓后出现在这里' : '还没有出牌记录'}</p>`;
-    const detail = S.logCard ? explainCard(S.logCard, v) : '<p class="lp-none">点一张牌，看它的说明和攻防知识</p>';
-    return `<div class="sq-logp" role="dialog" aria-modal="true" aria-label="出牌记录"><button class="lp-back" data-sq="logx" aria-label="关闭出牌记录" tabindex="-1"></button><div class="lp-box"><div class="lp-head"><b>出牌记录</b><div class="lp-tabs" role="tablist"><button role="tab" aria-selected="${side === 'op'}" class="${side === 'op' ? 'on' : ''}" data-sq="logside:op">${foe}出牌</button><button role="tab" aria-selected="${side === 'me'}" class="${side === 'me' ? 'on' : ''}" data-sq="logside:me">本队出牌</button></div><button class="lp-x" data-sq="logx" aria-label="关闭">×</button></div><div class="lp-body">${body}</div><div class="lp-detail">${detail}</div></div></div>`;
+    // 战况总览（每轮双方出牌、算力、服务器）和观战记录：和观战席看到的是同一份
+    if (side === 'sum') body = boardHtml(v, false);
+    if (side === 'note') body = notesHtml(false);
+    const detail = side === 'sum' || side === 'note' ? '' : `<div class="lp-detail">${S.logCard ? explainCard(S.logCard, v) : '<p class="lp-none">点一张牌，看它的说明和攻防知识</p>'}</div>`;
+    const tab = (k, label) => `<button role="tab" aria-selected="${side === k}" class="${side === k ? 'on' : ''}" data-sq="logside:${k}">${label}</button>`;
+    const tabs = tab('op', `${foe}出牌`) + tab('me', '本队出牌') + tab('sum', '战况总览') + (isLocal() ? '' : tab('note', `观战记录${S.notes.length ? ' ' + S.notes.length : ''}`));
+    return `<div class="sq-logp" role="dialog" aria-modal="true" aria-label="出牌记录"><button class="lp-back" data-sq="logx" aria-label="关闭出牌记录" tabindex="-1"></button><div class="lp-box ${detail ? '' : 'nodetail'}"><div class="lp-head"><b>出牌记录</b><div class="lp-tabs" role="tablist">${tabs}</div><button class="lp-x" data-sq="logx" aria-label="关闭">×</button></div><div class="lp-body">${body}</div>${detail}</div></div>`;
   }
   function renderGame() {
     const C = A.C;
@@ -1417,7 +1871,9 @@
     noteResult(v);
     const lpb = A.app.querySelector('.sq-logp .lp-body');
     const lpTop = lpb ? lpb.scrollTop : 0;
-    A.app.innerHTML = `<div class="sq-game">${hudHtml(v)}<section class="sq-arena ${v.phase === 'draw' ? 'draw' : ''}" aria-label="对战场地">${noticeHtml()}<div class="sq-fieldslot"></div>${calloutHtml(v)}</section>${dockHtml(v)}<aside class="sq-aside">${asideHtml(v)}</aside>${S.logOpen ? logHtml(v) : ''}</div>`;
+    const watch = isWatch();
+    composer(watch && !!C.room && ['live', 'paused'].includes(C.room.status) && v.phase !== 'end');
+    A.app.innerHTML = `<div class="sq-game${watch ? ' watch' : ''}">${hudHtml(v)}<section class="sq-arena ${v.phase === 'draw' ? 'draw' : ''}${S.casting ? ' casting' : ''}" aria-label="对战场地">${noticeHtml()}<div class="sq-fieldslot"></div>${calloutHtml(v)}</section>${dockHtml(v)}<aside class="sq-aside">${asideHtml(v)}</aside>${S.logOpen ? logHtml(v) : ''}</div>`;
     if (S.logOpen) A.app.querySelector('.sq-logp .lp-body').scrollTop = lpTop;
     A.app.querySelector('.sq-fieldslot').replaceWith(S.field);
     S.field.querySelector('.sq-ov').innerHTML = ovHtml(v);
@@ -1446,13 +1902,20 @@
     const T = L.team;
     const lu = T.lineup || ['', ''];
     const locked = !!T.lineupLocked;
-    const seats = L.seats || [false, false];
+    const seats = [0, 1, 2].map((i) => !!(L.seats || [])[i]);
+    const names = L.seatNames || [];
+    const player = L.seat === 0 || L.seat === 1;
+    const other = (i) => seats[i] && L.seat !== i; // 被本队别的设备占着
+    const holder = (i) => (L.seat === i ? '本设备' : seats[i] ? esc(names[i] || '队友设备') : '空位');
     const slot = (i) => {
       const mine = L.seat === i;
-      return slotHtml(i, lu[i], { act: 'pick', mine, who: mine ? '本设备' : seats[i] ? '队友设备' : '空位 · 本设备可代选', can: !locked && (mine || !seats[i]) });
+      return slotHtml(i, lu[i], { act: 'pick', mine, who: mine ? '本设备' : seats[i] ? esc(names[i] || '队友设备') : player ? '空位 · 本设备可代选' : '空位', can: !locked && (mine || (!seats[i] && player)) });
     };
-    const seatBtns = [0, 1].map((i) => (L.seat === i ? '' : btn(`我来当队员 ${SEAT[i]}`, 'lseat:' + i, false, seats[i], 'small ghost'))).join('') + (L.seat >= 0 ? btn('不占座位', 'lseat:-1', false, false, 'small ghost') : '');
-    return `<h3>2V2 阵容 · ${locked ? '<span class="state">已锁定</span>' : '<span class="risk">未锁定</span>'}</h3><div class="sq-seatbar">${L.seat >= 0 ? `本设备：<b>队员 ${SEAT[L.seat]}</b>` : '本设备没有占座位'}${seatBtns}</div><div class="sq-lineup">${slot(0)}${slot(1)}</div><p class="sub">每队两名队员，各自操控一名角色、各有一手牌，共同守护本队服务器（血量是两人防线值之和）。两台设备登录同一队伍时各认领一个位置；只用一台设备也能同时操控两人。正式比赛前锁定阵容，整场活动不再更改${T.lineupDefaulted ? '（本队超时未锁定，已按当时的选择补齐锁定）' : ''}；试玩用当前阵容。</p>${locked ? '<div class="stamp">✓ 阵容已锁定</div>' : btn('锁定阵容（整场不可更改）', 'lineupLock', true, !(lu[0] && lu[1]))}`;
+    // 观战席只在 A、B 都由队友的设备坐着时开放：两人组队时两人都必须上场
+    const canWatch = !seats[2] && other(0) && other(1);
+    const seatBtns = [0, 1].map((i) => (L.seat === i ? '' : btn(`我来当队员 ${SEAT[i]}`, 'lseat:' + i, false, seats[i], 'small ghost'))).join('') + (L.seat === 2 ? '' : btn('我去观战席', 'lseat:2', false, !canWatch, 'small ghost')) + (L.seat >= 0 ? btn('不占座位', 'lseat:-1', false, false, 'small ghost') : '');
+    const me = L.seat === 2 ? '本设备：<b>观战席</b>' : player ? `本设备：<b>队员 ${SEAT[L.seat]}</b>` : '本设备没有占座位';
+    return `<h3>2V2 阵容 · ${locked ? '<span class="state">已锁定</span>' : '<span class="risk">未锁定</span>'}</h3><div class="sq-seatbar">${me}${seatBtns}</div><div class="sq-seatmap"><span>队员 A：<b>${holder(0)}</b></span><span>队员 B：<b>${holder(1)}</b></span><span>观战席：<b>${holder(2)}</b></span></div><div class="sq-lineup">${slot(0)}${slot(1)}</div><p class="sub">每队 2–3 人。两人时两人都上场，各自操控一名角色、各有一手牌，共同守护本队服务器（血量是两人防线值之和）；三人时第三人进观战席：只看不操作，看到的和上场队员一样（对手手牌、未揭晓的出牌都看不到），可以记录牌情，队友实时可见；对局中有队员掉线，观战员可以顶替上场。观战席要等队员 A、B 都有人坐下后才开放。只用一台设备也能同时操控两人。正式比赛前锁定阵容，整场活动不再更改${T.lineupDefaulted ? '（本队超时未锁定，已按当时的选择补齐锁定）' : ''}；试玩用当前阵容。</p>${locked ? '<div class="stamp">✓ 阵容已锁定</div>' : btn('锁定阵容（整场不可更改）', 'lineupLock', true, !(lu[0] && lu[1]) || !player)}`;
   }
   function homePanel() {
     const lu = homeLineup();
@@ -1626,7 +2089,9 @@
     send(S.seat, { kind: v.phase, id: p.id, target: p.target });
   }
   function click(act) {
-    const [g, x] = act.split(':');
+    const at = act.indexOf(':');
+    const g = at < 0 ? act : act.slice(0, at);
+    const x = at < 0 ? undefined : act.slice(at + 1);
     const C = A.C;
     const v = C.view;
     switch (g) {
@@ -1637,8 +2102,31 @@
         S.logOpen = false;
         return renderGame();
       case 'logside':
-        S.logSide = x === 'me' ? 'me' : 'op';
+        S.logSide = ['me', 'op', 'sum', 'note'].includes(x) ? x : 'op';
         S.logCard = '';
+        return renderGame();
+      case 'lognote':
+        S.logOpen = true;
+        S.logSide = 'note';
+        return renderGame();
+      case 'takeover':
+        // 观战席顶替掉线队员：换到空出来的位置，服务器校验后全队收到提示
+        return A.Net.send({ t: 'seat', seat: +x });
+      case 'noteins': {
+        const t = (S.snips || [])[+x];
+        const inp = S.compose && S.compose.querySelector('input');
+        if (!t || !inp) return;
+        inp.value = ((inp.value.trim() ? inp.value.trim() + '；' : '') + t).slice(0, 120);
+        inp.focus();
+        return A.SFX.blip();
+      }
+      case 'notedel': {
+        const n = S.notes.find((z) => String(z.id) === x);
+        if (n && A.C.room) A.Net.send({ t: 'note.del', room: A.C.room.id, id: n.id });
+        return;
+      }
+      case 'wcard':
+        S.focus = x;
         return renderGame();
       case 'logcard':
         S.logCard = S.logCard === x ? '' : x;
