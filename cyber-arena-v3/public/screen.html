@@ -14,7 +14,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 /* 立绘统一处理：钢蓝单色 + 扫描线，只做身份标识 */
 .holo{background-color:var(--steel);background-blend-mode:luminosity;filter:brightness(.6) contrast(1.3)}
 .holo:after{content:'';position:absolute;inset:0;border-radius:inherit;background:repeating-linear-gradient(0deg,#0008 0 1px,transparent 1px 3px);pointer-events:none}
-.wrap{position:relative;height:100vh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:1.4vh;padding:1.8vh 1.8vw 1.2vh}
+.wrap{position:relative;height:100vh;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:1.4vh;padding:1.8vh 1.8vw 1.2vh}
 .top{display:flex;align-items:center;justify-content:space-between;gap:1.6em;border-bottom:1px solid var(--line);padding-bottom:1.4vh}
 .brand{display:flex;align-items:center;gap:.9em}
 .logo{width:2.7em;height:2.7em;display:grid;place-items:center;color:var(--acc);background:#2ee6d614;box-shadow:inset 0 0 0 1px var(--accb);clip-path:polygon(0 0,calc(100% - .6em) 0,100% .6em,100% 100%,.6em 100%,0 calc(100% - .6em))}
@@ -166,12 +166,102 @@ main{display:grid;grid-template-columns:minmax(0,2.15fr) minmax(0,1fr);gap:1.6vw
 .brow .mv{font-size:.7em;margin-left:.3em}.mv.up{color:#8cc8ff}.mv.down{color:#ff7d8f}
 .empty{color:var(--muted);font-size:.85em;padding:.8em .2em}
 .recent{display:grid;gap:.45em;margin-top:.6em}
-.rec{display:grid;grid-template-columns:4.2em minmax(0,1fr) auto minmax(0,1fr);gap:.5em;align-items:center;font-size:.85em}
-.rec .st{font-family:var(--mono);color:var(--muted);font-size:.85em}
+.rec{display:grid;grid-template-columns:5.4em minmax(0,1fr) auto minmax(0,1fr);gap:.5em;align-items:center;font-size:.85em}
+.rec .st{font-family:var(--mono);color:var(--muted);font-size:.85em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rec .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rec .n.r{text-align:right}
 .rec .n.w{color:var(--text);font-weight:800}.rec .n.l{color:var(--muted)}
 .rec .s{font:800 1em var(--mono)}
 .credit{font-size:.62em;color:var(--dim);text-align:center}
+/* 全场公告：表头下面一条，没有公告时收起（抵掉网格间距，不占位置） */
+.notice{max-height:0;overflow:hidden;margin-top:-1.4vh;display:flex;align-items:center;gap:.8em;font-size:1.25em;border:1px solid transparent;border-radius:2px;transition:max-height .3s}
+.notice.on{max-height:5em;margin-top:0;padding:.45em 1em;border-color:#f5b23d66;background:linear-gradient(90deg,#f5b23d1f,#f5b23d08)}
+.notice b{flex:none;font:700 .78em var(--mono);letter-spacing:.14em;color:#0a0f15;background:var(--gold);padding:.15em .6em;border-radius:2px}
+.notice span{flex:1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35}
+.notice.warn{border-color:#ff4d6388;background:linear-gradient(90deg,#ff4d631f,#ff4d6308)}.notice.warn b{background:var(--red);color:#fff}
+/* 大屏遥控：只看排行榜 / 聚焦一场 / 倒计时 */
+body.m-board main{grid-template-columns:minmax(0,1fr)}body.m-board .col.left{display:none}body.m-board .blist,body.m-board .bhead{font-size:1.45em}
+body.m-focus main{grid-template-columns:minmax(0,1fr)}body.m-focus main>aside{display:none}body.m-focus .tiles,body.m-focus .tiles.xl{grid-template-columns:minmax(0,1fr);font-size:1.25em}
+.cd{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:radial-gradient(60% 60% at 50% 50%,#0d1b26,#070b11 72%),#070b11}
+.cd>div{text-align:center}
+.cd p{margin:0;font:700 clamp(22px,2.6vw,60px)/1.2 var(--sans);color:var(--muted);letter-spacing:.12em}
+.cd b{display:block;font:800 clamp(80px,15vw,320px)/1 var(--mono);color:var(--acc);text-shadow:0 0 .25em #2ee6d655;letter-spacing:.04em;margin:.12em 0}
+.cd small{display:block;font-size:clamp(14px,1.3vw,28px);color:var(--dim)}
+.cd .cdn{margin-top:1.2em;font-size:clamp(14px,1.4vw,30px);color:var(--gold)}
+.cd.done b{color:var(--gold);text-shadow:0 0 .25em #f5b23d55}
+/* 淘汰赛对阵图（后台「淘汰赛对阵」）：按轮次分列，连线标出晋级路线，打完决赛后右侧给出名次 */
+body.m-bracket main{grid-template-columns:minmax(0,1fr)}body.m-bracket main>aside,body.m-bracket #left>.sechead,body.m-bracket #tiles,body.m-bracket #idle,body.m-bracket #cfgs{display:none!important}
+.bracket{flex:1;display:flex;flex-direction:column;min-height:0}
+.bk{position:relative;flex:1;min-height:0}
+.bkl{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.bkl path{fill:none;stroke:var(--line3);stroke-width:1.5}.bkl path.on{stroke:var(--gold);stroke-width:2.2;filter:drop-shadow(0 0 4px #f5b23d88)}
+.bkc{position:relative;height:100%;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3.2vw}
+.bcol{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0}
+.bcol>h3{margin:0 0 .6em;font:700 .9em/1.2 var(--sans);color:var(--muted);letter-spacing:.1em;text-align:center}
+.bms{position:relative;display:flex;flex-direction:column;justify-content:space-around;gap:1.2vh;min-height:0}
+.bms.last{justify-content:center}
+.bm{position:relative;border:1px solid var(--line2);background:linear-gradient(180deg,#101a25,#0b1119);border-radius:2px}
+.bm .bt{display:grid;grid-template-columns:1.6em minmax(0,1fr) auto;gap:.5em;align-items:center;padding:.35em .6em;font-size:1.02em}
+.bm .bt+.bt{border-top:1px solid var(--line)}
+.bm .bt i{font:700 .72em var(--mono);color:var(--dim);font-style:normal;text-align:center}
+.bm .bt span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700}
+.bm .bt b{font:800 .95em var(--mono);color:var(--muted)}
+.bm .bt.w span{color:var(--gold)}.bm .bt.w b{color:var(--gold)}.bm .bt.l span{color:var(--dim);font-weight:500}
+.bm .bt.tbd span{color:var(--dim);font-weight:500;font-style:italic}
+.bm .bs{position:absolute;right:.5em;top:-.75em;padding:0 .45em;font:700 .66em/1.6 var(--mono);color:var(--muted);background:#0b1119;border:1px solid var(--line2)}
+.bm.st-live{border-color:var(--acc);box-shadow:0 0 0 1px var(--accb),0 0 1.2em #2ee6d633}.bm.st-live .bs{color:var(--acc);border-color:var(--acc);animation:blink 1.2s steps(2) infinite}
+.bm.st-draw{border-color:#f5b23d99}.bm.st-draw .bs{color:var(--gold);border-color:#f5b23d99}
+.bm.third{position:absolute;left:0;right:0;bottom:3%}
+.bplaces .bms{justify-content:center}
+.bplace{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.2em .8em;align-items:center;padding:.6em .9em;border:1px solid var(--line2);background:#0c141d}
+.bplace small{grid-row:span 2;font:800 1.5em/1 var(--mono);color:var(--muted)}
+.bplace em{font-style:normal;font-size:.8em;color:var(--muted)}.bplace b{font-size:1.1em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bplace.p1{border-color:var(--gold);background:linear-gradient(90deg,#f5b23d22,#0c141d);box-shadow:0 0 1.6em #f5b23d22}.bplace.p1 small,.bplace.p1 b{color:var(--gold)}.bplace.p1 b{font-size:1.5em}
+@keyframes blink{50%{opacity:.45}}
+/* 聚焦对局：3D 场地（和选手端同一套舞台，只放公开信息）+ 开局阵容亮相 */
+/* 对战背景的 CSS 版（没有 WebGL、或天空着色器编译失败时）：静态示意，配色与 WebGL 版一致 */
+.st3d[data-bg]{--sky:linear-gradient(#03060c,#0a1522 52%,#04070c 53%,#070b11)}
+.st3d.css[data-bg=aurora],.st3d.nosky[data-bg=aurora]{background:radial-gradient(50% 22% at 32% 26%,#22f5a02e,transparent 70%),radial-gradient(42% 20% at 66% 18%,#9a5cff29,transparent 70%),var(--sky)}
+.st3d.css[data-bg=stars],.st3d.nosky[data-bg=stars]{background:radial-gradient(circle at 12px 18px,#fffc 1px,transparent 1.6px) 0 0/97px 61px,radial-gradient(circle at 61px 40px,#cfe3ffaa 1px,transparent 1.6px) 0 0/131px 83px,linear-gradient(160deg,transparent 35%,#5a4fb01f 48%,transparent 62%),var(--sky)}
+.st3d.css[data-bg=nebula],.st3d.nosky[data-bg=nebula]{background:radial-gradient(45% 35% at 30% 25%,#8a1f7a30,transparent 70%),radial-gradient(40% 30% at 70% 30%,#0f6f8a30,transparent 70%),var(--sky)}
+.st3d.css[data-bg=rain],.st3d.nosky[data-bg=rain]{background:repeating-linear-gradient(90deg,#2ee6d612 0 2px,transparent 2px 13px) 0 0/100% 52% no-repeat,var(--sky)}
+.t-cp{display:inline-flex;gap:2px;margin-left:.35em;vertical-align:middle}.t-cp i{width:.4em;height:.55em;border:1px solid #2ee6d655;transform:skewX(-12deg)}.t-cp i.on{background:var(--acc);border-color:var(--acc)}
+.t-field{position:relative;height:clamp(220px,40vh,600px);margin:.1em 0 .7em;border:1px solid var(--line);background:radial-gradient(70% 90% at 50% 100%,#0e1c2a,#070b11 72%);overflow:hidden}
+.t-field .stb{position:absolute;inset:0}
+/* 3D 舞台的基础样式（与 squad.css 相同）：画布铺满容器；不支持 WebGL 时的 CSS 立牌与机柜 */
+.st3d{position:absolute;inset:0;overflow:hidden}
+.st3d canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.st3d-aigc{position:absolute;left:50%;bottom:7px;transform:translateX(-50%);z-index:1;font:600 11px/1.3 var(--mono);letter-spacing:.14em;color:var(--dim);opacity:.85;white-space:nowrap;pointer-events:none;text-shadow:0 1px 2px #000}/* 3D 角色是 AI 生成的：对战场地底部标明 */
+.st3d.solo{cursor:grab}.st3d.solo:active{cursor:grabbing}
+.st3d-img{position:absolute;transform:translate(-50%,-100%) perspective(900px) rotateY(var(--yaw,0deg));transform-origin:50% 100%;filter:drop-shadow(0 0 5px #3fa2ff66) brightness(.96);pointer-events:none;user-select:none;-webkit-user-drag:none}
+.st3d-img.op{filter:drop-shadow(0 0 5px #ff4d6366) brightness(.96)}
+.st3d-img.glow{filter:drop-shadow(0 0 12px #3fa2ffbb) brightness(1.08)}.st3d-img.op.glow{filter:drop-shadow(0 0 12px #ff4d63bb) brightness(1.08)}
+.st3d-img.dead{filter:grayscale(1) brightness(.4);opacity:.75}
+.st3d-img.flip{transform:translate(-50%,-100%) perspective(900px) rotateY(var(--yaw,0deg)) scaleX(-1)}
+.st3d-srv{position:absolute;transform:translate(-50%,-100%);border:1px solid #3fa2ff88;background:repeating-linear-gradient(180deg,#141c26 0 8%,#0b1017 8% 10%),#0b1017;box-shadow:0 0 18px #3fa2ff33;pointer-events:none}
+.st3d-srv.op{border-color:#ff4d6388;box-shadow:0 0 18px #ff4d6333}
+.st3d-srv .hp{position:absolute;right:7%;bottom:4%;width:8%;height:calc(92% * var(--hp,1));background:linear-gradient(#5dffa0,#2ee6d6);box-shadow:0 0 6px #5dffa0}
+.st3d-srv .wl{position:absolute;left:-48%;right:-48%;bottom:0;height:48%;display:none;border-top:2px solid #ffb35c;background:repeating-linear-gradient(0deg,#ff8a3a99 0 2px,transparent 2px 25%),repeating-linear-gradient(90deg,#ff8a3a77 0 2px,transparent 2px 20%),linear-gradient(#ff5a1f55,#a3200a99);box-shadow:0 -8px 18px #ff6a2a77}
+.st3d-srv.wall .wl{display:block}.st3d-srv.down{filter:grayscale(1) brightness(.5)}.st3d-srv.lock{box-shadow:0 0 0 2px #ff3b4f,0 0 18px #ff3b4f88}
+.st3d.css:before{content:'';position:absolute;left:-20%;right:-20%;bottom:-4%;height:52%;background:linear-gradient(#2ee6d61c 1px,transparent 1px) 0 0/44px 44px,linear-gradient(90deg,#2ee6d61c 1px,transparent 1px) 0 0/44px 44px;transform:perspective(420px) rotateX(64deg);transform-origin:50% 100%;-webkit-mask:linear-gradient(transparent,#000 45%);mask:linear-gradient(transparent,#000 45%)}
+.ft{--c:var(--blue);position:absolute;z-index:2;transform:translate(-50%,-100%);padding:.05em .6em;font:700 .62em/1.6 var(--sans);background:#070b11d9;border:1px solid var(--line2);border-bottom:2px solid var(--c);white-space:nowrap;pointer-events:none}
+.ft.r{--c:var(--red)}.ft small{margin-left:.4em;font:600 .85em var(--mono);color:var(--muted)}
+.fs{--c:var(--blue);position:absolute;z-index:2;bottom:.5em;left:.5em;padding:.1em .7em;font:700 .66em/1.6 var(--sans);background:#070b11e0;border:1px solid var(--line2);border-bottom:2px solid var(--c);white-space:nowrap}
+.fs.r{--c:var(--red);left:auto;right:.5em}.fs b{font:800 1.2em var(--mono);color:var(--c)}.fs.down{color:#ffb3bd;border-color:var(--red)}
+.fcard{position:absolute;z-index:3;transform:translate(-50%,-100%);padding:.15em .7em;font:800 .7em/1.5 var(--sans);color:#fff;background:#070b11ee;border:1px solid var(--c);box-shadow:0 0 .8em var(--c);white-space:nowrap;pointer-events:none;animation:fcard 1.3s ease-out forwards}
+@keyframes fcard{0%{opacity:0;margin-top:.6em}15%{opacity:1;margin-top:0}75%{opacity:1}100%{opacity:0;margin-top:-.5em}}
+.fintro{position:absolute;inset:0;z-index:4;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:1em;padding:0 4%;background:linear-gradient(90deg,#0b1a2cf2,#070b11f6 50%,#2a0d14f2);animation:fiOut 3.6s forwards;pointer-events:none}
+.fi{display:grid;justify-items:center;gap:.35em;animation:fiL .7s cubic-bezier(.2,.8,.2,1) both}
+.fi.r{animation-name:fiR}
+.fi .fa{display:flex;gap:.6em}
+.fi figure{margin:0;display:grid;justify-items:center;gap:.2em;font:700 .6em/1.3 var(--sans);color:var(--muted)}
+.fi figure i{display:block;width:4.2em;aspect-ratio:1;border-radius:50%;background:#0a1018 center/cover no-repeat;border:2px solid var(--c);box-shadow:0 0 1em color-mix(in srgb,var(--c) 45%,transparent)}
+.fi{--c:var(--blue)}.fi.r{--c:var(--red)}
+.fi b{font:800 1.15em/1.2 var(--sans);color:var(--c);text-shadow:0 0 .5em color-mix(in srgb,var(--c) 40%,transparent)}
+.fvs{font:900 2.2em/1 var(--mono);color:var(--gold);letter-spacing:.06em;text-shadow:0 0 .4em #f5b23d66;animation:fiV .9s .35s cubic-bezier(.2,.8,.2,1) both}
+@keyframes fiL{from{opacity:0;transform:translateX(-40%)}to{opacity:1;transform:none}}
+@keyframes fiR{from{opacity:0;transform:translateX(40%)}to{opacity:1;transform:none}}
+@keyframes fiV{from{opacity:0;transform:scale(2.4)}to{opacity:1;transform:none}}
+@keyframes fiOut{0%,82%{opacity:1}100%{opacity:0;visibility:hidden}}
 .banner{position:fixed;inset:0;display:grid;place-items:center;align-content:center;pointer-events:none;z-index:50}
 .banner div{text-align:center;padding:1.2em 3em;width:100%;background:linear-gradient(90deg,transparent,#2ee6d680,transparent) top/100% 1px no-repeat,linear-gradient(90deg,transparent,#2ee6d680,transparent) bottom/100% 1px no-repeat,linear-gradient(90deg,transparent,#070b11f2 18%,#070b11f2 82%,transparent)}
 .banner b{display:block;font:800 clamp(34px,5vw,110px)/1.1 var(--sans);color:var(--acc);text-shadow:0 0 .4em #2ee6d644}
@@ -197,6 +287,7 @@ main{display:grid;grid-template-columns:minmax(0,2.15fr) minmax(0,1fr);gap:1.6vw
     <button class="fs" id="fsBtn" type="button" title="快捷键 F">全屏</button>
   </div>
 </header>
+<div class="notice" id="notice" role="status" aria-live="polite"><b>公告</b><span></span></div>
 <main>
   <section class="col left" id="left" aria-label="赛程">
     <div class="sechead"><h2 id="schedTitle">赛程 · 对局</h2><span class="muted" id="schedSub"></span></div>
@@ -208,6 +299,7 @@ main{display:grid;grid-template-columns:minmax(0,2.15fr) minmax(0,1fr);gap:1.6vw
       <div class="entry" id="entry">—</div>
       <div class="istats"><div><b id="iOnline">—</b><span>在线队伍</span></div><div><b id="iReady">—</b><span>配置已锁定</span></div><div><b id="iStage">—</b><span>已进行正式场次</span></div></div>
     </div>
+    <section class="panel bracket" id="bracket" hidden><div class="sechead"><h2>淘汰赛 · 对阵图</h2><span class="muted" id="bkSub"></span></div><div class="bk" id="bk"><svg class="bkl" id="bkl" aria-hidden="true"></svg><div class="bkc" id="bkc"></div></div></section>
     <section class="panel" id="cfgs" hidden><div class="sechead"><h2>赛前配置公示</h2><span class="muted" id="cfgSub"></span></div><div class="cfggrid" id="cfgGrid"></div></section>
   </section>
   <aside class="col">
@@ -218,9 +310,26 @@ main{display:grid;grid-template-columns:minmax(0,2.15fr) minmax(0,1fr);gap:1.6vw
 <div class="credit">角色立绘：抖音号 Mao920_YH_02「AI 娘形象对照图」（网友同人创作，与各模型公司无关）· 卡牌效果依据 MITRE ATT&amp;CK、OWASP 等公开知识库</div>
 </div>
 <div class="banner" id="banner" hidden><div><b></b><span></span></div></div>
+<div class="cd" id="cd" hidden><div><p id="cdTitle">距离开赛</p><b id="cdTime">--:--</b><small id="cdSub"></small><div class="cdn" id="cdNotice"></div></div></div>
 <script src="kb.js"></script>
 <script src="engine.js"></script>
 <script src="duo.js"></script>
+<script src="stage3d.js"></script>
+<!-- 3D 角色层（avatar3d.js）：「聚焦一场」的对战场地和选手端一样显示 3D 角色；three.js 放在本站 vendor/ 下，不连外部 CDN -->
+<script type="importmap">{ "imports": { "three": "./vendor/three/build/three.module.min.js" } }</script>
+<script>
+(function () {
+  var q = location.search;
+  if (/[?&]2d\b/.test(q) || /[?&]nogl\b/.test(q) || location.protocol === 'file:' || !window.Stage3D || !window.Stage3D.onStage) return;
+  var ok = false;
+  try {
+    var g = document.createElement('canvas').getContext('webgl2');
+    ok = !!g;
+    if (g && g.getExtension('WEBGL_lose_context')) g.getExtension('WEBGL_lose_context').loseContext();
+  } catch (e) {}
+  if (ok) import('./avatar3d.js').catch(function (e) { console.warn('3D 角色层没有加载，继续使用立牌', e); });
+})();
+</script>
 <script>
 const wsUrl = () => { const u = new URL('ws', location.href); u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:'; u.search = ''; u.hash = ''; return u.href; };
 const appBase = () => new URL('./', location.href).href;
@@ -261,6 +370,9 @@ let snap = null;
 let offset = 0;
 let lastStage = null;
 let lastLocked = null;
+let lastNotice = null;
+// 选手入口：本机打开大屏时显示服务器的局域网地址，否则就是当前网址
+const entryOf = (s) => (s.entry && s.entry.length && /^(localhost|127\.|\[::1\])/.test(location.hostname) ? s.entry[0] : appBase());
 const prev = new Map();
 
 /* ---------- 连接 ---------- */
@@ -300,7 +412,24 @@ function render() {
   if (lastLocked === false && s.settings.locked) banner('成绩已锁定', '最终排名以大屏榜单为准');
   lastStage = s.stage;
   lastLocked = s.settings.locked;
+  // 大屏遥控（后台设置）：只看排行榜、聚焦一场、倒计时；聚焦的房间不在了就回到自动
+  const ctl = s.ctl || { mode: 'auto' };
+  document.body.classList.toggle('m-board', ctl.mode === 'board');
+  document.body.classList.toggle('m-focus', ctl.mode === 'focus' && s.rooms.some((r) => r.id === ctl.room));
+  $('#cd').hidden = ctl.mode !== 'countdown';
+  if (ctl.mode === 'countdown') $('#cdTitle').textContent = ctl.title || '距离开赛';
+  // 全场公告：常驻一条；新发布时再打一次大横幅
+  const n = s.notice;
+  const nb = $('#notice');
+  nb.classList.toggle('on', !!n);
+  nb.classList.toggle('warn', !!n && n.level === 'warn');
+  nb.querySelector('span').textContent = n ? n.text : '';
+  $('#cdNotice').textContent = n ? '公告：' + n.text : '';
+  if (n && lastNotice !== null && n.at !== lastNotice) banner('全场公告', n.text);
+  lastNotice = n ? n.at : 0;
   renderRooms();
+  renderFocusField();
+  renderBracket();
   renderConfigs();
   renderBoard();
   renderRecent();
@@ -310,7 +439,8 @@ function render() {
 function renderRooms() {
   const s = snap;
   const box = $('#tiles');
-  const rooms = s.rooms;
+  const focus = s.ctl && s.ctl.mode === 'focus' ? s.rooms.find((r) => r.id === s.ctl.room) : null;
+  const rooms = focus ? [focus] : s.rooms;
   const formal = rooms.filter((r) => r.mode === 'formal' && r.status !== 'ended').length;
   const training = rooms.filter((r) => r.mode === 'training' && r.status !== 'ended').length;
   const ended = rooms.filter((r) => r.status === 'ended').length;
@@ -321,7 +451,7 @@ function renderRooms() {
   box.classList.toggle('dense', rooms.length > 6);
   box.classList.toggle('xl', rooms.length <= 2);
   box.classList.toggle('lg', rooms.length > 2 && rooms.length <= 4);
-  const entry = (s.entry && s.entry.length && /^(localhost|127\.|\[::1\])/.test(location.hostname)) ? s.entry[0] : appBase();
+  const entry = entryOf(s);
   if (s.settings && s.settings.acct) $('#entryTip').textContent = `用手机或电脑浏览器打开选手入口，用${s.settings.acct}的账号登录，建队或输入队友的邀请码：`;
   setHTML($('#entry'), `${esc(entry)}${s.entry && s.entry.length > 1 ? `<small>其他地址：${s.entry.slice(1).map(esc).join('　')}</small>` : ''}`);
   $('#iOnline').textContent = `${s.online}/${s.teams}`;
@@ -344,6 +474,197 @@ function renderRooms() {
   [...box.children].forEach((el) => { if (!seen.has(el.id)) { prev.delete(el.id); el.remove(); } });
 }
 
+/* ---------- 聚焦对局：3D 场地 + 开局阵容亮相 ----------
+   后台「聚焦这一场」时，大屏在这场的卡片里放 3D 场地：双方四名角色、两台服务器、每轮的攻防弹道，只用公开信息（不含手牌）。 */
+const SPOT = { me: [[-1.85, 0.75], [-0.9, -0.4]], op: [[1.85, 0.75], [0.9, -0.4]] }; // 站位和选手端相同：蓝方在左、红方在右
+const SHOT = { me: [0.3, 0.95, 0.9], op: [1, 0.36, 0.4] };
+const SIDE = ['me', 'op'];
+const FF = { el: null, stage: null, room: '', round: -1, playing: false, intro: '', v: null, shown: null };
+const charName = (cid) => (D.BY_ID[cid] ? D.BY_ID[cid].name : cid);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function ffWall(tm, round) {
+  const w = (tm.walls || []).find((x) => x.from <= round && round <= x.until);
+  return w ? (w.until > round ? 2 : 1) : 0;
+}
+function ffState(v) {
+  const f = { shields: {} };
+  v.teams.forEach((tm, i) => {
+    f[SIDE[i]] = { hp: tm.server.hp, max: tm.server.max, down: tm.server.hp <= 0, status: (tm.status || []).map((z) => z.k), wall: ffWall(tm, v.round) };
+    tm.chars.forEach((ch, seat) => { if (ch.active && ch.active.length) f.shields[SIDE[i] + seat] = 1; });
+  });
+  return f;
+}
+function ffCast(v) {
+  const list = [];
+  v.teams.forEach((tm, i) => tm.chars.forEach((ch, seat) => {
+    const side = SIDE[i], xz = SPOT[side][seat];
+    list.push({ key: side + seat, cid: ch.cid, team: side, x: xz[0], z: xz[1], yaw: side === 'me' ? 0.42 : -0.42, h: 1.55, dead: false, glow: 0, active: 0 });
+  }));
+  return list;
+}
+function ffDrop() {
+  if (FF.stage) FF.stage.destroy();
+  if (FF.el) FF.el.remove();
+  Object.assign(FF, { el: null, stage: null, room: '', round: -1, playing: false, v: null, shown: null });
+}
+function ffTags(r) {
+  const v = FF.v;
+  if (!v || !FF.el) return;
+  let h = '';
+  v.teams.forEach((tm, i) => tm.chars.forEach((ch, seat) => {
+    const q = r[SIDE[i] + seat];
+    if (q) h += `<span class="ft ${i ? 'r' : ''}" style="left:${q.head.x.toFixed(0)}px;top:${Math.max(24, q.head.y - 4).toFixed(0)}px">${esc(charName(ch.cid))}<small>${seat ? 'B' : 'A'} 路</small></span>`;
+  }));
+  setHTML(FF.el.querySelector('.ftags'), h);
+}
+// 两台服务器的血量标签：演出期间停在演出前的数值，弹道打完再更新
+function ffSrv(v) {
+  FF.shown = v;
+  v.teams.forEach((tm, i) => {
+    const el = FF.el.querySelector(i ? '.fs.r' : '.fs:not(.r)');
+    const hp = tm.server.hp;
+    el.classList.toggle('down', hp <= 0);
+    setHTML(el, `${esc(tm.name)} · 服务器 <b>${hp <= 0 ? '宕机' : hp}</b>${hp <= 0 ? '' : '/' + tm.server.max}`);
+  });
+}
+function ffPop(key, text, side) {
+  const q = FF.stage && FF.stage.rects()[key];
+  if (!q || !FF.el) return;
+  const el = document.createElement('span');
+  el.className = 'fcard';
+  el.style.cssText = `left:${q.head.x.toFixed(0)}px;top:${Math.max(30, q.head.y - 30).toFixed(0)}px;--c:${side === 'me' ? 'var(--blue)' : 'var(--red)'}`;
+  el.textContent = text;
+  FF.el.appendChild(el);
+  setTimeout(() => el.remove(), 1400);
+}
+// 回放一轮结算：逐次攻击，攻击者前冲 → 突破口（对口防御 / 护盾拦下）→ 防火墙 → 服务器
+async function ffPlay(room, v) {
+  FF.playing = true;
+  const live = () => FF.stage && FF.room === room;
+  for (const e of v.result.ev) {
+    if (!live()) break;
+    const fs = SIDE[e.from[0]], ds = SIDE[e.to[0]];
+    const fk = fs + e.from[1], tk = ds + e.to[1];
+    const wall = !!(e.shield && e.shield.wall);
+    const guard = e.kind === 'block' || e.kind === 'active';
+    const lanefx = guard ? 'block' : e.kind === 'off' ? 'off' : e.kind === 'mitigate' && !wall ? 'part' : '';
+    const stop = guard || e.kind === 'off' ? 'lane' : wall ? 'wall' : e.lost > 0 ? 'server' : 'lane';
+    FF.stage.set(fk, { glow: 1 });
+    ffPop(fk, (E.CARDS[e.k] || {}).name || '', fs);
+    await FF.stage.shot({ from: fk, lane: tk, side: ds, stop, lanefx, col: SHOT[fs], power: (E.CARDS[e.k] || {}).power || 1, lost: e.lost });
+    if (!live()) break;
+    FF.stage.set(fk, { glow: 0 });
+    await sleep(220);
+  }
+  FF.playing = false;
+  if (live() && FF.v) {
+    FF.stage.setField(ffState(FF.v));
+    ffSrv(FF.v);
+  }
+}
+// 开局阵容亮相：双方队名和两名角色从两侧滑入，中间 VS，约 3 秒后淡出
+function ffIntro(v) {
+  if (calm.matches) return;
+  const side = (tm, i) => `<div class="fi ${i ? 'r' : ''}"><div class="fa">${tm.chars.map((ch) => `<figure><i style="${faceOf(ch.cid)}"></i>${esc(charName(ch.cid))}</figure>`).join('')}</div><b>${esc(tm.name)}</b></div>`;
+  const el = document.createElement('div');
+  el.className = 'fintro';
+  el.innerHTML = side(v.teams[0], 0) + '<div class="fvs">VS</div>' + side(v.teams[1], 1);
+  FF.el.appendChild(el);
+  setTimeout(() => el.remove(), 3700);
+}
+function renderFocusField() {
+  const s = snap;
+  const r = s.ctl && s.ctl.mode === 'focus' ? s.rooms.find((x) => x.id === s.ctl.room) : null;
+  const tile = r && document.getElementById('room-' + r.id);
+  if (!r || !tile || !r.view || r.view.fmt !== 'duo' || !window.Stage3D) return ffDrop();
+  const v = r.view;
+  if (!FF.el || !FF.el.isConnected || FF.el.parentNode !== tile) {
+    ffDrop();
+    FF.el = document.createElement('div');
+    FF.el.className = 't-field';
+    FF.el.innerHTML = '<div class="stb"></div><div class="ftags"></div><div class="fs"></div><div class="fs r"></div>';
+    tile.querySelector('.t-body').after(FF.el);
+    FF.stage = new Stage3D.Stage(FF.el.querySelector('.stb'), { mode: 'field' });
+    FF.stage.onLayout((rects) => ffTags(rects));
+  }
+  FF.v = v;
+  FF.stage.setCast(ffCast(v));
+  if (FF.room !== r.id) {
+    // 刚聚焦到这一场：直接摆到当前状态，不回放已经打完的轮次；还在第 1 轮就来一段阵容亮相
+    FF.room = r.id;
+    FF.stage.setScene(Stage3D.sceneFor(r.id)); // 和这一场的选手端同一片天
+    FF.round = v.result ? v.result.round : 0;
+    FF.stage.setField(ffState(v));
+    ffSrv(v);
+    if (v.round <= 1 && !v.result && r.status !== 'ended' && FF.intro !== r.id) {
+      FF.intro = r.id;
+      ffIntro(v);
+    }
+  } else if (v.result && v.result.round !== FF.round && !FF.playing) {
+    FF.round = v.result.round;
+    ffPlay(r.id, v);
+  } else if (!FF.playing) {
+    FF.stage.setField(ffState(v));
+    ffSrv(v);
+  }
+  ffTags(FF.stage.rects());
+}
+
+/* ---------- 淘汰赛对阵图 ---------- */
+const BK_STATUS = { live: '进行中', draw: '平局 · 待裁定', ready: '待开赛', pending: '待定' };
+function bkMatch(m) {
+  const row = (k) => {
+    const name = m.names[k];
+    const cls = m.status === 'done' ? (m.win === k ? 'w' : 'l') : '';
+    const empty = !name ? (m.by === 'bye' || m.status === 'done' ? '轮空' : '待定') : '';
+    const score = m.score && m.by === 'match' ? sign(m.score[k]) : '';
+    return `<div class="bt ${cls} ${empty ? 'tbd' : ''}"><i>${m.seeds[k] || ''}</i><span>${esc(name || empty)}</span><b>${score}</b></div>`;
+  };
+  const tag = m.status === 'done' ? (m.by === 'bye' ? '轮空晋级' : m.by === 'admin' ? '判定晋级' : '') : BK_STATUS[m.status] || '';
+  return `<div class="bm st-${m.status}${m.third ? ' third' : ''}" data-i="${m.idx}"${m.note && m.by === 'admin' ? ` title="${esc(m.note)}"` : ''}>${m.third ? '<div class="bs" style="left:.5em;right:auto">季军赛</div>' : ''}${row(0)}${row(1)}${tag ? `<div class="bs">${tag}</div>` : ''}</div>`;
+}
+function renderBracket() {
+  const s = snap;
+  const on = !!(s.ctl && s.ctl.mode === 'bracket' && s.ko);
+  document.body.classList.toggle('m-bracket', on);
+  $('#bracket').hidden = !on;
+  if (!on) return;
+  const ko = s.ko;
+  const cols = [];
+  for (let r = 0; r < ko.rounds; r++) {
+    const ms = ko.m.filter((m) => m.r === r && !m.third).sort((a, b) => a.i - b.i);
+    const third = r === ko.rounds - 1 ? ko.m.find((m) => m.third) : null;
+    const title = ms.length ? ms[0].label.replace(/\s*\d+$/, '') : '';
+    cols.push(`<div class="bcol"><h3>${esc(title)}</h3><div class="bms${r === ko.rounds - 1 ? ' last' : ''}">${ms.map(bkMatch).join('')}${third ? bkMatch(third) : ''}</div></div>`);
+  }
+  if (ko.places && ko.places.length) cols.push(`<div class="bcol bplaces"><h3>名次</h3><div class="bms">${ko.places.map((p) => `<div class="bplace p${p.place}"><small>${p.place}</small><em>${esc(p.title)}</em><b>${esc(p.name)}</b></div>`).join('')}</div></div>`);
+  const live = ko.m.filter((m) => m.status === 'live').length;
+  $('#bkSub').textContent = `${ko.m.filter((m) => !m.third).length ? `${ko.size} 强单场淘汰` : ''}${ko.third ? ' · 含季军赛' : ''}${live ? ` · 进行中 ${live} 场` : ''}`;
+  if (setHTML($('#bkc'), cols.join(''))) requestAnimationFrame(bkLines);
+}
+// 连线：上一轮两场 → 下一轮一场（直角折线）；已晋级的路线标金色
+function bkLines() {
+  const s = snap;
+  if (!s || !s.ko || $('#bracket').hidden) return;
+  const box = $('#bk').getBoundingClientRect();
+  const at = (idx) => { const el = document.querySelector(`#bkc .bm[data-i="${idx}"]`); return el && el.getBoundingClientRect(); };
+  let d = '';
+  s.ko.m.forEach((m) => {
+    if (m.r === 0 || m.third) return;
+    const to = at(m.idx);
+    if (!to) return;
+    s.ko.m.filter((f) => f.r === m.r - 1 && !f.third && Math.floor(f.i / 2) === m.i).forEach((f) => {
+      const fr = at(f.idx);
+      if (!fr) return;
+      const x1 = fr.right - box.left, y1 = fr.top + fr.height / 2 - box.top, x2 = to.left - box.left, y2 = to.top + to.height / 2 - box.top, xm = (x1 + x2) / 2;
+      const won = f.status === 'done' && f.names[f.win] && m.names.includes(f.names[f.win]);
+      d += `<path class="${won ? 'on' : ''}" d="M${x1.toFixed(1)} ${y1.toFixed(1)}H${xm.toFixed(1)}V${y2.toFixed(1)}H${x2.toFixed(1)}"/>`;
+    });
+  });
+  $('#bkl').innerHTML = d;
+}
+addEventListener('resize', () => requestAnimationFrame(bkLines));
+
 function cfgText(cfg) {
   return `${esc(E.WEBSITES[cfg.w].name)} · <span class="${cfg.r ? 'risk' : ''}">${esc(E.RISKS[cfg.r].name)}</span> · ${esc(E.TACTICS[cfg.t].name)}`;
 }
@@ -357,7 +678,7 @@ function updateTile(el, r) {
   el.classList.toggle('paused', r.status === 'paused');
   el.classList.toggle('ended', ended);
   el._r = r;
-  el.querySelector('.t-tag').textContent = (r.mode === 'formal' ? (r.stage ? `正式 · 第 ${r.stage} 场` : '正式 · 随机匹配') : '试玩 · 不计分') + (v.pool && v.pool !== snap.settings.pool ? ' · ' + poolName(v.pool) : '');
+  el.querySelector('.t-tag').textContent = (r.ko ? `淘汰赛 · ${r.ko}` : r.manual ? (r.mode === 'formal' ? '正式 · 手动对阵' : '试玩 · 手动对阵') : r.mode === 'formal' ? (r.stage ? `正式 · 第 ${r.stage} 场` : '正式 · 随机匹配') : '试玩 · 不计分') + (v.pool && v.pool !== snap.settings.pool ? ' · ' + poolName(v.pool) : '');
   el.querySelector('.t-round').textContent = ended ? `${v.rounds} 轮已打满` : `第 ${v.round}/${v.rounds} 轮`;
   const ph = el.querySelector('.t-phase');
   const duo = v.fmt === 'duo';
@@ -376,7 +697,9 @@ function updateTile(el, r) {
       const cast = castOf(tm.cfg);
       if (por.dataset.c !== cast) { por.dataset.c = cast; por.className = 't-por spr holo'; por.innerHTML = ''; por.setAttribute('style', art(cast, 'bust')); por.title = E.TACTICS[tm.cfg.t].name + '指挥官'; }
     }
-    setHTML(side.querySelector('.t-cfg'), duo ? tm.chars.map((c) => esc(duoName(c.cid))).join(' + ') : cfgText(tm.cfg));
+    // 2V2：队员名后面跟算力格子（规则引擎下发 cp 时才显示）
+    const cpOf = (c) => (typeof c.cp === 'number' ? `<span class="t-cp" title="算力 ${c.cp}">${Array.from({ length: (window.ArenaDuo && ArenaDuo.CP_MAX) || 5 }, (_, k) => `<i class="${k < c.cp ? 'on' : ''}"></i>`).join('')}</span>` : '');
+    setHTML(side.querySelector('.t-cfg'), duo ? tm.chars.map((c) => esc(duoName(c.cid)) + cpOf(c)).join(' + ') : cfgText(tm.cfg));
     // 2V2：服务器血量（两名队员防线值之和），归零即宕机
     const srv = side.querySelector('.t-srv');
     if (duo && tm.server) {
@@ -500,7 +823,7 @@ function renderRecent() {
   const s = snap;
   setHTML($('#recent'), s.recent.length ? s.recent.map((m) => {
     const w = (i) => (m.win === i ? 'w' : m.win < 0 ? '' : 'l');
-    return `<div class="rec"><span class="st">${m.stage ? `第 ${m.stage} 场` : '随机'}</span><span class="n r ${w(0)}">${esc(m.names[0])}</span><span class="s">${sign(m.total[0])} : ${sign(m.total[1])}</span><span class="n ${w(1)}">${esc(m.names[1])}</span></div>`;
+    return `<div class="rec"><span class="st">${m.ko ? esc(m.ko) : m.manual ? '手动' : m.stage ? `第 ${m.stage} 场` : '随机'}</span><span class="n r ${w(0)}">${esc(m.names[0])}</span><span class="s">${sign(m.total[0])} : ${sign(m.total[1])}</span><span class="n ${w(1)}">${esc(m.names[1])}</span></div>`;
   }).join('') : '<div class="empty">暂无</div>');
 }
 
@@ -510,6 +833,13 @@ function tick() {
   const d = new Date(now);
   $('#now').textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   if (!snap) return;
+  if (snap.ctl && snap.ctl.mode === 'countdown') {
+    const left = Math.max(0, snap.ctl.until - now);
+    const sec = Math.ceil(left / 1000);
+    $('#cdTime').textContent = sec >= 3600 ? `${Math.floor(sec / 3600)}:${pad(Math.floor((sec % 3600) / 60))}:${pad(sec % 60)}` : `${pad(Math.floor(sec / 60))}:${pad(sec % 60)}`;
+    $('#cd').classList.toggle('done', left <= 0);
+    $('#cdSub').textContent = left <= 0 ? '即将开始，请各队就位' : `选手入口：${entryOf(snap)}`;
+  }
   document.querySelectorAll('.tile').forEach((el) => {
     const r = el._r;
     if (!r) return;

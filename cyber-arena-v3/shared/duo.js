@@ -6,10 +6,15 @@
  *
  * 服务器血量 = 两名角色的防线值之和。每轮四个阶段（四名队员同时操作，统一计时）：
  *   抽卡：从第 2 轮起，每名队员翻开 3 张候选（R / SR / SSR），选 1 张收入手牌；第 1 轮按角色风格直接发牌；
- *   攻击：每名队员出 1 张攻击牌，选一名对手作为突破口（集火或分散），或不攻击；伤害打在对方服务器上；
+ *   攻击：每名队员出 1 张攻击牌，选择攻击方式和突破口，或不攻击；伤害打在对方服务器上；
  *   防御：双方攻击揭晓后，每名队员部署 1 张防御牌，守住自己或队友那一路（掩护）；
  *         Web 应用防火墙会在服务器前立起一堵墙，两路都护住，持续两轮；
- *   结算：逐条判定，扣减服务器血量；勒索软件、供应链投毒、DDoS 命中后还会在之后几轮继续扣血，部署对口的防御才能清除。
+ *   结算：逐条判定，扣减服务器血量；勒索软件、供应链投毒、DDoS 命中后还会在之后几轮继续扣血，可部署对口防御或使用应急响应清除。
+ * 每名队员开局有 3 点算力，从第 2 轮起每轮补 2 点，上限 5 点。锁定攻击时按强度扣除，普通防御、紧急断网和不攻击免费。
+ * 两人不能连续两轮集火同一名对手。只有一人攻击该目标仍可出牌，仅当对方存活角色少于两名时解除限制，与设备和座位数无关。
+ * 防御牌的完全防御与部分缓解提示可由管理台单独控制，默认跟随原克制提示，赛后始终显示。
+ * 正面突破按原强度出牌，隐蔽渗透隐藏牌名，横向移动分路攻击且不参与集火。后两种方式额外消耗 1 点算力。
+ * 每人每轮补一张功能牌，最多三张。在对应阶段锁定前可以连续使用，立即生效，当轮结算后公开。
  * 打满轮数或一方服务器血量归零即结束：服务器先宕机的一方落败，其次比剩余血量，再比得分。
  */
 (function (root, factory) {
@@ -25,11 +30,52 @@
 
   /* ---------- 角色：形象取自 8 张角色卡，界面只用称号，不出现任何 AI 名字 ---------- */
   // style 决定防线值和首轮手牌；skill 来自经典赛制里该角色的职责（kb.js 的 CAST，仅内部对照）。
-  const STYLES = {
+  const ROLE_STYLES = {
     atk: { name: '进攻型', hp: 8, init: [3, 2] },
     mid: { name: '均衡型', hp: 9, init: [2, 2] }, // 首轮再随机多 1 张攻击或防御
     def: { name: '防守型', hp: 10, init: [2, 3] },
   };
+  /* ---------- 攻击方式与功能牌。来源说明术语，算力和伤害为游戏规则。 ---------- */
+  const STYLES = {
+    direct: { key: 'direct', name: '正面突破', extra: 0, desc: '按原强度攻击选中的一路。', src: [] },
+    covert: {
+      key: 'covert', name: '隐蔽渗透', extra: 1, desc: '防御阶段隐藏攻击牌名，除非对方使用威胁情报。结算时公开。',
+      src: [{ name: 'MITRE ATT&CK TA0005 · Stealth', url: 'https://attack.mitre.org/tactics/TA0005/' }],
+    },
+    lateral: {
+      key: 'lateral', name: '横向移动', extra: 1, desc: '攻击所有存活角色，每路强度减 1，至少为 1。不参与集火，持续效果只留一次。',
+      src: [{ name: 'MITRE ATT&CK TA0008 · Lateral Movement', url: 'https://attack.mitre.org/tactics/TA0008/' }],
+    },
+  };
+  // 旧版选角页仍用 STYLES[角色类型]。兼容这些读取，遍历时只列出攻击方式。
+  const STYLE_KEYS = Object.keys(STYLES);
+  for (const [k, v] of Object.entries(ROLE_STYLES)) Object.defineProperty(STYLES, k, { value: v });
+
+  const FUN_MAX = 3;
+  const FUNCS = {
+    scan: {
+      id: 'FUN-01', name: '端口扫描', en: 'Port Scanning', cost: 1, phase: 'attack', target: 'op',
+      desc: '本轮全队可查看一名对手手里的全部防御牌。', src: [{ name: 'MITRE ATT&CK T1046 · Network Service Discovery', url: 'https://attack.mitre.org/techniques/T1046/' }],
+    },
+    boost: {
+      id: 'FUN-02', name: '权限提升', en: 'Privilege Escalation', cost: 1, phase: 'attack', target: 'none',
+      desc: '本轮攻击在防御判定后伤害加 1。完全挡住时无效，横向移动只加第一路。每人每轮限一次。', src: [{ name: 'MITRE ATT&CK TA0004 · Privilege Escalation', url: 'https://attack.mitre.org/tactics/TA0004/' }],
+    },
+    intel: {
+      id: 'FUN-03', name: '威胁情报', en: 'Threat Intelligence', cost: 1, phase: 'defense', target: 'none',
+      desc: '本轮全队看清隐蔽攻击牌名。除非管理台设置为始终隐藏，同时显示防御牌克制提示。', src: [{ name: 'NIST SP 800-150 · Guide to Cyber Threat Information Sharing', url: 'https://csrc.nist.gov/pubs/sp/800/150/final' }],
+    },
+    trap: {
+      id: 'FUN-04', name: '蜜罐诱捕', en: 'Honeypot', cost: 2, phase: 'defense', target: 'me',
+      desc: '所选一路本轮首次受到的攻击伤害减 1，最低为 0。每路每轮限一个。', src: [{ name: 'MITRE D3FEND D3-DE · Decoy Environment', url: 'https://d3fend.mitre.org/technique/d3f%3ADecoyEnvironment/' }],
+    },
+    ir: {
+      id: 'FUN-05', name: '应急响应', en: 'Incident Response', cost: 2, phase: 'defense', target: 'none',
+      desc: '立即清除己方服务器上最早留下的一个持续效果。', src: [{ name: 'NIST SP 800-61 Rev. 3 · Incident Response Recommendations and Considerations for Cybersecurity Risk Management: A CSF 2.0 Community Profile', url: 'https://csrc.nist.gov/pubs/sp/800/61/r3/final' }],
+    },
+  };
+  const FUNC_KEYS = Object.keys(FUNCS);
+
   const ROSTER = [
     {
       id: 'fox', name: '玄夜知狐', style: 'atk', hp: 9, role: '攻击担当',
@@ -76,6 +122,9 @@
   ROSTER.forEach((c) => (BY_ID[c.id] = c));
   const DEFAULT_LINEUP = ['fox', 'dragon']; // 超时未选：攻击担当 + 防御担当
   const HAND_MAX = 4; // 每名队员攻击、防御手牌各最多 4 张
+  const CP_START = 3;
+  const CP_GAIN = 2;
+  const CP_MAX = 5;
   const FOCUS = 1; // 集火：同一轮两名队员打同一目标，第二击 +1
   const OFF_COST = 1;
   const DRAW_N = 3; // 抽卡：每轮翻开 3 张候选，选 1 张
@@ -114,8 +163,14 @@
   const skillOf = (ch) => (BY_ID[ch.cid] ? BY_ID[ch.cid].skill.key : '');
   const charName = (cid) => (BY_ID[cid] ? BY_ID[cid].name : '队员');
   const has = (tm, key) => tm.chars.some((c) => c.alive && skillOf(c) === key);
-  const lineOf = (cid) => BY_ID[cid].hp || STYLES[BY_ID[cid].style].hp; // 角色的防线值，两人相加就是服务器血量
+  const lineOf = (cid) => BY_ID[cid].hp || ROLE_STYLES[BY_ID[cid].style].hp; // 角色的防线值，两人相加就是服务器血量
   const isAtk = (k) => CARDS[k].type === 'attack';
+  function costOf(k, style = 'direct') {
+    if (!CARDS[k] || !isAtk(k)) return 0;
+    return STYLE_KEYS.includes(style) ? CARDS[k].power + STYLES[style].extra : Infinity;
+  }
+  // 旧版对局从恢复时开始按初始算力计算，已经锁定的攻击不追扣。
+  const cpOf = (ch) => ch.cp ?? CP_START;
   const fits = (ch, c) => (isAtk(c.k) ? ch.atk : ch.def).length < HAND_MAX;
   // 稀有度（抽卡光效和卡框用）：攻击按强度 1 / 2 / 3 → R / SR / SSR；
   // 防御按覆盖面打分：每个完全防御 2 分、部分缓解 1 分，持续到下一轮、立起墙体各 +2；≥6 为 SSR，≥4 为 SR
@@ -142,6 +197,7 @@
     const s = {
       v: 2, // v2：保卫服务器 + 抽卡三选一 + 持续效果
       fmt: 'duo',
+      defHint: opt.defHint || 'auto',
       id: opt.id || '',
       mode,
       pool: POOLS[opt.pool] ? opt.pool : 'extended',
@@ -155,7 +211,7 @@
       seq: 1,
       teams: opt.teams.map((t) => {
         const lineup = normLineup(t.cfg && t.cfg.chars);
-        const chars = lineup.map((cid, seat) => ({ seat, cid, max: lineOf(cid), alive: true, atk: [], def: [], offer: [], active: [], off: skillOf({ cid }) === 'off' ? 1 : 0, cut: 0, lock: null, aim: null }));
+        const chars = lineup.map((cid, seat) => ({ seat, cid, max: lineOf(cid), alive: true, cp: CP_START, atk: [], def: [], fn: [], boost: false, offer: [], active: [], off: skillOf({ cid }) === 'off' ? 1 : 0, cut: 0, lock: null, aim: null }));
         const hp = chars.reduce((n, c) => n + c.max, 0);
         return {
           id: t.id || '',
@@ -166,7 +222,7 @@
           status: [], // 服务器上的持续效果：文件加密、后门潜伏、流量冲击
           walls: [], // 立在服务器前的防火墙
           chars,
-          intel: [],
+          intel: [], traps: [], removed: [], seeAll: false,
         };
       }),
       reveal: null,
@@ -262,7 +318,7 @@
       tm.chars.map((ch) => {
         const R = BY_ID[ch.cid];
         if (first) {
-          const n = STYLES[R.style].init.slice();
+          const n = ROLE_STYLES[R.style].init.slice();
           if (R.style === 'mid') rand(s) < 0.5 ? n[0]++ : n[1]++;
           return n;
         }
@@ -288,6 +344,15 @@
           rec.o.push([ti, ci, ch.offer.map((c) => c.k)]);
         })
       );
+    // 功能牌独立发放，不占三选一的候选位或普通手牌上限。
+    rec.fn = [];
+    s.teams.forEach((tm, ti) => tm.chars.forEach((ch) => {
+      const hand = (ch.fn ||= []);
+      if (hand.length >= FUN_MAX) return;
+      const k = pick(s, FUNC_KEYS);
+      hand.push(mk(s, k));
+      rec.fn.push([ti, ch.seat, k]);
+    }));
     s.deals.push(rec);
   }
 
@@ -334,6 +399,64 @@
     });
   }
 
+  // 上一轮的出牌明细含被完全防住、被断网的攻击。按出牌目标判断，不依赖是否造成伤害。
+  function noFocus(s, side) {
+    if (s.round === 1 || s.phase === 'end' || s.teams[1 - side].chars.filter((ch) => ch.alive).length < 2) return -1;
+    const prev = s.history.find((h) => h.r === s.round - 1);
+    if (!prev) return -1;
+    const attacks = prev.ev.filter((e) => e[0] === side && e[6] !== 'lateral');
+    return attacks.length === 2 && attacks[0][2] === attacks[1][2] ? attacks[0][2] : -1;
+  }
+
+  // 记录出牌顺序，防御结算前只把本队记录发给玩家。
+  const played = (s) => s.actions.filter((a) => a.round === s.round && a.func);
+  function useFunc(s, side, ch, id, target) {
+    const tm = s.teams[side];
+    const op = s.teams[1 - side];
+    const card = byId(ch.fn || [], id);
+    if (!card || !FUNC_KEYS.includes(card.k)) return fail('该功能牌不在手牌中');
+    const f = FUNCS[card.k];
+    if (s.phase !== f.phase) return fail('当前阶段不能使用这张功能牌');
+    if (cpOf(ch) < f.cost) return fail(`算力不足：这张牌要 ${f.cost} 点，你现在只有 ${cpOf(ch)} 点`);
+    if (f.target === 'none') {
+      if (target !== -1) return fail('这张功能牌不需要目标');
+    } else {
+      const dst = f.target === 'op' ? op : tm;
+      if (!dst.chars[target] || !dst.chars[target].alive) return fail('请选择有效的目标');
+    }
+    const seat = ch.seat;
+    switch (card.k) {
+      case 'scan': {
+        // 同一路重复扫描、与情报侦察重合时，每个牌种只显示一次。
+        const intel = (tm.intel || []).filter((z) => z.seat !== target);
+        for (const k of new Set(op.chars[target].def.map((c) => c.k))) intel.push({ seat: target, k, round: s.round });
+        tm.intel = intel;
+        break;
+      }
+      case 'boost':
+        if (ch.boost) return fail('每名队员每轮只能使用一次权限提升');
+        ch.boost = true;
+        break;
+      case 'intel':
+        tm.seeAll = true;
+        break;
+      case 'trap':
+        if ((tm.traps || []).some((x) => x.lane === target)) return fail('这一路本轮已经放过蜜罐');
+        (tm.traps ||= []).push({ lane: target, by: seat });
+        break;
+      case 'ir':
+        if (!tm.status.length) return fail('己方服务器没有待清除的持续效果');
+        (tm.removed ||= []).push(tm.status.shift());
+        tm.cured++;
+        break;
+    }
+    pull(ch.fn, id);
+    ch.cp = cpOf(ch) - f.cost;
+    const func = { k: card.k, target };
+    s.actions.push({ seq: s.seq, round: s.round, phase: s.phase, side, seat, id, func });
+    return ok({ func });
+  }
+
   /* ---------- 提交操作（校验 + 锁定，不推进阶段） ---------- */
   function act(s, side, a) {
     if (!a || typeof a !== 'object') return fail('无效操作');
@@ -346,7 +469,9 @@
     const ch = tm.chars[seat];
     if (!ch) return fail('请选择要操作的队员');
     if (!ch.alive) return fail('该队员已下线，不能再行动');
-    const tgt = a.target === undefined || a.target === null || a.target === '' ? -1 : Number(a.target);
+    const target = a.target == null || a.target === '' ? -1 : a.target;
+    if (![-1, 0, 1, '-1', '0', '1'].includes(target)) return fail('无效的目标');
+    const tgt = Number(target);
 
     if (a.kind === 'aim') {
       // 锁定前的意向：只有队友看得到，方便商量集火和掩护
@@ -358,6 +483,7 @@
     }
 
     if (ch.lock) return fail(ch.lock.auto ? '本阶段无需操作' : '本阶段已锁定，不能重复提交');
+    if (a.kind === 'func') return useFunc(s, side, ch, a.id, tgt);
     const expect = s.phase === 'result' ? 'ready' : s.phase;
     if (a.kind !== expect) return fail('当前不是该阶段，不能跨阶段出牌');
 
@@ -369,15 +495,26 @@
         ch.lock = { id: c.id };
         break;
       }
-      case 'attack':
+      case 'attack': {
+        const style = a.style === undefined ? 'direct' : a.style;
+        if (!STYLE_KEYS.includes(style)) return fail('无效的攻击方式');
         if (a.pass) ch.lock = { pass: true };
         else {
-          if (!byId(ch.atk, a.id)) return fail('该攻击牌不在手牌中');
-          const foe = op.chars[tgt];
-          if (!foe || !foe.alive) return fail('请选择一名对手作为突破口');
-          ch.lock = { id: a.id, target: tgt };
+          const card = byId(ch.atk, a.id);
+          if (!card) return fail('该攻击牌不在手牌中');
+          const cost = costOf(card.k, style);
+          if (cost > cpOf(ch)) return fail(`算力不足：这张牌要 ${cost} 点，你现在只有 ${cpOf(ch)} 点`);
+          if (style !== 'lateral') {
+            const foe = op.chars[tgt];
+            if (!foe || !foe.alive) return fail('请选择一名对手作为突破口');
+            const mate = tm.chars[1 - seat].lock;
+            if (mate && mate.id && mate.style !== 'lateral' && mate.target === tgt && noFocus(s, side) === tgt) return fail('上一轮你们已经集火过这名对手，本轮不能两人再打同一个人');
+          } else if (!op.chars.some((c) => c.alive)) return fail('没有可攻击的目标');
+          ch.cp = cpOf(ch) - cost;
+          ch.lock = { id: a.id, target: style === 'lateral' ? -1 : tgt, style };
         }
         break;
+      }
       case 'defense':
         if (a.pass) ch.lock = { pass: true };
         else {
@@ -409,7 +546,7 @@
   // 这名队员手里有没有能清除本队服务器持续效果的牌
   const canCure = (tm, ch) => tm.status.some((z) => ch.def.some((d) => eff(d.k, z.k) === 2));
 
-  // 无需决策的队员自动锁定：候选都放不进手牌；没有攻击牌；本队没有受到攻击也没有可清除的持续效果；没有防御牌也没有断网可用
+  // 无需决策的队员自动锁定：候选都放不进手牌；没有付得起的攻击牌；本队没有受到攻击也没有可清除的持续效果；没有防御牌也没有断网可用
   function autoLock(s) {
     if (s.phase === 'end') return;
     s.teams.forEach((tm, i) => {
@@ -419,8 +556,11 @@
         if (s.phase === 'draw') {
           if (!ch.offer.some((c) => fits(ch, c))) ch.lock = { auto: 'full' };
         } else if (s.phase === 'attack' && ch.cut === s.round) ch.lock = { pass: true, auto: 'cut' };
-        else if (s.phase === 'attack' && !ch.atk.length) ch.lock = { pass: true, auto: 'empty' };
+        else if (s.phase === 'attack' && !ch.atk.some((c) => costOf(c.k) <= cpOf(ch))) ch.lock = { pass: true, auto: 'empty' };
         else if (s.phase === 'defense') {
+          // 没有普通防御牌时仍要给可用的功能牌留出操作机会，尤其是无来袭时的应急响应。
+          const useful = (ch.fn || []).some(({ k }) => FUNCS[k].phase === 'defense' && FUNCS[k].cost <= cpOf(ch) && (k === 'ir' ? tm.status.length : incoming));
+          if (useful) return;
           if (!incoming && !canCure(tm, ch)) ch.lock = { auto: 'none' };
           else if (!ch.def.length && !(skillOf(ch) === 'off' && ch.off)) ch.lock = { pass: true, auto: 'empty' };
         }
@@ -437,17 +577,27 @@
         const card = pull(ch.atk, ch.lock.id);
         if (!card) return;
         const foes = s.teams[1 - i].chars;
-        let target = ch.lock.target;
-        if (!foes[target] || !foes[target].alive) target = foes.findIndex((c) => c.alive);
-        if (target >= 0) atk.push({ side: i, seat: ch.seat, card, target });
+        const style = ch.lock.style || 'direct';
+        if (style === 'lateral') {
+          for (const foe of foes) if (foe.alive) atk.push({ side: i, seat: ch.seat, card, target: foe.seat, style });
+        } else {
+          let target = ch.lock.target;
+          if (!foes[target] || !foes[target].alive) target = foes.findIndex((c) => c.alive);
+          if (target >= 0) atk.push({ side: i, seat: ch.seat, card, target, style });
+        }
       })
     );
     s.reveal = { round: s.round, atk };
     logBy(s, (v) =>
       atk.length
-        ? '攻击揭晓：' + atk.map((x) => `${who(s, x.side, x.seat, v)} → ${who(s, 1 - x.side, x.target, v)}一路「${nameOf(x.card.k)}」`).join('；') + '。'
+        ? '攻击揭晓：' + atk.map((x) => `${who(s, x.side, x.seat, v)} → ${who(s, 1 - x.side, x.target, v)}一路${x.style === 'covert' && v !== x.side ? '未知攻击' : `「${nameOf(x.card.k)}」`}`).join('；') + '。'
         : '攻击揭晓：本轮双方都没有出手。'
     );
+  }
+
+  function attackPower(x) {
+    const power = CARDS[x.card.k].power;
+    return x.style === 'lateral' ? Math.max(1, power - 1) : power;
   }
 
   function resolveDefense(s) {
@@ -486,9 +636,9 @@
         if (skillOf(ch) === 'wing' && tm.chars[other].alive) placed[i][other].push({ c, by: ch.seat, wing: true });
       })
     );
-    const count = {};
-    s.reveal.atk.forEach((x) => (count[`${1 - x.side}:${x.target}`] = (count[`${1 - x.side}:${x.target}`] || 0) + 1));
     const seen = {};
+    const trapped = new Set();
+    const lingered = new Set();
     const kept = new Set();
     const ev = [];
     const p = [0, 0];
@@ -498,9 +648,10 @@
       const A = s.teams[x.side];
       const X = T.chars[x.target];
       const key = `${di}:${x.target}`;
-      seen[key] = (seen[key] || 0) + 1;
-      const e = { from: [x.side, x.seat], to: [di, x.target], card: { k: x.card.k }, kind: 'hit', dmg: 0, lost: 0 };
-      const power = CARDS[x.card.k].power;
+      const style = x.style || 'direct';
+      if (style !== 'lateral') seen[key] = (seen[key] || 0) + 1;
+      const e = { from: [x.side, x.seat], to: [di, x.target], card: { k: x.card.k }, style, kind: 'hit', dmg: 0, lost: 0, boost: 0, trap: false };
+      const power = attackPower(x);
       const ps = placed[di][x.target];
       const walls = T.walls.filter((w) => w.until >= R).map((w) => ({ c: w.c, by: w.by, wall: true }));
       const live = X.active.find((z) => z.until >= R && !(z.from >= R) && eff(z.c.k, x.card.k) === 2); // 本轮刚建立的持续状态按「完全防御」计，不重复算
@@ -542,7 +693,7 @@
           e.stealth = stealth;
           e.dmg = stealth ? power : power - 1;
           const how = best.wall ? '防火墙拦截' : '部分缓解';
-          e.desc = stealth ? `${how} · 被「潜入」绕过，全额伤害` : e.dmg ? `${how} · 伤害减 1` : `${how} · 未造成损失`;
+          e.desc = stealth ? `${how} · 被「潜入」绕过，全额伤害` : `${how} · 伤害减 1`;
         } else if (ps.some((z) => skillOf(T.chars[z.by]) === 'scrub')) {
           const z = ps.find((y) => skillOf(T.chars[y.by]) === 'scrub');
           e.kind = 'mitigate';
@@ -557,11 +708,21 @@
           e.desc = ps.length ? '攻击命中 · 防御不对口' : X.lock && X.lock.timeout ? '攻击命中 · 防御超时' : '攻击命中 · 这一路没有部署防御';
         }
       }
+      // 横向移动按存活座位顺序结算，第一路被完全挡住也不把提权转给第二路。
+      if (A.chars[x.seat].boost && (e.kind === 'hit' || e.kind === 'mitigate') && !ev.some((z) => z.from[0] === x.side && z.from[1] === x.seat)) {
+        e.boost = 1;
+        e.dmg++;
+      }
       // 集火：同一轮两名队员都从这一路突破，第二击额外伤害（有「洪流」时 +2）
-      if (e.dmg > 0 && count[key] >= 2 && seen[key] === 2) {
-        const flood = s.reveal.atk.some((y) => y.side === x.side && y.target === x.target && skillOf(A.chars[y.seat]) === 'flood');
+      if (style !== 'lateral' && e.dmg > 0 && seen[key] === 2) {
+        const flood = s.reveal.atk.some((y) => y.side === x.side && y.style !== 'lateral' && y.target === x.target && skillOf(A.chars[y.seat]) === 'flood');
         e.focus = flood ? 2 : FOCUS;
         e.dmg += e.focus;
+      }
+      if (e.dmg > 0 && !trapped.has(key) && (T.traps || []).some((z) => z.lane === x.target)) {
+        trapped.add(key);
+        e.trap = true;
+        e.dmg--;
       }
       if (e.dmg > 0) {
         const d = Math.min(e.dmg, T.server.hp);
@@ -574,7 +735,8 @@
       }
       // 持续效果：完整命中（包括被「潜入」绕过缓解）才会留在对方服务器上；对方本轮已经打出对口防御的不会留下
       const lg = CARDS[x.card.k].linger;
-      if (lg && e.lost > 0 && (e.kind === 'hit' || e.stealth) && T.server.hp > 0 && !used[di].some((c) => eff(c.k, x.card.k) === 2)) {
+      if (lg && !lingered.has(x.card.id) && e.lost > 0 && (e.kind === 'hit' || e.stealth) && T.server.hp > 0 && !used[di].some((c) => eff(c.k, x.card.k) === 2)) {
+        lingered.add(x.card.id);
         T.status.push({ id: 'z' + ++s.uid, k: x.card.k, name: lg.name, dmg: lg.dmg, left: lg.rounds, src: x.side, seat: x.seat, from: R });
         e.linger = lg.name;
       }
@@ -583,6 +745,8 @@
     // 持续效果发作：更早留下的，本轮部署了对口防御（完全防御）就清除，否则继续扣血
     const tick = [];
     s.teams.forEach((T, di) => {
+      // 应急响应已经即时移除效果并记入清除次数，这里只补入本轮公开结算。
+      for (const z of T.removed || []) tick.push({ side: di, src: z.src, k: z.k, name: z.name, dmg: 0, lost: 0, left: 0, cure: 'ir' });
       const cures = used[di].concat(...T.chars.map((ch) => ch.active.filter((z) => z.until >= R).map((z) => z.c)));
       T.status = T.status.filter((z) => {
         if (z.from >= R) return true; // 本轮刚留下的，下一轮才开始发作
@@ -616,17 +780,20 @@
     const win = p[0] > p[1] ? 0 : p[0] < p[1] ? 1 : -1;
     if (win >= 0) s.teams[win].wins++;
     s.result = { round: R, ev, tick, p, win, deployed, off: offUsed };
+    const fn = played(s).map(({ side, seat, func }) => ({ from: side, seat, ...func }));
     s.history.push({
       r: R,
+      fn,
       p,
       win,
-      ev: ev.map((e) => [e.from[0], e.from[1], e.to[1], e.card.k, e.kind, e.lost]),
+      ev: ev.map((e) => [e.from[0], e.from[1], e.to[1], e.card.k, e.kind, e.lost, e.style]),
       tick: tick.map((t) => [t.side, t.k, t.lost, t.cure || '']),
       hp: s.teams.map((tm) => tm.server.hp),
     });
     logBy(s, (v) => {
-      const lines = ev.map((e) => `${who(s, e.from[0], e.from[1], v)}「${nameOf(e.card.k)}」→ ${who(s, e.to[0], e.to[1], v)}一路：${e.desc}${e.focus ? ` · 集火 +${e.focus}` : ''}${e.lost ? ` · 服务器 −${e.lost}` : ''}${e.linger ? ` · 留下「${e.linger}」` : ''}${e.down ? ' · 服务器宕机' : ''}`);
-      tick.forEach((t) => lines.push(`${t.side === v ? '己方' : '对手'}服务器的「${t.name}」${t.cure ? `被「${nameOf(t.cure)}」清除` : `发作 −${t.lost}${t.left ? `（还剩 ${t.left} 轮）` : '，已结束'}`}`));
+      const lines = fn.map((a) => `${who(s, a.from, a.seat, v)}使用「${FUNCS[a.k].name}」`);
+      for (const e of ev) lines.push(`${who(s, e.from[0], e.from[1], v)}「${nameOf(e.card.k)}」→ ${who(s, e.to[0], e.to[1], v)}一路：${e.desc}${e.boost ? ' · 权限提升 +1' : ''}${e.trap ? ' · 蜜罐诱捕 −1' : ''}${e.focus ? ` · 集火 +${e.focus}` : ''}${e.lost ? ` · 服务器 −${e.lost}` : ''}${e.linger ? ` · 留下「${e.linger}」` : ''}${e.down ? ' · 服务器宕机' : ''}`);
+      tick.forEach((t) => lines.push(`${t.side === v ? '己方' : '对手'}服务器的「${t.name}」${t.cure ? `被「${t.cure === 'ir' ? FUNCS.ir.name : nameOf(t.cure)}」清除` : `发作 −${t.lost}${t.left ? `（还剩 ${t.left} 轮）` : '，已结束'}`}`));
       if (offUsed[v]) lines.push(`己方使用紧急断网，−${OFF_COST} 分`);
       if (offUsed[1 - v]) lines.push(`对手使用紧急断网，−${OFF_COST} 分`);
       return `第 ${R} 轮结算：己方 ${sign(p[v])}，对手 ${sign(p[1 - v])}。` + (lines.length ? lines.join('；') + '。' : '');
@@ -635,7 +802,15 @@
 
   function endRound(s) {
     s.teams.forEach((tm) => {
-      tm.chars.forEach((ch) => (ch.active = ch.active.filter((z) => z.until > s.round)));
+      tm.chars.forEach((ch) => {
+        ch.active = ch.active.filter((z) => z.until > s.round);
+        ch.cp = Math.min(CP_MAX, cpOf(ch) + CP_GAIN);
+        ch.boost = false;
+      });
+      tm.traps = [];
+      tm.removed = [];
+      tm.seeAll = false;
+      tm.intel = [];
       tm.walls = tm.walls.filter((w) => w.until > s.round);
     });
   }
@@ -672,6 +847,7 @@
       tm.chars.forEach((ch) => {
         ch.atk = [];
         ch.def = [];
+        ch.fn = [];
         ch.offer = [];
         ch.active = [];
         ch.aim = null;
@@ -737,16 +913,27 @@
   /* ---------- 视图：只返回当前队伍有权看到的信息 ---------- */
   // 服务器血量、持续效果、防火墙都摆在场上，双方都看得到。
   // 持续效果的内部编号和卡牌实例共用一个计数器，不下发（客户端按卡牌种类对应，不需要编号）
-  function field(tm, rel) {
+  function field(tm, rel, hideRemoval = false) {
+    // 服务器上的变化也会透露对手使用了应急响应，防御阶段只向本队显示。
+    const status = hideRemoval && tm.removed?.length ? tm.removed.concat(tm.status) : tm.status;
     return {
       server: { hp: tm.server.hp, max: tm.server.max },
-      status: tm.status.map((z) => ({ k: z.k, name: z.name, dmg: z.dmg, left: z.left, from: z.from, src: rel ? rel(z.src) : z.src })),
+      status: status.map((z) => ({ k: z.k, name: z.name, dmg: z.dmg, left: z.left, from: z.from, src: rel ? rel(z.src) : z.src })),
       walls: tm.walls.map((w) => ({ k: w.c.k, by: w.by, lane: w.lane, from: w.from, until: w.until })),
     };
   }
-  function view(s, side) {
+  // 大屏没有所属队伍，任何一方的威胁情报都不会解开大屏上的隐蔽牌。
+  function revealCard(s, x, side) {
+    const style = x.style || 'direct';
+    const covert = style === 'covert';
+    const hidden = covert && s.phase === 'defense' && x.side !== side && !s.teams[side]?.seeAll;
+    return { style, covert, k: hidden ? '' : x.card.k };
+  }
+
+  function view(s, side, { defHint = s.defHint } = {}) {
     const me = s.teams[side];
     const op = s.teams[1 - side];
+    const hint = s.mode !== 'formal' || s.phase === 'end' || has(me, 'insight');
     const rel = (sd) => (sd === side ? 'me' : 'op');
     const flip = (arr) => [arr[side], arr[1 - side]];
     const winOf = (w) => (w < 0 ? 'tie' : w === side ? 'me' : 'op');
@@ -761,18 +948,22 @@
       phase: s.phase,
       seq: s.seq,
       matchNo: s.matchNo,
-      // 克制提示：试玩和练习始终显示；正式比赛只有带「审慎研判」的队伍看得到，赛后都能看
-      hint: s.mode !== 'formal' || s.phase === 'end' || has(me, 'insight'),
+      hint, // 攻击牌的克星提示沿用原规则，管理台只调整防御牌提示
+      defHint: s.phase === 'end' || defHint === 'show' || (defHint !== 'hide' && (hint || !!me.seeAll)),
       me: Object.assign(
         {
           name: me.name,
+          noFocus: noFocus(s, side),
           score: me.score,
           wins: me.wins,
           defOk: me.defOk,
           mit: me.mit,
           cured: me.cured,
-          chars: me.chars.map((ch) => ({ seat: ch.seat, cid: ch.cid, max: ch.max, alive: ch.alive, atk: own(ch.atk), def: own(ch.def), offer: own(ch.offer), active: act(ch), off: ch.off, cut: ch.cut, lock: ch.lock, aim: ch.aim })),
+          chars: me.chars.map((ch) => ({ seat: ch.seat, cid: ch.cid, max: ch.max, alive: ch.alive, cp: cpOf(ch), atk: own(ch.atk), def: own(ch.def), fn: own(ch.fn || []), boost: !!ch.boost, offer: own(ch.offer), active: act(ch), off: ch.off, cut: ch.cut, lock: ch.lock, aim: ch.aim })),
           intel: me.intel,
+          traps: me.traps || [],
+          seeAll: !!me.seeAll,
+          played: played(s).filter((a) => a.side === side).map((a) => ({ seat: a.seat, ...a.func })),
         },
         field(me, rel)
       ),
@@ -782,15 +973,15 @@
           score: op.score,
           wins: op.wins,
           defOk: op.defOk,
-          chars: op.chars.map((ch) => ({ seat: ch.seat, cid: ch.cid, max: ch.max, alive: ch.alive, counts: { atk: ch.atk.length, def: ch.def.length }, drawing: ch.offer.length > 0, active: act(ch), off: ch.off, locked: !!ch.lock, auto: !!(ch.lock && ch.lock.auto) })),
+          chars: op.chars.map((ch) => ({ seat: ch.seat, cid: ch.cid, max: ch.max, alive: ch.alive, cp: cpOf(ch), counts: { atk: ch.atk.length, def: ch.def.length, fn: (ch.fn || []).length }, drawing: ch.offer.length > 0, active: act(ch), off: ch.off, locked: !!ch.lock, auto: !!(ch.lock && ch.lock.auto) })),
         },
-        field(op, rel)
+        field(op, rel, s.phase === 'defense')
       ),
-      reveal: s.reveal ? { round: s.reveal.round, atk: s.reveal.atk.map((x) => ({ from: rel(x.side), seat: x.seat, to: x.target, k: x.card.k })) } : null,
+      reveal: s.reveal ? { round: s.reveal.round, atk: s.reveal.atk.map((x) => ({ from: rel(x.side), seat: x.seat, to: x.target, ...revealCard(s, x, side) })) } : null,
       result: s.result
         ? {
             round: s.result.round,
-            ev: s.result.ev.map((e) => Object.assign({}, e, { from: { side: rel(e.from[0]), seat: e.from[1] }, to: { side: rel(e.to[0]), seat: e.to[1] } })),
+            ev: s.result.ev.map((e) => Object.assign({ style: 'direct', boost: 0, trap: false }, e, { from: { side: rel(e.from[0]), seat: e.from[1] }, to: { side: rel(e.to[0]), seat: e.to[1] } })),
             tick: s.result.tick.map((t) => Object.assign({}, t, { side: rel(t.side), src: rel(t.src) })),
             deployed: { me: s.result.deployed[side], op: s.result.deployed[1 - side] },
             my: s.result.p[side],
@@ -799,7 +990,11 @@
             win: winOf(s.result.win),
           }
         : null,
-      history: s.history.map((h) => ({ r: h.r, my: h.p[side], op: h.p[1 - side], win: winOf(h.win), hp: flip(h.hp) })),
+      history: s.history.map((h) => ({
+        r: h.r, my: h.p[side], op: h.p[1 - side], win: winOf(h.win), hp: flip(h.hp),
+        atk: h.ev.map(([from, seat, to, k, kind, lost, style = 'direct']) => ({ from: rel(from), seat, to, k, style, kind, lost })),
+        fn: (h.fn || []).map((a) => ({ ...a, from: rel(a.from) })),
+      })),
       final: s.final
         ? {
             win: winOf(s.final.win),
@@ -821,7 +1016,7 @@
     };
   }
 
-  // 大屏 / 后台公开视图：不含手牌、候选和未揭晓的选择；攻击在防御阶段已向双方公开，大屏也可以画出攻击方向
+  // 大屏 / 后台公开视图：不含手牌、候选和未揭晓的选择；防御阶段只公开隐蔽攻击的方向
   function publicView(s) {
     return {
       fmt: 'duo',
@@ -841,22 +1036,22 @@
             score: tm.score,
             wins: tm.wins,
             defOk: tm.defOk,
-            chars: tm.chars.map((ch) => ({ cid: ch.cid, max: ch.max, alive: ch.alive, active: ch.active.map((z) => ({ k: z.c.k, until: z.until })), counts: { atk: ch.atk.length, def: ch.def.length }, drawing: ch.offer.length > 0, locked: !!ch.lock, off: ch.off })),
+            chars: tm.chars.map((ch) => ({ cid: ch.cid, max: ch.max, alive: ch.alive, cp: cpOf(ch), active: ch.active.map((z) => ({ k: z.c.k, until: z.until })), counts: { atk: ch.atk.length, def: ch.def.length, fn: (ch.fn || []).length }, drawing: ch.offer.length > 0, locked: !!ch.lock, off: ch.off })),
           },
-          field(tm)
+          field(tm, null, s.phase === 'defense')
         )
       ),
-      reveal: s.reveal ? { round: s.reveal.round, atk: s.reveal.atk.map((x) => ({ side: x.side, seat: x.seat, target: x.target, k: x.card.k })) } : null,
+      reveal: s.reveal ? { round: s.reveal.round, atk: s.reveal.atk.map((x) => ({ side: x.side, seat: x.seat, target: x.target, ...revealCard(s, x) })) } : null,
       result: s.result
         ? {
             round: s.result.round,
-            ev: s.result.ev.map((e) => ({ from: e.from, to: e.to, k: e.card.k, kind: e.kind, lost: e.lost, down: !!e.down, linger: e.linger || '', focus: e.focus || 0, shield: e.def ? { k: e.def.k, wall: !!e.def.wall } : null })), // 字段不叫 def，免得和手牌字段混淆
+            ev: s.result.ev.map((e) => ({ from: e.from, to: e.to, k: e.card.k, style: e.style || 'direct', boost: e.boost || 0, trap: !!e.trap, kind: e.kind, lost: e.lost, down: !!e.down, linger: e.linger || '', focus: e.focus || 0, shield: e.def ? { k: e.def.k, wall: !!e.def.wall } : null })), // 字段不叫 def，免得和手牌字段混淆
             tick: s.result.tick,
             p: s.result.p,
             win: s.result.win,
           }
         : null,
-      history: s.history.map((h) => ({ r: h.r, p: h.p, win: h.win, ev: h.ev, tick: h.tick, hp: h.hp })),
+      history: s.history.map((h) => ({ r: h.r, p: h.p, win: h.win, ev: h.ev.map((e) => e.length === 6 ? e.concat('direct') : e), tick: h.tick, hp: h.hp })),
       final: s.final,
     };
   }
@@ -870,6 +1065,11 @@
     if (!ch || !ch.alive || ch.lock || s.phase === 'end') return null;
     const mate = tm.chars[1 - seat];
     const R0 = s.round;
+    // 一次只返回一个动作。功能牌立即生效，同一座位可继续决策直到锁定。
+    const use = (k, target = -1) => {
+      const c = (ch.fn || []).find((x) => x.k === k);
+      return c && cpOf(ch) >= FUNCS[k].cost ? { kind: 'func', seat, id: c.id, target } : null;
+    };
     switch (s.phase) {
       case 'draw': {
         let best = null;
@@ -889,13 +1089,14 @@
         return best ? { kind: 'draw', seat, id: best.c.id } : null;
       }
       case 'attack': {
-        if (!ch.atk.length) return { kind: 'attack', seat, pass: true };
+        const restricted = noFocus(s, side);
         const mateAim = mate && mate.alive ? (mate.lock && mate.lock.id ? mate.lock.target : mate.aim ? mate.aim.target : -1) : -1;
         let best = null;
         for (const c of ch.atk) {
+          if (costOf(c.k) > cpOf(ch)) continue;
           const C = CARDS[c.k];
           for (const f of op.chars) {
-            if (!f.alive) continue;
+            if (!f.alive || (f.seat === restricted && mateAim === f.seat)) continue;
             let v = C.power * 2 + jitter();
             if (f.active.some((z) => z.until >= R0 && eff(z.c.k, c.k) === 2)) v -= 9;
             if (op.walls.some((w) => w.until >= R0 && eff(w.c.k, c.k) >= 1)) v -= 1.2; // 防火墙会削掉 1 点
@@ -906,10 +1107,32 @@
             if (!best || v > best.v) best = { v, c, f };
           }
         }
-        return best ? { kind: 'attack', seat, id: best.c.id, target: best.f.seat } : { kind: 'attack', seat, pass: true };
+        if (!best) return { kind: 'attack', seat, pass: true };
+        const { c, f } = best;
+        if (cpOf(ch) >= costOf(c.k, 'covert')) {
+          const boost = !ch.boost && use('boost');
+          if (boost) return boost;
+          const scanned = played(s).filter((a) => a.side === side && a.func.k === 'scan');
+          const foe = [f, op.chars[1 - f.seat]].find((x) => x.alive && x.def.length && !scanned.some((a) => a.func.target === x.seat));
+          const scan = foe && use('scan', foe.seat);
+          if (scan) return scan;
+          if (mateAim < 0 && op.chars.every((x) => x.alive) && CARDS[c.k].power !== 2) return { kind: 'attack', seat, id: c.id, style: 'lateral' };
+          return { kind: 'attack', seat, id: c.id, style: 'covert', target: f.seat };
+        }
+        return { kind: 'attack', seat, id: c.id, style: 'direct', target: f.seat };
       }
       case 'defense': {
         const inc = s.reveal.atk.filter((x) => x.side !== side);
+        const ir = tm.status.length && use('ir');
+        if (ir) return ir;
+        const hidden = (x) => x.style === 'covert' && !tm.seeAll;
+        const intel = inc.some(hidden) && use('intel');
+        if (intel) return intel;
+        // 未识破的隐蔽牌按中等强度估算，不读取它的牌名或克制关系。
+        const strength = (x) => hidden(x) ? 2 : attackPower(x);
+        const lane = inc.filter((x) => !(tm.traps || []).some((z) => z.lane === x.target)).sort((a, b) => strength(b) - strength(a))[0];
+        const trap = lane && use('trap', lane.target);
+        if (trap) return trap;
         if (!inc.length && !canCure(tm, ch)) return { kind: 'defense', seat, pass: true };
         const mateCard = mate && mate.lock && mate.lock.id ? byId(mate.def, mate.lock.id) : null;
         let best = null;
@@ -921,11 +1144,15 @@
             let v = t === seat ? 0.3 : 0;
             for (const x of inc) {
               if (!lanes.includes(x.target)) continue;
+              if (hidden(x)) {
+                v += 0.8;
+                continue;
+              }
               if (tm.chars[x.target].active.some((z) => z.until >= R0 && eff(z.c.k, x.card.k) === 2)) continue;
               if (mateCard && mate.lock.target === x.target && eff(mateCard.k, x.card.k) === 2) continue;
               const e = eff(d.k, x.card.k);
               const C = CARDS[x.card.k];
-              v += e === 2 ? C.power + 1 + (C.linger ? 1 : 0) : e === 1 ? 1 : 0;
+              v += e === 2 ? strength(x) + 1 + (C.linger ? 1 : 0) : e === 1 ? 1 : 0;
             }
             if (D0.stand && v > 0) v += 0.8; // 墙体下一轮还在
             v += tm.status.filter((z) => eff(d.k, z.k) === 2).reduce((n, z) => n + z.dmg * z.left, 0);
@@ -936,7 +1163,7 @@
         if (skillOf(ch) === 'off' && ch.off) {
           for (const t of [seat, 1 - seat]) {
             if (!tm.chars[t] || !tm.chars[t].alive) continue;
-            const dmg = inc.filter((x) => x.target === t).reduce((n, x) => n + CARDS[x.card.k].power, 0);
+            const dmg = inc.filter((x) => x.target === t).reduce((n, x) => n + strength(x), 0);
             if ((dmg >= tm.server.hp || dmg >= 4) && (!best || best.v < dmg)) return { kind: 'defense', seat, id: 'off', target: t };
           }
         }
@@ -949,8 +1176,8 @@
   }
 
   return {
-    ROSTER, BY_ID, STYLES, DEFAULT_LINEUP, HAND_MAX, FOCUS, OFF_COST, DRAW_N, TIMING, PHASE_NAMES, SEAT_NAMES,
-    normLineup, charName, skillOf, rarity, lineOf,
+    ROSTER, BY_ID, ROLE_STYLES, STYLES, FUNCS, FUN_MAX, DEFAULT_LINEUP, HAND_MAX, CP_START, CP_GAIN, CP_MAX, FOCUS, OFF_COST, DRAW_N, TIMING, PHASE_NAMES, SEAT_NAMES,
+    normLineup, charName, skillOf, rarity, lineOf, costOf,
     create, act, step, isReady, waiting, autoLock, view, publicView, aiAct,
   };
 });

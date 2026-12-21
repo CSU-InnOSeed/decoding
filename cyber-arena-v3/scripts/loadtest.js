@@ -125,11 +125,19 @@ function decideDuo(v, seat) {
     return c ? { kind: 'draw', seat, id: c.id } : null;
   }
   if (v.phase === 'attack') {
-    const foe = v.op.chars.filter((x) => x.alive).sort((x, y) => x.active.length - y.active.length)[0];
-    return ch.atk.length && foe ? { kind: 'attack', seat, id: ch.atk[Math.floor(Math.random() * ch.atk.length)].id, target: foe.seat } : { kind: 'attack', seat, pass: true };
+    const cards = ch.atk.filter((c) => D.costOf(c.k) <= ch.cp);
+    const mate = v.me.chars[1 - seat].lock;
+    // 两个计时器可能在服务器回传锁定前同时出牌。队友未锁定时，只让座位 0 选上轮集火目标。
+    const avoid = mate ? mate.id && mate.style !== 'lateral' && mate.target === v.me.noFocus : seat === 1;
+    const foe = v.op.chars.filter((x) => x.alive && !(avoid && x.seat === v.me.noFocus)).sort((x, y) => x.active.length - y.active.length)[0];
+    if (!cards.length || !foe) return { kind: 'attack', seat, pass: true };
+    const card = cards[Math.floor(Math.random() * cards.length)];
+    const styles = Object.keys(D.STYLES).filter((k) => D.costOf(card.k, k) <= ch.cp);
+    const style = styles[Math.floor(Math.random() * styles.length)];
+    return { kind: 'attack', seat, id: card.id, style, target: style === 'lateral' ? undefined : foe.seat };
   }
   if (v.phase === 'defense') {
-    for (const x of (v.reveal ? v.reveal.atk : []).filter((z) => z.from === 'op')) {
+    for (const x of (v.reveal ? v.reveal.atk : []).filter((z) => z.from === 'op' && z.k)) {
       const d = ch.def.filter((y) => E.eff(y.k, x.k) > 0).sort((p, q) => E.eff(q.k, x.k) - E.eff(p.k, x.k))[0];
       if (d) return { kind: 'defense', seat, id: d.id, target: x.to };
     }

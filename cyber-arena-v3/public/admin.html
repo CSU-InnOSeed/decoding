@@ -49,6 +49,13 @@ td.num{font-family:var(--mono)}
 tr.void td{opacity:.5;text-decoration:line-through}tr.void td:last-child{text-decoration:none;opacity:1}
 .mono{font-family:var(--mono);letter-spacing:.06em}
 .cred{font-family:var(--mono);color:var(--acc);letter-spacing:.14em;font-weight:700}
+.mem{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;row-gap:1px;align-items:center;padding:5px 0;font-size:12.5px;min-width:205px}.mem+.mem{border-top:1px dashed var(--line)}
+.mem .mn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mem .mb{display:flex;gap:4px}.mem small{grid-column:1/-1;color:var(--muted);font-size:11px;padding-left:14px}
+.mem .btn.small{min-height:24px;padding:1px 8px;font-size:11px}
+#teamsTable th,#teamsTable td{padding:8px 5px}td.tn{white-space:nowrap;font-weight:600}td.nw{white-space:nowrap}
+.acts{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:92px}.acts .btn.small{min-height:26px}
+dialog.pick{border:1px solid var(--line2);background:var(--panel);color:var(--text);padding:18px;width:min(420px,92vw);border-radius:2px}
+dialog.pick::backdrop{background:#000b}dialog.pick select{width:100%;padding:8px;background:var(--panel2);border:1px solid var(--line2)}
 .toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
 .toggle:last-child{border-bottom:0}.toggle small{display:block;color:var(--muted);font-size:11.5px}.toggle>b{white-space:nowrap}
 .switch{position:relative;width:44px;height:24px;flex:none;border-radius:2px;border:1px solid var(--line2);background:#15202b}
@@ -65,11 +72,27 @@ textarea{min-height:120px;resize:vertical;font-family:var(--mono);font-size:13px
 .notice.alert{background:var(--gsoft);border-color:var(--gold);color:#ffdca2}
 .notice.bad{background:var(--rsoft);border-color:var(--red);color:#ffc4cc}
 .plan{margin-top:12px}
+.single{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto auto;gap:5px;margin-top:10px}
+.single select,.single .btn{min-width:0;padding:6px;font-size:12px}
+.plan .notice select,#koCount{width:auto;max-width:100%}
+#koSeeds .form{margin:12px 0}#koSeeds .row{margin-bottom:12px}
+#koBracket{overflow-wrap:anywhere}
+.koRounds{display:grid;grid-template-columns:repeat(var(--rounds),minmax(0,1fr));gap:12px;margin-top:18px}
+.koGame{padding:12px;margin:8px 0;background:var(--panel2);border:1px solid var(--line)}
+.koHead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;margin-bottom:6px;font-size:13px}
+.koSide{display:grid;grid-template-columns:20px minmax(0,1fr) auto auto;gap:6px;align-items:center;border-top:1px solid var(--line);padding:5px 0;font-size:13px}
+.koSide span,.koSide strong{font-family:var(--mono);text-align:right}
+.koGame .row{gap:5px}.koGame .btn.small{padding:4px 8px}
+@media(max-width:1050px){.koRounds{grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr))}}
+@media(max-width:420px){.single{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .log{display:grid;gap:2px;font-size:12px;max-height:70vh;overflow:auto}
 .log div{display:grid;grid-template-columns:72px 140px minmax(0,1fr);gap:10px;padding:5px 6px;border-bottom:1px solid var(--line)}
 .log div.anom{background:var(--rsoft)}.log time{font-family:var(--mono);color:var(--muted)}.log b{color:var(--acc);font-weight:650}.log div.anom b{color:var(--red)}
 .log code{font-family:var(--mono);color:#a9b8c9;word-break:break-all;font-size:11.5px}
 .login{max-width:460px;margin:12vh auto 0}
+.login .or{margin:16px 0 8px;font-size:12px;color:var(--muted)}
+.who{font-size:11px;color:var(--muted);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.who b{display:inline;font:600 12px var(--sans,inherit);color:var(--text)}
+.who a{color:var(--muted)}
 .toasts{position:fixed;right:16px;bottom:16px;z-index:90;display:grid;gap:8px;max-width:min(400px,calc(100vw - 32px))}
 .toast{border:1px solid var(--line2);border-left:2px solid var(--acc);background:var(--panel2);color:var(--text);border-radius:2px;padding:10px 14px;font-size:13px;box-shadow:0 12px 30px #000a;animation:tin .3s ease-out}
 .toast.err{border-left-color:var(--red);color:#ffc4cc}
@@ -83,8 +106,9 @@ textarea{min-height:120px;resize:vertical;font-family:var(--mono);font-size:13px
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .grid.split{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+.grid.split.teams{grid-template-columns:minmax(230px,1fr) minmax(0,3.2fr)}
 /* 手机 / 平板竖屏：单栏，统计条改为 3 列网格，输入框 16px 防止 iOS 聚焦自动放大 */
-@media(max-width:820px){.grid.split{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:820px){.grid.split,.grid.split.teams{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:640px){
 .shell{padding:14px 12px 40px}
 .counters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 8px;width:100%}
@@ -106,12 +130,17 @@ input[type=text],input[type=password],input[type=number],select,textarea{font-si
     <div><b id="cLive">—</b><span>进行中对局</span></div>
     <div><b id="cStage">—</b><span>正式场次</span></div>
     <div><b id="cTrain">—</b><span>已完成试玩局</span></div>
-    <div><span class="conn off" id="conn">连接中</span><br><button class="btn small" data-act="logout" type="button">退出</button></div>
+    <div><span class="conn off" id="conn">连接中</span><br><span class="who" id="who"></span><br><button class="btn small" data-act="logout" type="button">退出</button></div>
   </div>
 </header>
 
 <section class="panel login" id="login" hidden>
   <h2>后台登录</h2>
+  <div id="acctLogin" hidden>
+    <p class="sub">用<span id="acctLabel">答题系统</span>的<span id="acctRoles">超级管理员</span>账号登录。浏览器里已经登录着管理员账号时会自动进入。</p>
+    <form id="acctForm" class="row"><input id="acctUserInput" type="text" autocomplete="username" placeholder="用户名" aria-label="用户名" style="flex:1 1 140px"><input id="acctPassInput" type="password" autocomplete="current-password" placeholder="密码" aria-label="密码" style="flex:1 1 140px"><button class="btn primary" type="submit">登录管理台</button></form>
+    <p class="or">应急：答题系统连不上，或者没有管理员账号时，用管理口令进入</p>
+  </div>
   <p class="sub">输入服务器启动时终端里显示的「管理口令」（或启动时设置的环境变量 ADMIN_KEY）。口令只保存在本标签页，关闭即清除。</p>
   <form id="loginForm" class="row"><input id="keyInput" type="password" autocomplete="current-password" placeholder="管理口令" aria-label="管理口令" style="flex:1 1 220px"><button class="btn primary" type="submit">进入后台</button></form>
   <p class="sub" id="loginMsg" style="margin-top:10px"></p>
@@ -120,6 +149,8 @@ input[type=text],input[type=password],input[type=number],select,textarea{font-si
 <div id="app" hidden>
   <nav class="tabs" id="tabs" role="tablist">
     <button data-act="tab:stage" type="button">赛程控制</button>
+    <button data-act="tab:ko" type="button">淘汰赛</button>
+    <button data-act="tab:screen" type="button">大屏与公告</button>
     <button data-act="tab:rooms" type="button">对局房间<span class="n" id="nRooms">0</span></button>
     <button data-act="tab:teams" type="button">队伍与凭据<span class="n" id="nTeams">0</span></button>
     <button data-act="tab:matches" type="button">成绩复核<span class="n" id="nMatches">0</span></button>
@@ -150,6 +181,11 @@ input[type=text],input[type=password],input[type=number],select,textarea{font-si
         <p class="sub">统一发牌、统一计时、并行开房。配对尽量不同对手、等场次；奇数队伍自动轮换轮空（轮空不计分）。奇数队伍建议把「每队正式场次」设为 2。</p>
         <div id="formalToggles"></div>
         <div class="row"><button class="btn" data-act="plan:formal" type="button">预览下一场配对</button><button class="btn primary" data-act="stage:formal" type="button">开赛</button></div>
+        <div class="single">
+          <select id="singleA" aria-label="蓝方"></select><select id="singleB" aria-label="红方"></select>
+          <select id="singleMode" aria-label="对阵模式"><option value="formal">正式</option><option value="training">试玩</option></select>
+          <button class="btn" data-act="single" type="button">单场开赛</button>
+        </div>
       </div>
       <div class="panel">
         <div class="eyebrow">第 4 步 · 赛后</div><h2>锁分、公布与归档</h2>
@@ -162,12 +198,41 @@ input[type=text],input[type=password],input[type=number],select,textarea{font-si
     <div class="panel plan" id="plan" hidden></div>
   </section>
 
+  <section data-tab="ko" hidden>
+    <div class="panel" id="koSetup">
+      <h2>单败淘汰赛</h2>
+      <p class="sub">选择 2 至 16 支队伍。生成后自动关闭正式随机匹配。淘汰赛不计入积分榜和每队正式场次。</p>
+      <div id="koSeeds"></div>
+    </div>
+    <div class="panel" id="koBracket" hidden></div>
+  </section>
+
+  <section data-tab="screen" hidden>
+    <div class="grid split">
+      <div class="panel">
+        <h2>大屏遥控</h2>
+        <p class="sub">切换现场大屏显示的内容，所有打开着的大屏同步切换。<a href="screen" target="_blank" rel="noopener">打开大屏</a></p>
+        <p class="sub" id="ctlNow"></p>
+        <div class="row"><button class="btn" data-act="screen:auto" type="button">自动轮换</button><button class="btn" data-act="screen:board" type="button">只看排行榜</button><button class="btn" data-act="screen:bracket" type="button">淘汰赛对阵</button></div>
+        <div class="row" style="margin-top:10px"><select id="focusSel" style="flex:1 1 220px" aria-label="聚焦的对局"></select><button class="btn" data-act="screenFocus" type="button">聚焦这一场</button></div>
+        <div class="row" style="margin-top:10px"><input id="cdTitleInput" type="text" maxlength="30" placeholder="倒计时标题，如：第 2 场开赛" aria-label="倒计时标题" style="flex:2 1 200px"><input id="cdMin" type="number" min="1" max="180" value="5" aria-label="倒计时分钟数" style="flex:0 1 84px"><span class="muted" style="font-size:12px">分钟</span><button class="btn" data-act="screenCountdown" type="button">开始倒计时</button></div>
+      </div>
+      <div class="panel">
+        <h2>全场公告</h2>
+        <p class="sub">发布后同时显示在大屏和所有选手端：对局中弹出提示，大厅里常驻一条。最多 120 字，发布新公告会替换旧的。</p>
+        <div id="noticeNow"></div>
+        <textarea id="noticeText" maxlength="120" placeholder="例如：第 2 场 10:30 开赛，请各队提前锁定阵容" style="min-height:76px;font-family:var(--sans)"></textarea>
+        <div class="row" style="margin-top:10px"><label class="muted" style="font-size:12px;flex:1 1 auto"><input type="checkbox" id="noticeWarn"> 紧急（红色）</label><button class="btn primary" data-act="noticeSend" type="button">发布公告</button><button class="btn" data-act="noticeClear" type="button">撤下公告</button></div>
+      </div>
+    </div>
+  </section>
+
   <section data-tab="rooms" hidden>
     <div class="panel"><div class="row" style="margin:0 0 10px;justify-content:space-between"><h2>对局房间</h2><label class="muted" style="font-size:12px"><input type="checkbox" id="showEnded"> 显示已结束 / 已终止</label></div><div class="scroll" id="roomsTable"></div></div>
   </section>
 
   <section data-tab="teams" hidden>
-    <div class="grid split">
+    <div class="grid split teams">
       <div class="panel">
         <h2>批量创建队伍</h2>
         <p class="sub">每行一个队名（最多 16 字）。创建后系统生成 6 位临时凭据，可打印成纸条分发；也可在「设置」中关闭自助注册，只允许凭据登录。</p>
@@ -189,6 +254,7 @@ input[type=text],input[type=password],input[type=number],select,textarea{font-si
   <section data-tab="settings" hidden>
     <div class="panel">
       <h2>比赛设置</h2>
+      <p class="sub" id="adminWho" hidden></p>
       <p class="sub">修改后点「保存设置」生效。阶段时长默认按方案书：选牌 50 秒、攻击 20 秒、防御 20 秒、结算 30 秒、锦囊 60 秒（每轮约 3 分钟）；2V2 赛制没有选牌和锦囊阶段，默认攻击 40 秒、防御 35 秒、结算 25 秒（每轮约 100 秒，一台设备也来得及替两名队员出牌）。对新进入的阶段生效。</p>
       <form id="setForm" class="form">
         <label class="f">每队正式场次<input type="number" name="maxFormal" min="1" max="10"></label>
@@ -202,6 +268,10 @@ input[type=text],input[type=password],input[type=number],select,textarea{font-si
         <label class="f">限时防御（秒）<input type="number" name="t_defense" min="5" max="600"></label>
         <label class="f">攻防结算（秒）<input type="number" name="t_result" min="5" max="600"></label>
         <label class="f">锦囊（秒）<input type="number" name="t_trick" min="5" max="600"></label>
+        <label class="f wide">防御牌显示完全防御 / 部分缓解（仅 2V2，保存后立即生效）
+          <select name="defHint"><option value="auto">自动（正式赛隐藏，试玩显示）</option><option value="show">始终显示</option><option value="hide">始终隐藏</option></select>
+          <span>自动模式下，带「审慎研判」的队伍在正式赛也能看到提示。赛后始终显示。攻击牌提示不受影响。</span>
+        </label>
         <label class="f">2V2 · 抽卡三选一（秒）<input type="number" name="d_draw" min="5" max="600"></label>
         <label class="f">2V2 · 攻击选突破口（秒）<input type="number" name="d_attack" min="5" max="600"></label>
         <label class="f">2V2 · 防御部署（秒）<input type="number" name="d_defense" min="5" max="600"></label>
@@ -218,6 +288,7 @@ input[type=text],input[type=password],input[type=number],select,textarea{font-si
 </div>
 <div class="print" id="print"></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
+<dialog class="pick" id="pickDlg"><form method="dialog"><h2 id="pickTitle" style="margin:0 0 6px"></h2><p class="sub" id="pickNote"></p><select id="pickSel" aria-label="选择队伍"></select><div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" value="cancel" type="submit">取消</button><button class="btn primary" value="ok" type="submit">确定</button></div></form></dialog>
 <script src="kb.js"></script>
 <script src="engine.js"></script>
 <script src="duo.js"></script>
@@ -236,7 +307,7 @@ const esc = (x) => String(x === undefined || x === null ? '' : x).replace(/[&<>"
 const sign = (n) => (n > 0 ? '+' + n : String(n));
 const pad = (n) => String(n).padStart(2, '0');
 const setHTML = (el, html) => { if (el._h !== html) { el._h = html; el.innerHTML = html; } };
-const A = { key: sessionStorage.getItem('ca.admin') || '', snap: null, offset: 0, tab: 'stage', plan: null, dirty: false, ws: null, retry: 0 };
+const A = { key: sessionStorage.getItem('ca.admin') || '', snap: null, offset: 0, tab: 'stage', plan: null, dirty: false, ws: null, retry: 0, acct: null, who: null, ticket: '' };
 const ANOM = new Set(['reject', 'timeout', 'disconnect', 'pause', 'grace.expired', 'cfg.default', 'admin.denied', 'admin.locked', 'login.locked', 'error', 'abort', 'void']);
 const PHASE = E.PHASE_NAMES;
 const STATUS = { waiting: '等待加入', live: '进行中', paused: '暂停', ended: '已结束', aborted: '已终止' };
@@ -249,17 +320,53 @@ const sw = (key, on, title, note) => `<div class="toggle"><div>${title}${note ? 
 function connect() {
   conn(false, '连接中');
   const ws = (A.ws = new WebSocket(wsUrl()));
-  ws.onopen = () => { A.retry = 0; conn(true, '已连接'); if (A.key) hello(); else showLogin(''); };
+  ws.onopen = () => { A.retry = 0; conn(true, '已连接'); hello(); }; // 没有口令也握手：服务器看浏览器里登录着的答题系统账号，管理员直接进入
   // 后台快照是完整状态：收到就回确认，服务器按确认节奏推送（外网慢时不积压）
   ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (err) { return; } if (m.t === 'admin') ws.send('{"t":"ack"}'); onMsg(m); };
   ws.onclose = () => { conn(false, '重连中'); setTimeout(connect, Math.min(10000, 800 * 2 ** A.retry++)); };
   ws.onerror = () => ws.close();
 }
 const send = (o) => { if (A.ws && A.ws.readyState === 1) A.ws.send(JSON.stringify(o)); else toast('未连接服务器', true); };
-const hello = () => send({ t: 'hello', role: 'admin', key: A.key, flow: 1 });
+const hello = () => send(Object.assign({ t: 'hello', role: 'admin', flow: 1 }, A.key ? { key: A.key } : { accts: adminTokens() }));
+// 浏览器里登录着的答题系统教师账号（同域共用登录状态）：交给服务器核对，管理员账号（默认是超级管理员）直接进管理台。
+// 本标签页点过「退出」就不再自动进入
+function adminTokens() {
+  try {
+    if (sessionStorage.getItem('ca.adminSkip')) return [];
+    const out = [];
+    const add = (t) => { if (typeof t === 'string' && t && !out.includes(t)) out.push(t); };
+    const all = JSON.parse(localStorage.getItem('ca_sessions') || '{}') || {};
+    for (const r of ['owner', 'host', 'judge', ...Object.keys(all)]) if (r !== 'student' && all[r]) add(all[r].token);
+    const u = JSON.parse(localStorage.getItem('ca_user') || 'null');
+    if (u && u.role && u.role !== 'student') add(localStorage.getItem('ca_token'));
+    try { add(JSON.parse(localStorage.getItem('ca.acct') || '""')); } catch (e) { /* 忽略 */ }
+    return out.slice(0, 4);
+  } catch (e) {
+    return [];
+  }
+}
+// 在管理台输入账号登录成功：和选手页一样写进答题系统的会话，同域时回到答题系统也是登录状态
+function saveAcct(token, user) {
+  try {
+    sessionStorage.removeItem('ca.adminSkip');
+    if (!token || !user || !user.role) return;
+    const all = JSON.parse(localStorage.getItem('ca_sessions') || '{}') || {};
+    all[user.role] = { token, user };
+    localStorage.setItem('ca_sessions', JSON.stringify(all));
+    localStorage.setItem('ca_token', token);
+    localStorage.setItem('ca_user', JSON.stringify(user));
+  } catch (e) { /* 忽略 */ }
+}
+function renderWho() {
+  const w = A.who;
+  setHTML($('#who'), `${w ? `<b>${esc(w.nickname)}</b> · ${esc(w.role)}` : '管理口令登录'} · <a href="./?play=1" target="_blank" rel="noopener">选手页面</a>`);
+  $('#who').title = w ? `${w.nickname}（${w.username}）· ${w.role}` : '用管理口令登录';
+}
 function conn(ok, text) { const el = $('#conn'); el.textContent = text; el.classList.toggle('off', !ok); }
 function onMsg(m) {
-  if (m.t === 'auth' && m.role === 'admin') { A.key = ''; sessionStorage.removeItem('ca.admin'); showLogin(m.msg); return; }
+  if (m.t === 'auth' && m.role === 'admin') { A.key = ''; A.ticket = ''; A.who = null; A.acct = m.acct || null; sessionStorage.removeItem('ca.admin'); showLogin(m.msg); return; }
+  if (m.t === 'admin.acct') { saveAcct(m.token, m.user); return; }
+  if (m.t === 'admin.hi') { A.who = m.who || null; A.ticket = m.ticket || ''; renderWho(); return; }
   if (m.t === 'admin') {
     A.offset = m.now - Date.now();
     A.snap = m;
@@ -273,7 +380,7 @@ function onMsg(m) {
     if (m.plan) { A.plan = m.plan; renderPlan(); $('#plan').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
     if (m.err) toast(m.err, true);
     else if (m.msg) toast(m.msg);
-    if (m.ok && A.plan && m.msg && /开赛|配对/.test(m.msg)) { A.plan = null; renderPlan(); }
+    if (m.ok && A.plan && m.msg && /^(第 \d+ 场已开赛|试玩已配对)/.test(m.msg)) { A.plan = null; renderPlan(); }
     return;
   }
   if (m.t === 'error') toast(m.msg, true);
@@ -284,8 +391,24 @@ function showLogin(msg) {
   $('#login').hidden = false;
   $('#loginMsg').textContent = msg || '';
   $('#loginMsg').className = msg ? 'sub red' : 'sub';
-  $('#keyInput').focus();
+  const ac = A.acct;
+  $('#acctLogin').hidden = !ac;
+  if (ac) {
+    $('#acctLabel').textContent = ac.label;
+    $('#acctRoles').textContent = (ac.roles || []).join('、') || '管理员';
+  }
+  (ac ? $('#acctUserInput') : $('#keyInput')).focus();
 }
+$('#acctForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const user = $('#acctUserInput').value.trim();
+  const pass = $('#acctPassInput').value;
+  if (!user || !pass) return;
+  A.key = '';
+  sessionStorage.removeItem('ca.admin');
+  send({ t: 'hello', role: 'admin', acctUser: user, acctPass: pass, flow: 1 }); // 密码由服务器转给答题系统核对，不保存
+  $('#acctPassInput').value = '';
+});
 $('#loginForm').addEventListener('submit', (e) => {
   e.preventDefault();
   A.key = $('#keyInput').value.trim();
@@ -299,6 +422,9 @@ function render() {
   const s = A.snap;
   const teams = s.teams;
   const live = s.rooms.filter((r) => ['live', 'paused'].includes(r.status));
+  const roles = s.adminRoles || [];
+  $('#adminWho').hidden = !s.acct;
+  $('#adminWho').textContent = roles.length ? `谁能进管理台：${s.acct}的${roles.join('、')}账号，登录卡牌就直接进入（服务器的环境变量 ADMIN_ROLES 决定）；管理口令始终可用，作应急入口。` : `谁能进管理台：只能用管理口令（环境变量 ADMIN_ROLES 为空）。`;
   $('#cOnline').textContent = `${teams.filter((t) => t.online).length}/${teams.length}`;
   $('#cReady').textContent = `${teams.filter(readyOf).length}/${teams.length}`;
   $('#cReady').nextElementSibling.textContent = isDuo() ? '阵容已锁定' : '配置已锁定';
@@ -312,8 +438,12 @@ function render() {
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.act === 'tab:' + A.tab));
   document.querySelectorAll('[data-tab]').forEach((sec) => (sec.hidden = sec.dataset.tab !== A.tab));
   renderStage();
+  renderSingle();
+  renderPlan();
+  renderKnockout();
   renderRooms();
   renderTeams();
+  renderScreenCtl();
   renderMatches();
   renderBoard();
   renderSettings();
@@ -340,15 +470,121 @@ function renderStage() {
   setHTML($('#postToggles'), sw('locked', st.locked, '锁分', '锁分后不再开启新的正式场次') + sw('boardPublic', st.boardPublic, '公开榜单', '关闭后大屏与选手大厅都不显示排名，适合最后统一公布') + sw('allowReg', st.allowReg, '允许自助注册队伍', '关闭后只能用后台发放的凭据登录') + sw('closed', st.closed, '关闭选手入口', '活动结束后使用；已登录的设备也无法重新进入'));
 }
 
+// 预览的末位是轮空队。种子表也共用互换逻辑，允许换入未入选的队伍。
+function swapTeam(ids, i, id) {
+  const j = ids.indexOf(id);
+  if (j >= 0) ids[j] = ids[i];
+  ids[i] = id;
+}
+function teamSelect(kind, ids, i, teams, label) {
+  return `<select data-${kind}="${i}" aria-label="${label}">${teams.map((t) => `<option value="${esc(t.id)}" ${ids[i] === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>`;
+}
+
+function renderSingle() {
+  const teams = A.snap.teams.filter((t) => t.online && !inRoom(t));
+  for (const side of ['蓝方', '红方']) {
+    const sel = side === '蓝方' ? $('#singleA') : $('#singleB');
+    const cur = sel.value;
+    setHTML(sel, `<option value="">${side}</option>` + teams.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join(''));
+    if (teams.some((t) => t.id === cur)) sel.value = cur;
+  }
+}
+
 function renderPlan() {
   const box = $('#plan');
   const p = A.plan;
   box.hidden = !p;
   if (!p) return;
   const formal = p.mode === 'formal';
-  const rows = p.pairs.map((x, i) => `<tr><td class="num">${i + 1}</td><td>${esc(x.names[0])}</td><td class="muted">VS</td><td>${esc(x.names[1])}</td><td>${x.repeat ? `<span class="chip warn">已交手 ${x.repeat} 次</span>` : '<span class="chip ok">新对手</span>'}</td></tr>`).join('');
-  box.innerHTML = `<div class="row" style="margin:0;justify-content:space-between"><h2>${formal ? `第 ${p.next} 场配对预览` : '试玩配对预览'}</h2><button class="btn small" data-act="closePlan" type="button">关闭预览</button></div><p class="sub">预览只是参考：开赛时按当时在线且空闲的队伍重新计算。</p>${p.pairs.length ? `<div class="scroll"><table><thead><tr><th class="num">#</th><th>蓝方</th><th></th><th>红方</th><th>${formal ? '对手' : ''}</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="notice alert">在线且空闲的队伍不足 2 支，无法配对。</div>'}${p.bye ? `<div class="notice">本场轮空：${esc(p.bye.name)}（轮空不计分）</div>` : ''}${p.unlocked && p.unlocked.length ? `<div class="notice alert">尚未锁定配置：${p.unlocked.map(esc).join('、')}。开赛时将按默认配置（校园教务系统 · 稳健配置 · 均衡型）锁定并记入日志。</div>` : ''}${p.waiting.length ? `<p class="sub">不参与本次配对：${p.waiting.map((w) => `${esc(w.name)}（${w.why}）`).join('、')}</p>` : ''}<div class="row">${btn(formal ? `确认开赛：第 ${p.next} 场` : '确认试玩配对', 'stage:' + p.mode, 'primary', !p.pairs.length)}</div>`;
+  const teams = p.pairs.flatMap((x) => [{ id: x.a, name: x.names[0] }, { id: x.b, name: x.names[1] }]);
+  if (p.bye) teams.push(p.bye);
+  if (!p.ids) p.ids = teams.map((t) => t.id);
+  p.edited = teams.some((t, i) => t.id !== p.ids[i]);
+  const select = (i, side) => teamSelect('pair', p.ids, i, teams, side);
+  const rows = p.pairs.map((x, i) => {
+    const [a, b] = p.ids.slice(i * 2, i * 2 + 2);
+    const repeat = A.snap.matches.filter((m) => !m.void && !m.ko && m.teams.includes(a) && m.teams.includes(b)).length;
+    return `<tr><td class="num">${i + 1}</td><td>${select(2 * i, '蓝方')}</td><td class="muted">对</td><td>${select(2 * i + 1, '红方')}</td><td>${repeat ? `<span class="chip warn">已交手 ${repeat} 次</span>` : '<span class="chip ok">新对手</span>'}</td></tr>`;
+  }).join('');
+  setHTML(box, `<div class="row" style="margin:0;justify-content:space-between"><h2>${formal ? `第 ${p.next} 场配对预览` : '试玩配对预览'}</h2>${btn('关闭预览', 'closePlan')}</div>
+    <p class="sub">选择队伍可互换位置，包括轮空位。${p.edited ? '已手动调整，将按下表开赛。' : '未调整时，开赛会按当时在线且空闲的队伍重新配对。'}</p>
+    ${p.pairs.length ? `<div class="scroll"><table><thead><tr><th class="num">序号</th><th>蓝方</th><th></th><th>红方</th><th>对手</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="notice alert">在线且空闲的队伍不足 2 支，无法配对。</div>'}
+    ${p.bye ? `<div class="notice row">本场轮空 ${select(p.ids.length - 1, '轮空队伍')}（不计分）</div>` : ''}
+    ${p.unlocked.length ? `<div class="notice alert">尚未锁定${isDuo() ? '阵容' : '配置'}：${p.unlocked.map(esc).join('、')}。开赛时将自动补齐并锁定，记入日志。</div>` : ''}
+    ${p.waiting.length ? `<p class="sub">不参与本次配对：${p.waiting.map((w) => `${esc(w.name)}（${w.why}）`).join('、')}</p>` : ''}
+    <div class="row">${btn(formal ? `确认开赛：第 ${p.next} 场` : '确认试玩配对', 'stage:' + p.mode, 'primary', !p.pairs.length)}</div>`);
 }
+
+function renderSeeds() {
+  const { teams, board } = A.snap;
+  const max = Math.min(teams.length, 16);
+  const box = $('#koSeeds');
+  if (max < 2) {
+    A.seeds = null;
+    return setHTML(box, '<p class="sub">至少需要两支队伍才能生成对阵。</p>');
+  }
+  const ranked = board.map((t) => t.id);
+  const order = ranked.concat(teams.map((t) => t.id).filter((id) => !ranked.includes(id)));
+  A.order = order;
+  if (A.seeds && A.seeds.some((id) => !order.includes(id))) A.seeds = null;
+  const count = A.seeds ? A.seeds.length : Math.min(max, ranked.length >= 2 ? ranked.length : max);
+  const ids = A.seeds || order.slice(0, count);
+  A.seedIds = ids;
+  const sizes = order.slice(1, max).map((_, i) => `<option ${i + 2 === count ? 'selected' : ''}>${i + 2}</option>`).join('');
+  setHTML(box, `<div class="row"><label>参赛队数 <select id="koCount">${sizes}</select></label>${btn('按排行榜填入', 'koRank')}</div>
+    <p class="sub">默认取排行榜前列，未上榜的队伍按建队顺序补足。选择已入选的队伍可互换种子顺序。</p>
+    <div class="form">${ids.map((id, i) => `<label class="f">第 ${i + 1} 种子${teamSelect('seed', ids, i, teams, '第 ' + (i + 1) + ' 种子')}</label>`).join('')}</div>
+    <div class="row"><label><input type="checkbox" id="koThird" ${count > 2 ? A.third ? 'checked' : '' : 'disabled'}> 打季军赛</label>${btn('生成对阵', 'koCreate', 'primary')}</div>`);
+}
+
+function renderKoGame(g) {
+  const active = ['ready', 'draw'].includes(g.status);
+  const status = { pending: '对手未定', ready: '待开赛', live: '进行中', draw: '平局待处理', done: '已结束' }[g.status];
+  const teams = g.names.map((name, i) => {
+    const hint = !name || !active ? '' : !g.online[i] ? '离线' : g.busy[i] ? '对局中' : '';
+    return `<div class="koSide ${g.win === i ? 'cyan' : ''}"><span class="muted">${g.seeds[i] || '—'}</span><b>${esc(name) || (g.by === 'bye' ? '轮空' : '待定')}${g.win === i ? ' ✓' : ''}</b><small class="gold">${hint}</small><strong>${g.score ? g.score[i] : '—'}</strong></div>`;
+  }).join('');
+  const note = g.by === 'admin' ? '判定晋级：' + g.note : g.note;
+  return `<article class="koGame"><div class="koHead"><b>${esc(g.label)}</b><span class="chip ${g.status === 'draw' ? 'warn' : g.status === 'live' ? 'ok' : 'muted'}">${status}</span></div>
+    ${teams}${note ? `<small class="gold">${esc(note)}</small>` : ''}
+    <div class="row">${btn(g.status === 'draw' ? '重赛' : '开赛', 'koStart:' + g.idx, 'primary', !active || !g.online.every(Boolean) || g.busy.some(Boolean))}
+    ${btn('判定晋级', 'koDecide:' + g.idx, '', !active)}${btn('重置', 'koReset:' + g.idx, 'danger', !g.resettable)}</div></article>`;
+}
+
+function renderKnockout() {
+  const ko = A.snap.ko;
+  $('#koSetup').hidden = !!ko;
+  $('#koBracket').hidden = !ko;
+  if (!ko) return renderSeeds();
+  A.seeds = null;
+  const first = ko.m.find((g) => g.status !== 'done');
+  const rounds = Array.from({ length: ko.rounds }, (_, r) => {
+    const games = ko.m.filter((g) => g.r === r);
+    return `<div><h3>第 ${r + 1} 轮 <span class="muted">· 已完成 ${games.filter((g) => g.status === 'done').length} / ${games.length}</span></h3>${games.map(renderKoGame).join('')}</div>`;
+  });
+  const places = ko.places.map((p) => `<span><b class="gold">${esc(p.title)}</b> ${esc(p.name)}</span>`).join('');
+  setHTML($('#koBracket'), `<h2>淘汰赛对阵</h2>
+    <p class="sub">按种子顺序排位，轮空自动晋级。平局请单场重赛或判定晋级。下游开赛前可重置实际打过的已决场次，轮空与直接弃权除外。</p>
+    <div class="row">${btn('开始本轮', 'koRound', 'primary', !first)}${btn('上大屏', 'screen:bracket')}${btn('删除对阵', 'koDelete', 'danger', ko.m.some((g) => g.status === 'live'))}<span class="muted">${first ? '当前第 ' + (first.r + 1) + ' 轮' : '比赛已结束'}</span></div>
+    <div class="notice row">${places || '决赛结束后公布名次'}</div>
+    <div class="koRounds" style="--rounds:${ko.rounds}">${rounds.join('')}</div>`);
+}
+
+document.addEventListener('change', (e) => {
+  const el = e.target;
+  if (el.dataset.pair !== undefined) {
+    swapTeam(A.plan.ids, Number(el.dataset.pair), el.value);
+    renderPlan();
+  } else if (el.dataset.seed !== undefined) {
+    A.seeds = A.seedIds.slice();
+    swapTeam(A.seeds, Number(el.dataset.seed), el.value);
+    renderSeeds();
+  } else if (el.id === 'koThird') A.third = el.checked;
+  else if (el.id === 'koCount') {
+    A.seeds = A.order.slice(0, Number(el.value));
+    renderSeeds();
+  }
+});
 
 function renderRooms() {
   const s = A.snap;
@@ -359,8 +595,9 @@ function renderRooms() {
   setHTML($('#roomsTable'), `<table><thead><tr><th>房间</th><th>模式</th><th>蓝方</th><th>红方</th><th>轮次 / 阶段</th><th class="num">比分</th><th class="num">胜轮</th><th>锁定</th><th class="num">剩余</th><th>状态</th><th>操作</th></tr></thead><tbody>${rooms.map((r) => {
     const active = ['live', 'paused'].includes(r.status);
     const status = r.status === 'paused' ? `<span class="chip warn">${PAUSED_BY[r.pausedBy] || '暂停'}</span>` : r.status === 'live' ? '<span class="chip ok">进行中</span>' : r.status === 'aborted' ? `<span class="chip bad" title="${esc(r.reason)}">已终止</span>` : `<span class="chip muted">${STATUS[r.status] || r.status}</span>`;
-    const ops = (r.status === 'live' ? btn('暂停', 'pause:' + r.id, 'warn') : '') + (r.status === 'paused' ? btn('恢复', 'resume:' + r.id, 'primary') : '') + (active || r.status === 'waiting' ? ' ' + btn('终止', 'abort:' + r.id, 'danger') : '');
-    return `<tr><td class="mono">${esc(r.id)}${r.code ? `<br><span class="muted">房间码 ${esc(r.code)}</span>` : ''}</td><td>${r.mode === 'formal' ? `正式${r.stage ? ` · 第 ${r.stage} 场` : ' · 随机'}` : '试玩'}</td><td><span class="dot ${r.online[0] ? 'on' : ''}"></span>${esc(r.names[0])}${charsLine(r, 0)}</td><td><span class="dot ${r.online[1] ? 'on' : ''}"></span>${esc(r.names[1])}${charsLine(r, 1)}</td><td>${r.round ? `R${r.round} · ${(r.fmt === 'duo' ? D.PHASE_NAMES : PHASE)[r.phase] || r.phase}` : '—'}${r.fmt === 'duo' ? ' <span class="chip muted">2V2</span>' : ''}</td><td class="num">${r.score.length ? `${sign(r.score[0])} : ${sign(r.score[1])}` : '—'}</td><td class="num">${r.wins.length ? `${r.wins[0]} : ${r.wins[1]}` : '—'}</td><td>${active ? r.locked.map((x) => (x ? '<span class="chip ok">✓</span>' : '<span class="chip muted">…</span>')).join(' ') : ''}</td><td class="num" data-left="${r.status === 'live' ? r.remaining : ''}">${r.status === 'paused' ? fmt(r.remaining) : '—'}</td><td>${status}</td><td style="white-space:nowrap">${ops}</td></tr>`;
+    const seated = r.fmt === 'duo' && (r.seats || []).some((x) => x && x.some(Boolean));
+    const ops = (r.status === 'live' ? btn('暂停', 'pause:' + r.id, 'warn') : '') + (r.status === 'paused' ? btn('恢复', 'resume:' + r.id, 'primary') : '') + (active ? ' ' + btn('+30 秒', 'extend:' + r.id) : '') + (r.status === 'live' ? ' ' + btn('跳过阶段', 'skip:' + r.id) : '') + (active && seated ? ' ' + btn('让出位置', 'freeSeat:' + r.id) : '') + (active || r.status === 'ended' ? ' ' + btn(A.snap.ctl && A.snap.ctl.mode === 'focus' && A.snap.ctl.room === r.id ? '大屏中' : '上大屏', 'focus:' + r.id) : '') + (active || r.status === 'waiting' ? ' ' + btn('终止', 'abort:' + r.id, 'danger') : '');
+    return `<tr><td class="mono">${esc(r.id)}${r.code ? `<br><span class="muted">房间码 ${esc(r.code)}</span>` : ''}</td><td>${r.ko ? '淘汰赛 · ' + esc(r.ko) : r.manual ? (r.mode === 'formal' ? '正式' : '试玩') + ' · 手动对阵' : r.mode === 'formal' ? `正式${r.stage ? ` · 第 ${r.stage} 场` : ' · 随机'}` : '试玩'}</td><td><span class="dot ${r.online[0] ? 'on' : ''}"></span>${esc(r.names[0])}${charsLine(r, 0)}</td><td><span class="dot ${r.online[1] ? 'on' : ''}"></span>${esc(r.names[1])}${charsLine(r, 1)}</td><td>${r.round ? `R${r.round} · ${(r.fmt === 'duo' ? D.PHASE_NAMES : PHASE)[r.phase] || r.phase}` : '—'}${r.fmt === 'duo' ? ' <span class="chip muted">2V2</span>' : ''}</td><td class="num">${r.score.length ? `${sign(r.score[0])} : ${sign(r.score[1])}` : '—'}</td><td class="num">${r.wins.length ? `${r.wins[0]} : ${r.wins[1]}` : '—'}</td><td>${active ? r.locked.map((x) => (x ? '<span class="chip ok">✓</span>' : '<span class="chip muted">…</span>')).join(' ') : ''}</td><td class="num" data-left="${r.status === 'live' ? r.remaining : ''}">${r.status === 'paused' ? fmt(r.remaining) : '—'}</td><td>${status}</td><td style="white-space:nowrap">${ops}</td></tr>`;
   }).join('')}</tbody></table>`);
 }
 
@@ -370,23 +607,68 @@ function lineupCell(t) {
   const lock = t.lineupLocked ? (t.lineupDefaulted ? '<span class="chip warn">默认锁定</span>' : '<span class="chip ok">已锁定</span>') : '<span class="chip muted">未锁定</span>';
   const lu = t.lineup || ['', ''];
   const seats = (t.seats || [false, false]).map((x, i) => `队员 ${'AB'[i]}${x ? ' · 有设备' : ''}`).join('　');
-  return `${lock}<br><span style="font-size:11.5px">${lu.map((cid) => esc(cid ? duoName(cid) : '未选')).join(' + ')}</span><br><span class="muted" style="font-size:11px">${seats}</span>`;
+  return `${lock}<br><span style="font-size:11.5px">${lu.map((cid) => esc(cid ? duoName(cid) : '未选')).join(' + ')}</span>${A.snap && A.snap.acct ? '' : `<br><span class="muted" style="font-size:11px">${seats}</span>`}`;
+}
+const inRoom = (t) => !!(t.room && ['waiting', 'live', 'paused'].includes(t.room.status));
+// 账号模式的队员：昵称·班级、账号、在线与座位（2V2 的队员 A / B）和他操控的角色
+function membersCell(t) {
+  const list = t.members || [];
+  if (!list.length) return '<span class="muted" style="font-size:12px">（没有队员账号）</span>';
+  return list.map((x) => {
+    const seat = x.seat === 0 || x.seat === 1 ? `队员 ${'AB'[x.seat]}` : x.online ? '在线 · 未占位' : '离线';
+    const ch = isDuo() && (x.seat === 0 || x.seat === 1) && t.lineup && t.lineup[x.seat] ? ' · ' + esc(duoName(t.lineup[x.seat])) : '';
+    return `<div class="mem"><span class="mn" title="${esc(x.nickname)}"><span class="dot ${x.online ? 'on' : ''}"></span>${esc(x.nickname)}</span><span class="mb">${btn('调队', `move:${t.id}:${x.uid}`, '', inRoom(t))}${btn('移出', `kick:${t.id}:${x.uid}`, 'danger', inRoom(t))}</span><small>${esc(x.username)}${x.cls ? ' · ' + esc(x.cls) : ''} · ${seat}${ch}</small></div>`;
+  }).join('');
+}
+// 从列表里选一项（调队选目标队伍）：取消时得到空串
+function pick(title, note, options) {
+  return new Promise((resolve) => {
+    const d = $('#pickDlg');
+    $('#pickTitle').textContent = title;
+    $('#pickNote').textContent = note || '';
+    $('#pickSel').innerHTML = options.map((o) => `<option value="${esc(o.value)}" ${o.disabled ? 'disabled' : ''}>${esc(o.label)}</option>`).join('');
+    const first = options.find((o) => !o.disabled);
+    $('#pickSel').value = first ? first.value : '';
+    d.returnValue = '';
+    d.onclose = () => resolve(d.returnValue === 'ok' ? $('#pickSel').value : '');
+    d.showModal();
+  });
 }
 function renderTeams() {
   const s = A.snap;
   if (!s.teams.length) return setHTML($('#teamsTable'), '<p class="sub">还没有队伍。可以在左侧批量创建，或让各队在选手端自助注册。</p>');
   const teams = s.teams.slice().sort((a, b) => b.online - a.online || a.name.localeCompare(b.name, 'zh'));
-  setHTML($('#teamsTable'), `<table><thead><tr><th>队伍</th><th>${A.snap && A.snap.acct ? '邀请码' : '凭据'}</th><th>${isDuo() ? '2V2 阵容' : '配置'}</th><th class="num">正式场次</th><th class="num">轮空</th><th>当前</th><th>操作</th></tr></thead><tbody>${teams.map((t) => {
+  const acct = !!s.acct;
+  setHTML($('#teamsTable'), `<table><thead><tr><th>队伍</th>${acct ? '<th>队员（账号 · 位置 · 角色）</th>' : ''}<th>${A.snap && A.snap.acct ? '邀请码' : '凭据'}</th><th>${isDuo() ? '2V2 阵容' : '配置'}</th><th class="num">正式场次</th><th class="num">轮空</th><th>当前</th><th>操作</th></tr></thead><tbody>${teams.map((t) => {
     const now = t.room ? `${t.room.mode === 'formal' ? '正式' : '试玩'} · ${STATUS[t.room.status] || t.room.status}${t.room.code ? ` · 房间码 ${esc(t.room.code)}` : ''}` : t.queue ? `排队中（${t.queue.mode === 'formal' ? '正式' : '试玩'}）` : '大厅';
     const lock = t.cfgLocked ? (t.cfgDefaulted ? '<span class="chip warn">默认锁定</span>' : '<span class="chip ok">已锁定</span>') : '<span class="chip muted">未锁定</span>';
-    return `<tr><td><span class="dot ${t.online ? 'on' : ''}"></span>${esc(t.name)}${t.members && t.members.length ? `<br><span style="font-size:11.5px;color:var(--muted)">${t.members.map((x) => esc(x.nickname) + (x.cls ? '·' + esc(x.cls) : '')).join('、')}</span>` : ''}</td><td class="cred">${esc(t.cred)}</td><td>${isDuo() ? lineupCell(t) : `${lock}<br><span style="font-size:11.5px">${cfgLine(t.cfg)}</span>`}</td><td class="num">${t.played}/${s.settings.maxFormal}</td><td class="num">${t.byes}<span class="muted"> / 试玩 ${t.tbyes}</span></td><td>${now}</td><td style="white-space:nowrap">${t.cfgLocked ? btn('解锁配置', 'unlock:' + t.id) : ''} ${btn('删除', 'remove:' + t.id, 'danger', t.played > 0 || !!(t.room && ['waiting', 'live', 'paused'].includes(t.room.status)))}</td></tr>`;
+    return `<tr><td class="tn"><span class="dot ${t.online ? 'on' : ''}"></span>${esc(t.name)}${!acct && t.members && t.members.length ? `<br><span style="font-size:11.5px;color:var(--muted)">${t.members.map((x) => esc(x.nickname) + (x.cls ? '·' + esc(x.cls) : '')).join('、')}</span>` : ''}</td>${acct ? `<td>${membersCell(t)}</td>` : ''}<td class="cred">${esc(t.cred)}</td><td>${isDuo() ? lineupCell(t) : `${lock}<br><span style="font-size:11.5px">${cfgLine(t.cfg)}</span>`}</td><td class="num">${t.played}/${s.settings.maxFormal}</td><td class="num nw">${t.byes}<span class="muted"> / 试玩 ${t.tbyes}</span></td><td class="nw">${now}</td><td><div class="acts">${t.cfgLocked ? btn('解锁配置', 'unlock:' + t.id) : ''}${btn('改名', 'rename:' + t.id)}${btn(acct ? '重置邀请码' : '重置凭据', 'resetCred:' + t.id)}${acct ? btn('解散', 'disband:' + t.id, 'danger', inRoom(t)) : btn('删除', 'remove:' + t.id, 'danger', t.played > 0 || inRoom(t))}</div></td></tr>`;
   }).join('')}</tbody></table>`);
 }
 
+// 分数修正明细：谁、加减多少、为什么
+const adjTip = (m) => (m.adjList || []).map((a) => `${m.names[a.side]} ${sign(a.delta)}：${a.reason}${a.by ? `（${a.by}）` : ''}`).join('\n');
+function renderScreenCtl() {
+  const s = A.snap;
+  const ctl = s.ctl || { mode: 'auto' };
+  const names = { auto: '自动轮换（按赛程显示全部对局）', board: '只看排行榜', bracket: '淘汰赛对阵', focus: `聚焦 ${ctl.room}`, countdown: `倒计时「${ctl.title}」，${new Date(ctl.until || 0).toLocaleTimeString('zh-CN', { hour12: false })} 结束` };
+  setHTML($('#ctlNow'), `大屏当前：<b style="color:var(--acc)">${esc(names[ctl.mode] || ctl.mode)}</b>`);
+  document.querySelectorAll('[data-act^="screen:"]').forEach((b) => b.classList.toggle('primary', b.dataset.act === 'screen:' + ctl.mode));
+  $('[data-act="screen:bracket"]').disabled = !s.ko;
+  const sel = $('#focusSel');
+  if (document.activeElement !== sel) {
+    const cur = sel.value || ctl.room;
+    const rooms = s.rooms.filter((r) => ['live', 'paused', 'ended'].includes(r.status));
+    setHTML(sel, rooms.length ? rooms.map((r) => `<option value="${esc(r.id)}">${esc(r.id)} · ${esc(r.names.join(' 对 '))} · ${STATUS[r.status] || r.status}</option>`).join('') : '<option value="">（没有可聚焦的对局）</option>');
+    if ([...sel.options].some((o) => o.value === cur)) sel.value = cur;
+  }
+  const n = s.notice;
+  setHTML($('#noticeNow'), n ? `<p class="sub">当前公告${n.level === 'warn' ? '（紧急）' : ''}：<b style="color:var(--text)">${esc(n.text)}</b><br><span class="muted">${new Date(n.at).toLocaleTimeString('zh-CN', { hour12: false })} 发布${n.by ? ' · ' + esc(n.by) : ''}</span></p>` : '<p class="sub">当前没有公告。</p>');
+}
 function renderMatches() {
   const s = A.snap;
   if (!s.matches.length) return setHTML($('#matchesTable'), '<p class="sub">暂无正式对局。</p>');
-  setHTML($('#matchesTable'), `<table><thead><tr><th>场次</th><th>对局</th><th>蓝方</th><th>红方</th><th class="num">基础</th><th class="num">奖励</th><th class="num">总积分</th><th>胜者</th><th>结束</th><th>备注</th><th></th></tr></thead><tbody>${s.matches.slice().reverse().map((m) => `<tr class="${m.void ? 'void' : ''}"><td>${m.stage ? `第 ${m.stage} 场` : '随机'}</td><td class="mono">${esc(m.id)}</td><td>${esc(m.names[0])}</td><td>${esc(m.names[1])}</td><td class="num">${sign(m.base[0])} : ${sign(m.base[1])}</td><td class="num">${m.bonus[0]} : ${m.bonus[1]}</td><td class="num"><b>${sign(m.total[0])} : ${sign(m.total[1])}</b></td><td>${m.win < 0 ? '平局' : esc(m.names[m.win])}</td><td class="muted">${new Date(m.ended).toLocaleTimeString('zh-CN', { hour12: false })}</td><td>${esc(m.note)}</td><td>${btn(m.void ? '恢复有效' : '作废', 'void:' + m.id, m.void ? '' : 'danger')}</td></tr>`).join('')}</tbody></table>`);
+  setHTML($('#matchesTable'), `<table><thead><tr><th>场次</th><th>对局</th><th>蓝方</th><th>红方</th><th class="num">基础</th><th class="num">奖励</th><th class="num">总积分</th><th>胜者</th><th>结束</th><th>备注</th><th></th></tr></thead><tbody>${s.matches.slice().reverse().map((m) => `<tr class="${m.void ? 'void' : ''}"><td>${m.ko ? '淘汰赛 · ' + esc(m.ko) : m.manual ? '手动' : m.stage ? `第 ${m.stage} 场` : '随机'}</td><td class="mono">${esc(m.id)}</td><td>${esc(m.names[0])}</td><td>${esc(m.names[1])}</td><td class="num">${sign(m.base[0])} : ${sign(m.base[1])}</td><td class="num">${m.bonus[0]} : ${m.bonus[1]}</td><td class="num" title="${esc(adjTip(m))}"><b>${sign(m.total[0] + (m.adj ? m.adj[0] : 0))} : ${sign(m.total[1] + (m.adj ? m.adj[1] : 0))}</b>${m.adj && (m.adj[0] || m.adj[1]) ? `<br><span class="gold" style="font-size:11px">含修正 ${sign(m.adj[0])} : ${sign(m.adj[1])}</span>` : ''}</td><td>${m.win < 0 ? '平局' : esc(m.names[m.win])}</td><td class="muted">${new Date(m.ended).toLocaleTimeString('zh-CN', { hour12: false })}</td><td>${esc(m.note)}${m.rematchOf ? `<br><span class="muted" style="font-size:11px">重赛自 ${esc(m.rematchOf)}</span>` : ''}</td><td style="white-space:nowrap">${m.ko ? btn('查看淘汰赛', 'tab:ko') : `${btn(m.void ? '恢复有效' : '作废', 'void:' + m.id, m.void ? '' : 'danger')} ${btn('修正', 'adjust:' + m.id, '', !!m.void)} ${btn('重赛', 'rematch:' + m.id, '', !(m.online || []).every(Boolean) || (m.busy || []).some(Boolean))}`}</td></tr>`).join('')}</tbody></table>`);
 }
 
 function renderBoard() {
@@ -394,7 +676,7 @@ function renderBoard() {
   const avg = s.settings.rankBy === 'avg';
   setHTML($('#boardSub'), `当前按${avg ? '场均总积分 → 胜率 → 场均成功防御' : '累计总积分 → 胜场数 → 成功防御次数'}排序；仍同分可并列。无有效场次的队伍不进入排名。${s.settings.boardPublic ? '' : ' <span class="gold">榜单当前未公开。</span>'}`);
   if (!s.board.length) return setHTML($('#boardTable'), '<p class="sub">暂无成绩。</p>');
-  setHTML($('#boardTable'), `<table><thead><tr><th class="num">#</th><th>队伍</th><th class="num">场</th><th class="num">胜</th><th class="num">平</th><th class="num">负</th><th class="num">基础</th><th class="num">奖励</th><th class="num">总积分</th><th class="num">场均</th><th class="num">成功防御</th></tr></thead><tbody>${s.board.map((r) => `<tr><td class="num"><b>${r.rank}</b></td><td>${esc(r.name)}</td><td class="num">${r.played}</td><td class="num">${r.wins}</td><td class="num">${r.draws}</td><td class="num">${r.losses}</td><td class="num">${sign(r.base)}</td><td class="num">${r.bonus}</td><td class="num"><b>${sign(r.total)}</b></td><td class="num">${r.avg}</td><td class="num">${r.defOk}</td></tr>`).join('')}</tbody></table>`);
+  setHTML($('#boardTable'), `<table><thead><tr><th class="num">#</th><th>队伍</th><th class="num">场</th><th class="num">胜</th><th class="num">平</th><th class="num">负</th><th class="num">基础</th><th class="num">奖励</th><th class="num">修正</th><th class="num">总积分</th><th class="num">场均</th><th class="num">成功防御</th></tr></thead><tbody>${s.board.map((r) => `<tr><td class="num"><b>${r.rank}</b></td><td>${esc(r.name)}</td><td class="num">${r.played}</td><td class="num">${r.wins}</td><td class="num">${r.draws}</td><td class="num">${r.losses}</td><td class="num">${sign(r.base)}</td><td class="num">${r.bonus}</td><td class="num ${r.adj ? 'gold' : 'muted'}">${r.adj ? sign(r.adj) : '—'}</td><td class="num"><b>${sign(r.total)}</b></td><td class="num">${r.avg}</td><td class="num">${r.defOk}</td></tr>`).join('')}</tbody></table>`);
 }
 
 function renderSettings(force) {
@@ -406,6 +688,7 @@ function renderSettings(force) {
   f.graceSec.value = st.graceSec;
   if (!f.pool.options.length) f.pool.innerHTML = E.POOL_KEYS.map((k) => `<option value="${k}" title="${esc(E.POOLS[k].note)}">${esc(E.POOLS[k].name)}（${E.POOLS[k].normal.length + E.POOLS[k].high.length} 攻 ${E.POOLS[k].def.length} 防）</option>`).join('');
   f.pool.value = st.pool || 'extended';
+  f.defHint.value = st.defHint || 'auto';
   f.format.value = st.format || 'classic'; // 新版服务器总会给出赛制；没有这个字段的是旧版服务器，只有经典赛制
   if (document.activeElement !== f.eventCode) f.eventCode.value = st.eventCode || '';
   for (const k of Object.keys(E.TIMING)) f['t_' + k].value = st.timing[k];
@@ -458,8 +741,55 @@ document.addEventListener('click', (e) => {
     case 'resumeAll': send({ t: 'admin.resumeAll' }); break;
     case 'plan': send({ t: 'admin.plan', mode: arg }); break;
     case 'closePlan': A.plan = null; renderPlan(); break;
+    case 'single': {
+      const a = $('#singleA').value;
+      const b = $('#singleB').value;
+      const mode = $('#singleMode').value;
+      if (!a || !b || a === b) return toast('请选择两支不同的队伍', true);
+      const names = [a, b].map((id) => s.teams.find((t) => t.id === id).name);
+      if (confirm(`单独开启一场${mode === 'formal' ? '正式比赛' : '试玩'}？蓝方「${names[0]}」对红方「${names[1]}」。`)) send({ t: 'admin.match', a, b, mode });
+      break;
+    }
+    case 'koRank': A.seeds = A.order.slice(0, Number($('#koCount').value)); renderSeeds(); break;
+    case 'koCreate': {
+      const seeds = A.seedIds;
+      const third = seeds.length > 2 && $('#koThird').checked;
+      if (confirm(`为 ${seeds.length} 支队伍生成淘汰赛对阵？将自动关闭正式随机匹配。`)) send({ t: 'admin.koCreate', seeds, third });
+      break;
+    }
+    case 'koRound': if (confirm('统一开始本轮可开赛的对局？平局需单独处理。')) send({ t: 'admin.koStart', round: true }); break;
+    case 'koStart': {
+      const g = s.ko.m[Number(arg)];
+      if (confirm(`${g.label} · ${g.names.join(' 对 ')}，确认${g.status === 'draw' ? '重赛' : '开赛'}？`)) send({ t: 'admin.koStart', m: g.idx });
+      break;
+    }
+    case 'koDecide': {
+      const g = s.ko.m[Number(arg)];
+      pick(g.label + ' · 判定晋级', '请选择胜者，判定原因会在对阵图显示。', g.names.map((label, i) => ({ value: String(i), label }))).then((v) => {
+        if (!v) return;
+        const now = A.snap.ko;
+        const cur = now && now.m[g.idx];
+        if (!cur || now.id !== s.ko.id || cur.status !== g.status || cur.ids.join() !== g.ids.join()) return toast('对阵已变化，请重新选择', true);
+        const reason = prompt('判定「' + g.names[Number(v)] + '」获胜，请填写原因（不超过 60 字）');
+        if (reason !== null) send({ t: 'admin.koDecide', m: g.idx, win: Number(v), reason });
+      });
+      break;
+    }
+    case 'koReset': {
+      const reason = prompt('重置「' + s.ko.m[Number(arg)].label + '」会撤回晋级并作废对应成绩，请填写原因（不超过 60 字）');
+      if (reason !== null) send({ t: 'admin.koReset', m: Number(arg), reason });
+      break;
+    }
+    case 'koDelete': if (confirm('删除整个淘汰赛对阵及名次？已打出的成绩记录保留，不计入积分榜。')) send({ t: 'admin.koDelete' }); break;
     case 'stage': {
       const formal = arg === 'formal';
+      const p = A.plan;
+      if (p && p.mode === arg && p.edited) {
+        const pairs = p.pairs.map((_, i) => p.ids.slice(i * 2, i * 2 + 2));
+        const bye = p.bye ? p.ids[p.ids.length - 1] : '';
+        if (confirm(`按调整后的对阵开启 ${pairs.length} 场${formal ? '正式比赛' : '试玩'}？`)) send({ t: 'admin.stage', mode: arg, pairs, bye });
+        break;
+      }
       const free = s.teams.filter((t) => t.online && !(t.room && ['waiting', 'live', 'paused'].includes(t.room.status))).length;
       if (confirm(formal ? `开启第 ${s.stage + 1} 场正式比赛？将为当前在线且空闲的 ${free} 支队伍并行开房（未锁定配置的队伍按默认配置锁定）。` : `为当前在线且空闲的 ${free} 支队伍一键配对试玩？`)) send({ t: 'admin.stage', mode: arg });
       break;
@@ -474,6 +804,94 @@ document.addEventListener('click', (e) => {
     }
     case 'unlock': { const t = s.teams.find((x) => x.id === arg); if (t && confirm(`解锁「${t.name}」的配置？该队可以重新选择并锁定（写入日志）。`)) send({ t: 'admin.unlockCfg', team: arg }); break; }
     case 'remove': { const t = s.teams.find((x) => x.id === arg); if (t && confirm(`删除队伍「${t.name}」？只能删除没有任何正式对局记录的队伍。`)) send({ t: 'admin.removeTeam', team: arg }); break; }
+    case 'screen': send({ t: 'admin.screen', mode: arg }); break;
+    case 'focus': send({ t: 'admin.screen', mode: 'focus', room: arg }); break;
+    case 'screenFocus': { const v = $('#focusSel').value; if (!v) return toast('先选一场对局', true); send({ t: 'admin.screen', mode: 'focus', room: v }); break; }
+    case 'screenCountdown': send({ t: 'admin.screen', mode: 'countdown', min: Number($('#cdMin').value), title: $('#cdTitleInput').value }); break;
+    case 'noticeSend': {
+      const text = $('#noticeText').value.trim();
+      if (!text) return toast('请先输入公告内容', true);
+      send({ t: 'admin.notice', text, level: $('#noticeWarn').checked ? 'warn' : 'info' });
+      $('#noticeText').value = '';
+      break;
+    }
+    case 'noticeClear': if (A.snap.notice && confirm('撤下当前公告？大屏和选手端同时撤下。')) send({ t: 'admin.notice', text: '' }); break;
+    case 'extend': send({ t: 'admin.extend', room: arg, sec: 30 }); break;
+    case 'skip': if (confirm('立即结束当前阶段？还没提交的一方按超时处理（写入日志）。')) send({ t: 'admin.skip', room: arg }); break;
+    case 'freeSeat': {
+      const r = s.rooms.find((x) => x.id === arg);
+      if (!r) break;
+      const opts = [];
+      (r.teamIds || []).forEach((tid, i) => ((r.seats || [])[i] || []).forEach((on, k) => {
+        if (on) opts.push({ value: `${tid}:${k}`, label: `${i ? '红方' : '蓝方'}「${r.names[i]}」· 队员 ${'AB'[k]}${r.chars && r.chars[i] && r.chars[i][k] ? ' · ' + duoName(r.chars[i][k].cid) : ''}` });
+      }));
+      if (!opts.length) { toast('现在没有被设备占用的位置', true); break; }
+      pick('让出哪个位置？', '队员的设备还连着但人不在时用：让出后队友的设备可以代为操作这名角色，原设备回来后可以重新认领（写入日志）。', opts).then((v) => {
+        if (!v) return;
+        const [team, k] = v.split(':');
+        send({ t: 'admin.freeSeat', team, seat: +k });
+      });
+      break;
+    }
+    case 'adjust': {
+      const m = s.matches.find((x) => x.id === arg);
+      if (!m) break;
+      pick(`修正 ${m.id} 的积分`, '修正只改积分、不改胜负；要撤销就再加一条相反的修正（写入日志）。', [{ value: '0', label: `蓝方「${m.names[0]}」` }, { value: '1', label: `红方「${m.names[1]}」` }]).then((side) => {
+        if (!side) return;
+        const d = prompt(`给「${m.names[+side]}」加减多少分？（-50 到 50 的整数，扣分写负数）`, '');
+        if (d === null) return;
+        const delta = Math.trunc(Number(d));
+        if (!delta || Math.abs(delta) > 50) return toast('修正分值是 -50 到 50 之间、不为 0 的整数', true);
+        const reason = prompt('修正原因（必填，最多 60 字）：', '');
+        if (reason === null) return;
+        if (!reason.trim()) return toast('请写明修正原因', true);
+        send({ t: 'admin.adjust', match: arg, side: +side, delta, reason: reason.trim() });
+      });
+      break;
+    }
+    case 'rematch': {
+      const m = s.matches.find((x) => x.id === arg);
+      if (!m) break;
+      const note = prompt(`作废 ${m.id}（${m.names[0]} 对 ${m.names[1]}），两队立即重赛同一场次。\n请填写原因：`, m.note || '');
+      if (note !== null) send({ t: 'admin.rematch', match: arg, note });
+      break;
+    }
+    case 'rename': {
+      const t = s.teams.find((x) => x.id === arg);
+      const name = t ? prompt(`把「${t.name}」改名为（1–16 个字）：`, t.name) : null;
+      if (name && name.trim() && name.trim() !== t.name) send({ t: 'admin.renameTeam', team: arg, name: name.trim() });
+      break;
+    }
+    case 'resetCred': {
+      const t = s.teams.find((x) => x.id === arg);
+      if (t && confirm(s.acct ? `重置「${t.name}」的邀请码？旧邀请码立即失效，已在队里的账号不受影响。` : `重置「${t.name}」的凭据？旧凭据立即失效；不在对局中时，该队已登录的设备需要用新凭据重新登录。`)) send({ t: 'admin.resetCred', team: arg });
+      break;
+    }
+    case 'kick': {
+      const [tid, uid] = arg.split(':');
+      const t = s.teams.find((x) => x.id === tid);
+      const x = t && (t.members || []).find((y) => y.uid === uid);
+      if (x && confirm(`把 ${x.nickname}（${x.username}）移出「${t.name}」？他可以重新建队，或用邀请码加入别的队（写入日志）。`)) send({ t: 'admin.kickMember', team: tid, uid });
+      break;
+    }
+    case 'move': {
+      const [tid, uid] = arg.split(':');
+      const t = s.teams.find((x) => x.id === tid);
+      const x = t && (t.members || []).find((y) => y.uid === uid);
+      if (!x) break;
+      const opts = s.teams.filter((y) => y.id !== tid).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((y) => {
+        const n = (y.members || []).length;
+        return { value: y.id, label: `${y.name}（${n}/2${inRoom(y) ? ' · 对局中' : n >= 2 ? ' · 已满' : ''}）`, disabled: n >= 2 || inRoom(y) };
+      });
+      if (!opts.some((o) => !o.disabled)) { toast('没有空位的队伍可以调入；可以先新建队伍', true); break; }
+      pick(`把 ${x.nickname} 调到…`, `从「${t.name}」调出；只能选有空位、不在房间或对局中的队伍（写入日志）。`, opts).then((to) => { if (to) send({ t: 'admin.moveMember', team: tid, uid, to }); });
+      break;
+    }
+    case 'disband': {
+      const t = s.teams.find((x) => x.id === arg);
+      if (t && confirm(t.played > 0 ? `解散「${t.name}」？队员账号解除绑定（可以重新建队或加入别的队），该队的成绩记录保留在榜上。` : `解散「${t.name}」？队员账号解除绑定，队伍删除。`)) send({ t: 'admin.disband', team: arg });
+      break;
+    }
     case 'void': {
       const m = s.matches.find((x) => x.id === arg);
       if (!m) break;
@@ -496,7 +914,13 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'resetForm': A.dirty = false; renderSettings(true); break;
-    case 'logout': A.key = ''; sessionStorage.removeItem('ca.admin'); A.ws && A.ws.close(); break;
+    case 'logout':
+      // 退出管理台：清掉口令，本标签页不再用浏览器里的答题系统账号自动进入（答题系统本身的登录不受影响）
+      A.key = ''; A.ticket = ''; A.who = null;
+      sessionStorage.removeItem('ca.admin');
+      sessionStorage.setItem('ca.adminSkip', '1');
+      A.ws && A.ws.close();
+      break;
   }
 });
 $('#showEnded').addEventListener('change', () => A.snap && renderRooms());
@@ -509,15 +933,16 @@ $('#setForm').addEventListener('submit', (e) => {
   for (const k of Object.keys(E.TIMING)) timing[k] = Number(f['t_' + k].value);
   const timingDuo = {};
   for (const k of DUO_PHASES) timingDuo[k] = Number(f['d_' + k].value);
-  setting({ maxFormal: Number(f.maxFormal.value), rankBy: f.rankBy.value, graceSec: Number(f.graceSec.value), eventCode: f.eventCode.value, pool: f.pool.value, format: f.format.value, timing, timingDuo });
+  setting({ maxFormal: Number(f.maxFormal.value), rankBy: f.rankBy.value, graceSec: Number(f.graceSec.value), eventCode: f.eventCode.value, pool: f.pool.value, format: f.format.value, defHint: f.defHint.value, timing, timingDuo });
   A.dirty = false;
   $('#formState').textContent = '已提交';
 });
 
 async function exportFile(kind) {
   try {
-    const res = await fetch('api/export/' + kind, { headers: { 'x-admin-key': A.key } });
-    if (!res.ok) throw new Error(res.status === 403 ? '口令无效' : 'HTTP ' + res.status);
+    // 导出凭本次登录的票据（账号登录的管理员手里没有管理口令）；连接刚断开、还没拿到新票据时用口令
+    const res = await fetch('api/export/' + kind, { headers: A.ticket ? { 'x-admin-ticket': A.ticket } : { 'x-admin-key': A.key } });
+    if (!res.ok) throw new Error(res.status === 403 ? (A.ticket ? '登录已失效，请刷新页面后重试' : '口令无效') : 'HTTP ' + res.status);
     const blob = await res.blob();
     const a = document.createElement('a');
     const d = new Date();
@@ -549,6 +974,6 @@ function toast(msg, err) {
   setTimeout(() => el.remove(), err ? 6000 : 3500);
 }
 
-A.tab = ['stage', 'rooms', 'teams', 'matches', 'board', 'settings', 'audit'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'stage';
+A.tab = ['stage', 'ko', 'screen', 'rooms', 'teams', 'matches', 'board', 'settings', 'audit'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'stage';
 connect();
 </script></body></html>

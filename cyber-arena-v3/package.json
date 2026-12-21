@@ -1,6 +1,6 @@
 {
   "name": "cyber-arena",
-  "version": "3.2.1",
+  "version": "3.3.0",
   "description": "云盾社 · 网络攻防初体验：网络攻防卡牌联机对战平台（2V2 组队攻防 + 经典 1V1；攻防知识库驱动；零依赖 Node.js 服务器 + 浏览器客户端）",
   "private": true,
   "main": "server.js",

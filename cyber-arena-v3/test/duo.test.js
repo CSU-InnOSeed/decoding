@@ -8,12 +8,13 @@ function match(a = ['fox', 'dragon'], b = ['star', 'sun'], opt = {}) {
   return D.create({ mode: opt.mode || 'formal', pool: opt.pool || 'extended', seed: opt.seed || 2468, teams: [{ id: 'A', name: 'A队', cfg: { chars: a } }, { id: 'B', name: 'B队', cfg: { chars: b } }] });
 }
 let n = 0;
-// 指定手牌：h = { atk: [...], def: [...] }
+// 指定手牌：h = { atk: [...], def: [...], fn: [...] }
 function hand(s, side, seat, h) {
   const ch = s.teams[side].chars[seat];
   const mk = (k) => ({ k, id: `x${side}${seat}_${k}_${++n}` });
   ch.atk = (h.atk || []).map(mk);
   ch.def = (h.def || []).map(mk);
+  ch.fn = (h.fn || []).map(mk);
 }
 const idOf = (s, side, seat, k, z = 'atk') => {
   const c = s.teams[side].chars[seat][z].find((x) => x.k === k);
@@ -379,6 +380,7 @@ test('持续效果：勒索软件命中后之后 2 轮各 −1，部署离线备
   nextRound(s);
   // 第 3 轮：部署离线备份（哪一路都行）就清除加密；没有来袭的攻击也能部署
   hand(s, 0, 0, { atk: [], def: [] });
+  hand(s, 1, 0, {}); // 这一名队员没有普通防御牌和应急响应
   hand(s, 1, 1, { atk: [], def: ['d9'] });
   assert.equal(s.phase, 'attack');
   passRest(s, 'attack');
@@ -434,7 +436,7 @@ test('隐私：队伍视图不含对手手牌和防御选择；公开视图不�
   assert.equal(typeof v.op.chars[0].counts.atk, 'number');
   assert.equal(v.seed, undefined);
   assert.equal(v.rng, undefined);
-  const mine = new Set(s.teams[0].chars.flatMap((c) => c.atk.concat(c.def).map((z) => z.id)));
+  const mine = new Set(s.teams[0].chars.flatMap((c) => c.atk.concat(c.def, c.fn).map((z) => z.id)));
   const txt = JSON.stringify(v);
   for (const id of mine) assert.ok(!txt.includes(`"${id}"`), '对手视图泄露了手牌编号');
   const pub = JSON.stringify(D.publicView(s));
@@ -454,6 +456,450 @@ test('隐私：队伍视图不含对手手牌和防御选择；公开视图不�
   }
 });
 
+test('算力按攻击强度在锁定时扣除，防御和不攻击免费，换轮补充且不超上限', () => {
+  assert.deepEqual([D.CP_START, D.CP_GAIN, D.CP_MAX], [3, 2, 5]);
+  for (const [k, c] of Object.entries(E.CARDS)) assert.equal(D.costOf(k), c.type === 'attack' ? c.power : 0);
+  const s = match();
+  const [a, b] = s.teams[0].chars;
+  hand(s, 0, 0, { atk: ['a5', 'a5', 'a1'] });
+  hand(s, 1, 0, { def: ['d1'] });
+  const shot = { kind: 'attack', seat: 0, id: a.atk[0].id, target: 0 };
+  must(D.act(s, 0, { ...shot, kind: 'aim' }));
+  assert.equal(a.cp, 3);
+  assert.equal(D.act(s, 0, { ...shot, target: 7 }).ok, false);
+  assert.equal(a.cp, 3);
+  must(D.act(s, 0, shot));
+  assert.equal(a.cp, 0);
+  assert.equal(D.act(s, 0, shot).ok, false);
+  assert.equal(D.view(s, 0).me.chars[0].cp, 0);
+  assert.equal(D.view(s, 1).op.chars[0].cp, 0);
+  assert.equal(D.publicView(s).teams[0].chars[0].cp, 0);
+  must(D.act(s, 0, { kind: 'attack', seat: 1, pass: true }));
+  assert.equal(b.cp, 3);
+  D.step(s);
+  must(D.act(s, 1, { kind: 'defense', seat: 0, id: idOf(s, 1, 0, 'd1', 'def'), target: 0 }));
+  assert.equal(s.teams[1].chars[0].cp, 3);
+  D.step(s);
+  assert.equal(a.cp, 0);
+  D.step(s);
+  assert.equal(s.phase, 'draw');
+  assert.deepEqual([a.cp, b.cp], [2, 5]);
+  D.step(s);
+  assert.equal(a.cp, 2, '抽卡后不重复补充');
+  const expensive = { ...shot, id: idOf(s, 0, 0, 'a5') };
+  assert.deepEqual(D.act(s, 0, expensive), { ok: false, err: '算力不足：这张牌要 3 点，你现在只有 2 点' });
+  assert.equal(a.lock, null);
+  assert.equal(a.cp, 2);
+  hand(s, 0, 0, { atk: ['a5', 'a1'] });
+  assert.equal(D.aiAct(s, 0, 0).id, a.atk[1].id);
+  play(s, [[0, 0, 'a1', 0]]);
+  assert.equal(a.cp, 1);
+  nextRound(s);
+  assert.deepEqual([a.cp, b.cp], [3, 5]);
+});
+
+test('算力不足时自动不攻击，保留手牌，下一轮补充后可以出牌', () => {
+  const s = match();
+  const a = s.teams[0].chars[0];
+  hand(s, 0, 0, { atk: ['a5', 'a6'] });
+  play(s, [[0, 0, 'a5', 0]]);
+  D.step(s);
+  a.atk = a.atk.filter((c) => c.k === 'a6');
+  a.offer = [];
+  D.step(s);
+  assert.equal(a.cp, 2);
+  assert.deepEqual(a.lock, { pass: true, auto: 'empty' });
+  assert.equal(D.aiAct(s, 0, 0), null);
+  play(s);
+  assert.equal(a.atk[0].k, 'a6');
+  nextRound(s);
+  assert.equal(a.cp, 4);
+  assert.equal(a.lock, null);
+  play(s, [[0, 0, 'a6', 1]]);
+  assert.equal(a.cp, 1);
+});
+
+test('连续集火按实际出牌判断，被完全防住也算，单人攻击和隔轮再集火允许', () => {
+  const s = match();
+  for (const seat of [0, 1]) hand(s, 0, seat, { atk: ['a8', 'a8', 'a8'] });
+  hand(s, 1, 1, { def: ['d3'] });
+  const shots = [[0, 1, 'a8', 0], [0, 0, 'a8', 0]];
+  const r = play(s, shots, [[1, 1, 'd3', 0]]);
+  assert.ok(r.ev.every((e) => e.kind === 'block'));
+  nextRound(s);
+  assert.equal(D.view(s, 0).me.noFocus, 0);
+  assert.equal(D.view(s, 1).me.noFocus, -1);
+  const attack = (seat) => ({ kind: 'attack', seat, id: idOf(s, 0, seat, 'a8'), target: 0 });
+  must(D.act(s, 0, { ...attack(0), kind: 'aim' }));
+  must(D.act(s, 0, attack(1)));
+  const a = s.teams[0].chars[0];
+  const cp = a.cp;
+  assert.equal(D.act(s, 0, attack(0)).err, '上一轮你们已经集火过这名对手，本轮不能两人再打同一个人');
+  assert.equal(a.cp, cp);
+  assert.equal(a.lock, null);
+  a.fn = []; // 单独检查普通攻击的选路
+  assert.equal(D.aiAct(s, 0, 0).target, 1);
+  play(s); // 第一名已锁定，另一名不攻击
+  nextRound(s);
+  assert.equal(D.view(s, 0).me.noFocus, -1);
+  play(s, shots);
+});
+
+test('对方只剩一个存活角色时可以连续集火，紧急断网不消耗算力', () => {
+  const s = match(['fox', 'dragon'], ['crown', 'star']);
+  for (const seat of [0, 1]) hand(s, 0, seat, { atk: ['a1', 'a1'] });
+  const shots = [[0, 0, 'a1', 1], [0, 1, 'a1', 1]];
+  play(s, shots, [[1, 0, 'off', 1]]);
+  assert.equal(s.teams[1].chars[0].cp, 3);
+  nextRound(s);
+  assert.equal(D.view(s, 0).me.noFocus, 1);
+  s.teams[1].chars[0].alive = false;
+  assert.equal(D.view(s, 0).me.noFocus, -1);
+  play(s, shots);
+});
+
+test('防御提示可单独显示或隐藏，自动模式沿用原规则，赛后始终显示', () => {
+  for (const mode of ['formal', 'training', 'ai']) {
+    const s = match(undefined, undefined, { mode });
+    for (const side of [0, 1]) {
+      const hint = mode !== 'formal' || side === 1;
+      for (const option of ['auto', 'show', 'hide']) {
+        s.defHint = option;
+        const v = D.view(s, side);
+        assert.equal(v.hint, hint);
+        assert.equal(v.defHint, option === 'auto' ? hint : option === 'show');
+      }
+    }
+    while (s.phase !== 'end') D.step(s);
+    assert.equal(D.view(s, 0).defHint, true);
+  }
+});
+
+test('旧存档缺少算力和提示时仍可续打，上一轮集火可从记录恢复', () => {
+  const s = match();
+  for (const seat of [0, 1]) hand(s, 0, seat, { atk: ['a1', 'a1'] });
+  play(s, [[0, 0, 'a1', 1], [0, 1, 'a1', 1]]);
+  nextRound(s);
+  delete s.defHint;
+  for (const tm of s.teams) for (const ch of tm.chars) delete ch.cp;
+  const v = D.view(s, 0);
+  assert.equal(v.me.noFocus, 1);
+  assert.equal(v.me.chars[0].cp, 3);
+  assert.equal(v.defHint, v.hint);
+  assert.equal(D.publicView(s).teams[1].chars[1].cp, 3);
+  play(s, [[0, 0, 'a1', 1]]);
+  assert.equal(s.teams[0].chars[0].cp, 2);
+  nextRound(s);
+  assert.deepEqual(s.teams[0].chars.map((ch) => ch.cp), [4, 5]);
+});
+
+// 攻击方式和功能牌都走正式动作入口，目标缺省时仅允许无需选路的动作。
+function shot(s, seat, style, target) {
+  return D.act(s, 0, { kind: 'attack', seat, id: s.teams[0].chars[seat].atk[0].id, style, target });
+}
+function use(s, side, seat, k, target) {
+  return D.act(s, side, { kind: 'func', seat, id: idOf(s, side, seat, k, 'fn'), target });
+}
+
+test('攻击方式按强度加算力，非法方式和算力不足不扣点、不锁定', () => {
+  assert.deepEqual(Object.keys(D.STYLES), ['direct', 'covert', 'lateral']);
+  assert.equal(D.STYLES.atk.hp, D.ROLE_STYLES.atk.hp);
+  for (const [i, k] of ['a1', 'a4', 'a12'].entries()) {
+    assert.equal(D.costOf(k), i + 1);
+    for (const [style, extra] of [['direct', 0], ['covert', 1], ['lateral', 1]]) {
+      const s = match();
+      hand(s, 0, 0, { atk: [k] });
+      const ch = s.teams[0].chars[0];
+      assert.equal(D.STYLES[style].extra, extra);
+      assert.equal(D.costOf(k, style), i + 1 + extra);
+      assert.equal(D.costOf('d1', style), 0);
+      for (const bad of ['atk', '', 'other', ['covert'], null]) assert.equal(shot(s, 0, bad, 0).ok, false);
+      ch.cp = i + extra;
+      assert.match(shot(s, 0, style, 1).err, /算力不足/);
+      assert.equal(ch.cp, i + extra);
+      assert.equal(ch.lock, null);
+      ch.cp++;
+      must(shot(s, 0, style, style === 'lateral' ? undefined : 1));
+      assert.equal(ch.lock.style, style);
+      assert.equal(ch.cp, 0);
+    }
+  }
+});
+
+test('隐蔽渗透只向己方和用过威胁情报的防守方显示，结算后揭晓牌名和双方出牌记录', () => {
+  let s = match(['fox', 'dragon'], ['star', 'crown']);
+  hand(s, 0, 0, { atk: ['a4'], fn: ['boost'] });
+  s.teams[0].chars[0].cp = 4;
+  hand(s, 1, 0, { fn: ['intel'] });
+  must(use(s, 0, 0, 'boost'));
+  must(shot(s, 0, 'covert', 1));
+  assert.equal(use(s, 1, 0, 'intel').ok, false);
+  D.step(s);
+  const own = D.view(s, 0);
+  assert.equal(own.reveal.atk[0].k, 'a4');
+  assert.equal(own.reveal.atk[0].covert, true);
+  assert.ok(own.log[0].txt.includes(E.nameOf('a4')));
+  const other = D.view(s, 1);
+  assert.equal(other.defHint, false);
+  assert.match(other.log[0].txt, /一路未知攻击/);
+  for (const v of [other, D.publicView(s)]) {
+    assert.equal(v.reveal.atk[0].k, '');
+    assert.equal(v.reveal.atk[0].covert, true);
+    assert.equal(v.history.length, 0);
+    const txt = JSON.stringify(v);
+    assert.ok(!txt.includes(E.nameOf('a4')) && !txt.includes('权限提升'));
+    assert.ok(!JSON.stringify(v.reveal).includes('"a4"'));
+  }
+  assert.equal(other.op.played, undefined);
+  assert.equal(other.op.chars[0].boost, undefined);
+  assert.equal(use(s, 1, 0, 'intel', 1).ok, false);
+  must(use(s, 1, 0, 'intel'));
+  s = JSON.parse(JSON.stringify(s));
+  assert.equal(D.view(s, 1).me.seeAll, true);
+  assert.equal(D.view(s, 1).reveal.atk[0].k, 'a4');
+  assert.equal(D.view(s, 1).defHint, true);
+  assert.equal(D.view(s, 1).hint, false);
+  assert.equal(D.view(s, 1, { defHint: 'hide' }).defHint, false);
+  assert.equal(D.publicView(s).reveal.atk[0].k, '');
+  assert.deepEqual(D.view(s, 0).history, []);
+  D.step(s);
+  assert.equal(D.publicView(s).reveal.atk[0].k, 'a4');
+  assert.equal(s.result.ev[0].style, 'covert');
+  assert.equal(s.history[0].ev[0][6], 'covert');
+  const h = D.view(s, 1).history[0];
+  assert.deepEqual(h.atk, [{ from: 'op', seat: 0, to: 1, k: 'a4', style: 'covert', kind: 'hit', lost: 3 }]);
+  assert.deepEqual(h.fn, [{ from: 'op', seat: 0, k: 'boost', target: -1 }, { from: 'me', seat: 0, k: 'intel', target: -1 }]);
+  assert.ok(D.view(s, 1).log[0].txt.includes(E.nameOf('a4')));
+  assert.match(D.view(s, 0).log[0].txt, /权限提升.*威胁情报/);
+  nextRound(s);
+  assert.equal(D.view(s, 1).me.seeAll, false);
+  assert.equal(D.view(s, 1).defHint, false);
+  assert.equal(D.view(s, 0).me.chars[0].boost, false);
+  assert.deepEqual(D.view(s, 0).me.played, []);
+});
+
+test('横向移动拆成两路，提权只加第一路，只留一个持续效果，不触发集火和跨轮限制', () => {
+  let s = match(['fox', 'tide']);
+  hand(s, 0, 0, { atk: ['a12'], fn: ['boost'] });
+  hand(s, 0, 1, { atk: ['a1'] });
+  s.teams[0].chars[0].cp = 5;
+  must(use(s, 0, 0, 'boost'));
+  must(shot(s, 0, 'lateral'));
+  must(shot(s, 1, undefined, 1));
+  D.step(s);
+  assert.deepEqual(s.reveal.atk.map((x) => [x.target, x.style]), [[0, 'lateral'], [1, 'lateral'], [1, 'direct']]);
+  s = JSON.parse(JSON.stringify(s));
+  D.step(s);
+  assert.deepEqual(s.result.ev.map((e) => [e.lost, e.boost, !!e.focus]), [[3, 1, false], [2, 0, false], [1, 0, false]]);
+  assert.equal(s.teams[1].status.length, 1);
+  assert.equal(s.result.ev.filter((e) => e.linger).length, 1);
+  nextRound(s);
+  assert.equal(D.view(s, 0).me.noFocus, -1);
+  for (const seat of [0, 1]) hand(s, 0, seat, { atk: ['a1'] });
+  must(shot(s, 0, 'covert', 1));
+  must(shot(s, 1, 'direct', 1));
+  D.step(s);
+  D.step(s);
+  assert.equal(s.result.ev[1].focus, 2);
+  nextRound(s);
+  assert.equal(D.view(s, 0).me.noFocus, 1);
+  for (const seat of [0, 1]) hand(s, 0, seat, { atk: ['a1'] });
+  must(shot(s, 0, 'direct', 1));
+  must(shot(s, 1, 'lateral', 1));
+  D.step(s);
+  D.step(s);
+  assert.deepEqual(s.result.ev.map((e) => e.lost), [1, 1, 1]);
+  const single = match();
+  single.teams[1].chars[0].alive = false;
+  hand(single, 0, 0, { atk: ['a1'] });
+  must(shot(single, 0, 'lateral'));
+  D.step(single);
+  D.step(single);
+  assert.deepEqual(single.result.ev.map((e) => [e.to[1], e.lost]), [[1, 1]]);
+});
+
+test('功能牌单独发放到上限，端口扫描和提权可连用，已锁定、非法目标、重复提权、算力不足均拒绝', () => {
+  assert.deepEqual(Object.keys(D.FUNCS), ['scan', 'boost', 'intel', 'trap', 'ir']);
+  assert.equal(D.FUN_MAX, 3);
+  const s = match(['moon', 'dragon']);
+  for (let round = 1; round <= 4; round++) {
+    if (round > 1) {
+      play(s);
+      D.step(s);
+      assert.equal(s.phase, 'draw');
+      D.step(s);
+    }
+    for (const tm of s.teams) for (const ch of tm.chars) {
+      assert.equal(ch.fn.length, Math.min(round, 3));
+      assert.ok(ch.fn.every((c) => c.id && D.FUNCS[c.k]));
+    }
+  }
+  hand(s, 0, 0, { atk: ['a1'], fn: ['scan', 'boost', 'boost'] });
+  hand(s, 1, 1, { def: ['d1', 'd2', 'd3', 'd1'] });
+  s.teams[0].intel = [{ seat: 0, k: 'd5', round: 4 }, { seat: 1, k: 'd1', round: 4 }];
+  const ch = s.teams[0].chars[0];
+  const seq = s.seq;
+  assert.deepEqual(D.view(s, 0).me.chars[0].fn, ch.fn);
+  assert.equal(D.view(s, 1).op.chars[0].counts.fn, 3);
+  assert.equal(D.view(s, 1).op.chars[0].fn, undefined);
+  for (const t of [undefined, 2, false, 0.5]) assert.equal(use(s, 0, 0, 'scan', t).ok, false);
+  ch.cp = 0;
+  assert.match(use(s, 0, 0, 'scan', 1).err, /算力不足/);
+  ch.cp = 5;
+  must(use(s, 0, 0, 'scan', 1));
+  assert.deepEqual(D.view(s, 0).me.intel.map((z) => [z.seat, z.k]), [[0, 'd5'], [1, 'd1'], [1, 'd2'], [1, 'd3']]);
+  must(use(s, 0, 0, 'boost'));
+  assert.match(use(s, 0, 0, 'boost').err, /一次/);
+  assert.equal(ch.cp, 3);
+  assert.equal(ch.fn.length, 1);
+  assert.equal(ch.lock, null);
+  assert.equal(s.seq, seq);
+  assert.deepEqual(D.view(s, 0).me.played, [{ seat: 0, k: 'scan', target: 1 }, { seat: 0, k: 'boost', target: -1 }]);
+  must(shot(s, 0, 'direct', 0));
+  assert.match(use(s, 0, 0, 'boost').err, /锁定/);
+  D.step(s);
+  assert.match(use(s, 0, 0, 'boost').err, /阶段/);
+});
+
+test('提权在部分缓解后加伤，被完全防御、持续防御或断网挡住时无效，横向首路被挡也不转移加成', () => {
+  for (const [kind, k, d, dmg] of [['block', 'a8', 'd3', 0], ['active', 'a8', '', 0], ['off', 'a8', 'off', 0], ['mitigate', 'a7', 'd8', 2]]) {
+    const s = match(['star', 'dragon'], ['crown', 'moon']);
+    hand(s, 0, 0, { atk: [k], fn: ['boost'] });
+    hand(s, 1, 0, { def: d ? [d] : [] });
+    if (kind === 'active') s.teams[1].chars[0].active.push({ c: { k: 'd3' }, until: 1, from: 0 });
+    must(use(s, 0, 0, 'boost'));
+    const e = play(s, [[0, 0, k, 0]], d ? [[1, 0, d, 0]] : []).ev[0];
+    assert.deepEqual([e.kind, e.lost, e.boost], [kind, dmg, dmg ? 1 : 0]);
+  }
+  const s = match();
+  hand(s, 0, 0, { atk: ['a8'], fn: ['boost'] });
+  hand(s, 1, 0, { def: ['d3'] });
+  must(use(s, 0, 0, 'boost'));
+  must(shot(s, 0, 'lateral'));
+  const ev = play(s, [], [[1, 0, 'd3', 0]]).ev;
+  assert.deepEqual(ev.map((e) => [e.boost, e.lost]), [[0, 0], [0, 1]]);
+});
+
+test('蜜罐只能布置在己方有效路线上，每路限一次，跳过无伤攻击，只抵消首次伤害', () => {
+  for (const block of [false, true]) {
+    const s = match();
+    hand(s, 0, 0, { atk: ['a8'] });
+    hand(s, 0, 1, { atk: ['a1'] });
+    hand(s, 1, 0, { def: ['d3'], fn: ['trap'] });
+    hand(s, 1, 1, { fn: ['trap'] });
+    assert.equal(use(s, 1, 1, 'trap', 0).ok, false);
+    must(shot(s, 0, 'direct', 0));
+    must(shot(s, 1, 'direct', 0));
+    D.step(s);
+    assert.equal(use(s, 1, 1, 'trap', 2).ok, false);
+    assert.equal(use(s, 1, 1, 'trap').ok, false);
+    must(use(s, 1, 1, 'trap', 0));
+    assert.equal(s.teams[1].chars[1].cp, 1);
+    assert.deepEqual(D.view(s, 1).me.traps, [{ lane: 0, by: 1 }]);
+    assert.equal(D.view(s, 0).op.traps, undefined);
+    assert.match(use(s, 1, 0, 'trap', 0).err, /蜜罐/);
+    if (block) must(D.act(s, 1, { kind: 'defense', seat: 0, target: 0, id: idOf(s, 1, 0, 'd3', 'def') }));
+    D.step(s);
+    assert.deepEqual(s.result.ev.map((e) => [e.trap, e.lost]), block ? [[false, 0], [true, 1]] : [[true, 0], [false, 2]]);
+    nextRound(s);
+    assert.deepEqual(D.view(s, 1).me.traps, []);
+  }
+});
+
+test('应急响应即时清除最早的持续效果，存档恢复后只计一次，未结算前对手和大屏看不出清除', () => {
+  let s = match();
+  hand(s, 0, 0, { atk: ['a12'] });
+  hand(s, 0, 1, { atk: ['a9'] });
+  play(s, [[0, 0, 'a12', 0], [0, 1, 'a9', 1]]);
+  nextRound(s);
+  hand(s, 1, 0, { fn: ['ir'] });
+  assert.equal(use(s, 1, 0, 'ir').ok, false);
+  D.step(s);
+  assert.equal(s.teams[1].chars[0].lock, null, '没有来袭和普通防御牌也可应急响应');
+  must(use(s, 1, 0, 'ir'));
+  assert.equal(s.teams[1].chars[0].cp, 3);
+  assert.deepEqual(D.view(s, 1).me.status.map((z) => z.k), ['a9']);
+  assert.equal(D.view(s, 1).me.cured, 1);
+  assert.equal(D.view(s, 0).op.status.length, 2);
+  assert.equal(D.publicView(s).teams[1].status.length, 2);
+  s = JSON.parse(JSON.stringify(s));
+  D.step(s);
+  assert.deepEqual(s.result.tick.map((z) => [z.k, z.cure, z.lost]), [['a12', 'ir', 0], ['a9', undefined, 1]]);
+  assert.equal(s.teams[1].cured, 1);
+  assert.equal(D.view(s, 0).op.status.length, 0);
+  nextRound(s);
+  hand(s, 1, 0, { def: ['d1'], fn: ['ir'] });
+  hand(s, 0, 0, { atk: ['a1'] });
+  must(shot(s, 0, 'direct', 0));
+  D.step(s);
+  assert.match(use(s, 1, 0, 'ir').err, /没有/);
+  assert.equal(s.teams[1].chars[0].fn.length, 1);
+  assert.equal(s.teams[1].chars[0].cp, 5);
+  D.step(s);
+  assert.deepEqual(s.result.tick, []);
+});
+
+test('旧存档缺少功能牌、效果和攻击方式，按空手牌和正面突破续打', () => {
+  const s = match();
+  for (const tm of s.teams) {
+    for (const key of ['seeAll', 'traps', 'removed']) delete tm[key];
+    for (const ch of tm.chars) {
+      delete ch.fn;
+      delete ch.boost;
+    }
+  }
+  assert.deepEqual(D.view(s, 0).me.chars[0].fn, []);
+  assert.equal(D.view(s, 0).op.chars[0].counts.fn, 0);
+  must(shot(s, 0, undefined, 0));
+  delete s.teams[0].chars[0].lock.style;
+  D.step(s);
+  delete s.reveal.atk[0].style;
+  assert.equal(D.publicView(s).reveal.atk[0].style, 'direct');
+  D.step(s);
+  delete s.history[0].fn;
+  s.history[0].ev[0].pop();
+  for (const k of ['style', 'boost', 'trap']) delete s.result.ev[0][k];
+  const v = D.view(s, 1);
+  assert.equal(v.result.ev[0].style, 'direct');
+  assert.equal(v.history[0].atk[0].style, 'direct');
+  assert.deepEqual(v.history[0].fn, []);
+  assert.equal(D.publicView(s).history[0].ev[0][6], 'direct');
+  nextRound(s);
+  assert.equal(s.teams[0].chars[0].fn.length, 1);
+});
+
+test('人机先使用有余力支付的功能牌，识破隐蔽后在最强攻击路线上部署蜜罐', () => {
+  const s = match();
+  hand(s, 0, 0, { atk: ['a1'], fn: ['scan', 'boost'] });
+  hand(s, 0, 1, { atk: ['a4'] });
+  hand(s, 1, 0, { def: ['d1'], fn: ['ir', 'intel', 'trap'] });
+  const a = s.teams[0].chars[0];
+  const b = s.teams[1].chars[0];
+  a.cp = 5;
+  b.cp = 5;
+  const decide = (side, k) => {
+    const x = D.aiAct(s, side, 0);
+    assert.equal(x.kind, 'func');
+    assert.equal(x.id, idOf(s, side, 0, k, 'fn'));
+    must(D.act(s, side, x));
+  };
+  decide(0, 'boost');
+  decide(0, 'scan');
+  const x = D.aiAct(s, 0, 0);
+  assert.equal(x.style, 'lateral');
+  must(D.act(s, 0, x));
+  must(shot(s, 1, 'covert', 1));
+  s.teams[1].status.push({ k: 'a9', name: '流量冲击', src: 0, from: 0, dmg: 1, left: 1 });
+  D.step(s);
+  decide(1, 'ir');
+  decide(1, 'intel');
+  decide(1, 'trap');
+  assert.deepEqual(s.teams[1].traps, [{ lane: 1, by: 0 }]);
+  assert.equal(b.cp, 0);
+  must(D.act(s, 1, D.aiAct(s, 1, 0)));
+  assert.ok(b.lock);
+});
+
 test('随机对局压力测试：AI 对打 + 随机超时、三种卡池，状态始终一致、可序列化', () => {
   const ids = D.ROSTER.map((r) => r.id);
   for (let g = 0; g < 300; g++) {
@@ -465,8 +911,21 @@ test('随机对局压力测试：AI 对打 + 随机超时、三种卡池，状�
       for (let side = 0; side < 2; side++)
         for (let seat = 0; seat < 2; seat++) {
           if ((g + seat + guard) % 7 === 0) continue; // 偶尔有人超时
-          const x = D.aiAct(s, side, seat);
-          if (x) must(D.act(s, side, Object.assign(x, { seq: s.seq })));
+          const ch = s.teams[side].chars[seat];
+          for (let i = 0; i <= D.FUN_MAX; i++) {
+            const x = D.aiAct(s, side, seat);
+            if (!x) break;
+            if (x.kind === 'attack' && !x.pass) {
+              const card = ch.atk.find((c) => c.id === x.id);
+              assert.ok(card && D.costOf(card.k, x.style) <= ch.cp);
+              const mate = s.teams[side].chars[1 - seat].lock;
+              if (mate && mate.id && mate.target === x.target) assert.notEqual(D.view(s, side).me.noFocus, x.target);
+            }
+            must(D.act(s, side, { ...x, seq: s.seq }));
+            if (x.kind !== 'func') break;
+            assert.equal(ch.lock, null);
+          }
+          assert.ok(ch.lock, '功能牌连用后仍要正常锁定');
         }
       D.step(s);
       s = JSON.parse(JSON.stringify(s)); // 断点恢复
@@ -475,7 +934,9 @@ test('随机对局压力测试：AI 对打 + 随机超时、三种卡池，状�
         assert.ok(tm.status.every((z) => z.left >= 1 && z.left <= 2));
         for (const ch of tm.chars) {
           assert.equal(ch.alive, true);
+          assert.ok(Number.isInteger(ch.cp) && ch.cp >= 0 && ch.cp <= D.CP_MAX);
           assert.ok(ch.atk.length <= D.HAND_MAX && ch.def.length <= D.HAND_MAX);
+          assert.ok(ch.fn.length <= D.FUN_MAX);
           if (s.phase !== 'draw') assert.equal(ch.offer.length, 0);
         }
       }

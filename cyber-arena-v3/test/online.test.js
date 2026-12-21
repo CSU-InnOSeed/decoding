@@ -190,6 +190,7 @@ test('队伍注册、凭据登录、重名与后台鉴权、导出权限', async
   await dup.opened;
   dup.send({ t: 'hello', role: 'team', name: '蓝鲸队' });
   await dup.until((x) => x.last.auth && /已被使用/.test(x.last.auth.msg), '重名提示');
+  assert.equal(dup.last.auth.fmt, 'duo', '重名提示也带当前赛制');
   dup.send({ t: 'hello', role: 'team', cred: A.last.welcome.team.cred.toLowerCase() });
   await dup.until((x) => x.last.welcome, '凭据登录');
   assert.equal(dup.last.welcome.team.id, A.id);
@@ -206,6 +207,12 @@ test('队伍注册、凭据登录、重名与后台鉴权、导出权限', async
   // 以下用例验收经典 1V1 赛制（2V2 的联机用例见 duo-online.test.js）
   ADM.send({ t: 'admin.settings', settings: { format: 'classic' } });
   await ADM.until((x) => x.last.admin.settings.format === 'classic', '切换经典赛制');
+  const guest = new Client();
+  await guest.opened;
+  guest.send({ t: 'hello', role: 'team' });
+  const login = await guest.until((x) => x.last.auth, '登录前获取赛制');
+  assert.equal(login.fmt, 'classic', '登录页跟随赛制切换');
+  await guest.close();
   assert.equal(ADM.last.admin.settings.adminKey, undefined, '后台快照不回传管理口令');
 
   const deny = await fetch(`http://127.0.0.1:${PORT}/api/export/board.csv`);
@@ -507,9 +514,12 @@ test('慢连接不积压：大厅、大屏、后台快照在确认前不再推�
   for (const c of [flowAdmin, oldAdmin, flowScreen, flowTeam, ...made]) await c.close();
 });
 
-test('静态资源缓存：页面和脚本每次向服务器确认（没变返回 304、不重传），立绘允许缓存 1 小时', async () => {
+test('静态资源缓存：页面和脚本每次向服务器确认（没变返回 304、不重传），立绘和 3D 模型允许缓存 1 小时', async () => {
   const base = `http://127.0.0.1:${PORT}`;
-  for (const [p, cc] of [['/', 'no-cache'], ['/screen', 'no-cache'], ['/kb.js', 'no-cache'], ['/assets/ai-cast.webp', 'public, max-age=3600']]) {
+  const glb = await fetch(base + '/assets/3d/models/sun.glb');
+  assert.equal(glb.headers.get('content-type'), 'model/gltf-binary', '3D 模型按 glTF 二进制类型返回');
+  assert.equal(Buffer.from(await glb.arrayBuffer()).subarray(0, 4).toString('latin1'), 'glTF');
+  for (const [p, cc] of [['/', 'no-cache'], ['/screen', 'no-cache'], ['/kb.js', 'no-cache'], ['/assets/ai-cast.webp', 'public, max-age=3600'], ['/assets/3d/models/sun.glb', 'public, max-age=3600']]) {
     const r = await fetch(base + p);
     assert.equal(r.status, 200, p);
     const size = (await r.arrayBuffer()).byteLength;
@@ -656,6 +666,10 @@ setInterval(() => {}, 1000);
     for (const u of ['/assets/ai-cast.webp', '/assets/AI-Cast.webp', '/assets//ai-cast.webp', '/assets/x/../ai-cast.webp']) {
       const img = await fetch(`http://127.0.0.1:${port}${u}`);
       assert.equal(img.status, 404, '隐藏形象时不提供对照图：' + u);
+    }
+    for (const u of ['/assets/chars/sun.webp', '/assets/3d/models/sun.glb', '/assets/3D/Models/SUN.glb', '/assets/3d//models/sun.glb']) {
+      const r = await fetch(`http://127.0.0.1:${port}${u}`);
+      assert.equal(r.status, 404, '隐藏形象时不提供角色立绘和 3D 模型：' + u);
     }
     for (const p of ['/', '/screen']) {
       const html = await (await fetch(`http://127.0.0.1:${port}${p}`)).text();

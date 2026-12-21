@@ -80,6 +80,104 @@
   }
   const imgOf = (id) => (artOn() ? srcOf(id) : ghostSrc(id.replace(/-front$/, '')));
   const TEAM = { me: [0.25, 0.64, 1.0], op: [1.0, 0.3, 0.39], none: [0.55, 0.75, 0.95] }; // 本队蓝、对手红（与界面配色一致）
+  // 角色动作（秒）：出招前冲、被突破后仰、挡下时站稳缩身、获胜跳两下
+  const ACT = { atk: 0.75, hit: 0.5, guard: 0.55, win: 1.3, cast: 0.9, sneak: 0.8, sweep: 0.95, stagger: 0.7, lose: 1.6, power: 0.8 };
+  const LAUNCH = { cast: 380, sneak: 270, sweep: 200 }; // 各种出招动作里弹道出手的时刻（毫秒），没列出的用 LAUNCH_MS
+  const LAUNCH_MS = 180; // 出招蓄力这么久之后弹道才出手，和前冲对上
+  const easeOut = (x) => 1 - (1 - x) * (1 - x);
+  const SPELL_COL = { scan: [0.3, 0.9, 1], boost: [1, 0.78, 0.3], intel: [0.62, 0.5, 1], trap: [0.8, 0.45, 1], ir: [0.35, 1, 0.75] }; // 功能牌光效：扫描青、提权金、情报紫、蜜罐品红、应急绿
+  // 动作在进度 p（0–1）时的姿态：dx 朝场地中央为正、dy 向上（都按角色身高计），sx / sy 是横竖缩放
+  function pose(kind, p) {
+    if (kind === 'atk') {
+      if (p < 0.24) {
+        const k = p / 0.24; // 蓄力：微微后撤、压低
+        return { dx: -0.04 * k, dy: 0, sx: 1 + 0.03 * k, sy: 1 - 0.05 * k };
+      }
+      if (p < 0.45) {
+        const k = easeOut((p - 0.24) / 0.21); // 前冲：拉长身形冲向场地中央，弹道在这时出手
+        return { dx: -0.04 + 0.28 * k, dy: 0.025 * Math.sin(k * Math.PI), sx: 1.03 - 0.06 * k, sy: 0.95 + 0.1 * k };
+      }
+      if (p < 0.6) return { dx: 0.24, dy: 0, sx: 0.97, sy: 1.05 }; // 定格一下
+      const k = easeOut((p - 0.6) / 0.4); // 收回原位
+      return { dx: 0.24 * (1 - k), dy: 0, sx: 0.97 + 0.03 * k, sy: 1.05 - 0.05 * k };
+    }
+    if (kind === 'hit') {
+      const k = p < 0.3 ? Math.sin((p / 0.3) * Math.PI * 0.5) : 1 - easeOut((p - 0.3) / 0.7);
+      return { dx: -0.1 * k, dy: 0, sx: 1 + 0.03 * k, sy: 1 - 0.04 * k };
+    }
+    if (kind === 'guard') {
+      const k = Math.sin(p * Math.PI);
+      return { dx: -0.03 * k, dy: 0, sx: 1 + 0.05 * k, sy: 1 - 0.06 * k };
+    }
+    if (kind === 'cast') {
+      // 施法（高稀有度攻击、功能牌）：升起蓄能，向前推出，再落回
+      if (p < 0.4) {
+        const k = easeOut(p / 0.4);
+        return { dx: -0.02 * k, dy: 0.06 * k, sx: 1 - 0.02 * k, sy: 1 + 0.04 * k };
+      }
+      if (p < 0.55) {
+        const k = easeOut((p - 0.4) / 0.15);
+        return { dx: -0.02 + 0.14 * k, dy: 0.06, sx: 0.98 + 0.05 * k, sy: 1.04 - 0.06 * k };
+      }
+      if (p < 0.68) return { dx: 0.12, dy: 0.06, sx: 1.03, sy: 0.98 };
+      const k = easeOut((p - 0.68) / 0.32);
+      return { dx: 0.12 * (1 - k), dy: 0.06 * (1 - k), sx: 1.03 - 0.03 * k, sy: 0.98 + 0.02 * k };
+    }
+    if (kind === 'sneak') {
+      // 隐蔽渗透：压低身形，贴地快速突入，再退回
+      if (p < 0.28) {
+        const k = easeOut(p / 0.28);
+        return { dx: -0.03 * k, dy: -0.01 * k, sx: 1 + 0.06 * k, sy: 1 - 0.14 * k };
+      }
+      if (p < 0.46) {
+        const k = easeOut((p - 0.28) / 0.18);
+        return { dx: -0.03 + 0.33 * k, dy: -0.01, sx: 1.06 - 0.02 * k, sy: 0.86 };
+      }
+      if (p < 0.58) return { dx: 0.3, dy: -0.01, sx: 1.04, sy: 0.86 };
+      const k = easeOut((p - 0.58) / 0.42);
+      return { dx: 0.3 * (1 - k), dy: -0.01 * (1 - k), sx: 1.04 - 0.04 * k, sy: 0.86 + 0.14 * k };
+    }
+    if (kind === 'sweep') {
+      // 横向移动：后撤一下，连出两击（两路各打一下），再收回
+      if (p < 0.18) return { dx: -0.04 * easeOut(p / 0.18), dy: 0, sx: 1, sy: 1 };
+      if (p < 0.66) {
+        const u = (p - 0.18) / 0.24;
+        const i = Math.floor(u);
+        const k = Math.sin((u - i) * Math.PI);
+        return { dx: -0.04 + 0.12 * Math.min(1, u) + 0.16 * k, dy: 0.015 * k, sx: 1 + 0.06 * k * (i ? -1 : 1), sy: 1 - 0.05 * k };
+      }
+      return { dx: 0.08 * (1 - easeOut((p - 0.66) / 0.34)), dy: 0, sx: 1, sy: 1 };
+    }
+    if (kind === 'stagger') {
+      // 重击：被打退一大步、离地一点，晃两下才站稳
+      const k = p < 0.25 ? easeOut(p / 0.25) : 1 - easeOut((p - 0.25) / 0.75);
+      const wob = p > 0.25 ? Math.sin((p - 0.25) * 18) * 0.02 * (1 - p) : 0;
+      return { dx: -0.2 * k + wob, dy: 0.035 * Math.sin(Math.min(1, p / 0.35) * Math.PI), sx: 1 + 0.05 * k, sy: 1 - 0.07 * k };
+    }
+    if (kind === 'power') {
+      // 蓄力强化（权限提升）：下蹲，再伸展拔高
+      if (p < 0.3) {
+        const k = easeOut(p / 0.3);
+        return { dx: 0, dy: 0, sx: 1 + 0.05 * k, sy: 1 - 0.08 * k };
+      }
+      if (p < 0.55) {
+        const k = easeOut((p - 0.3) / 0.25);
+        return { dx: 0, dy: 0.04 * k, sx: 1.05 - 0.08 * k, sy: 0.92 + 0.14 * k };
+      }
+      const k = easeOut((p - 0.55) / 0.45);
+      return { dx: 0, dy: 0.04 * (1 - k), sx: 0.97 + 0.03 * k, sy: 1.06 - 0.06 * k };
+    }
+    if (kind === 'lose') {
+      // 落败：身形垂下、后退半步，停一会儿再慢慢站直
+      const k = p < 0.35 ? easeOut(p / 0.35) : p < 0.8 ? 1 : 1 - easeOut((p - 0.8) / 0.2);
+      return { dx: -0.05 * k, dy: -0.015 * k, sx: 1 + 0.03 * k, sy: 1 - 0.1 * k };
+    }
+    if (kind === 'win') {
+      const hop = Math.abs(Math.sin(p * Math.PI * 2));
+      return { dx: 0, dy: 0.07 * hop * (1 - p * 0.3), sx: 1 - 0.03 * hop, sy: 1 + 0.04 * hop };
+    }
+    return null;
+  }
   /* ---------- 场景道具：布局、网格、程序贴图 ---------- */
   // 每队一台服务器，放在本队后方外侧，正面朝向场地中央；防火墙是围在服务器前面的一道弧形砖墙（两路都护住）
   const SRV = { me: [-3.4, -2.05], op: [3.4, -2.05] };
@@ -508,6 +606,69 @@ void main(){vec4 p=uVP*vec4(aP,1.);gl_Position=p;gl_PointSize=clamp(aS*uScale/p.
 void main(){vec2 d=gl_PointCoord-.5;float r=dot(d,d)*4.;if(r>1.)discard;float a=mix(exp(-r*3.2),(1.-r)*.9,uSmoke)*vC.a;
 gl_FragColor=uSmoke>.5?vec4(vC.rgb*a,a):vec4(vC.rgb*a,0.);}`;
 
+  /* ---------- 对战背景：极光 / 星空 / 星云 / 数据雨，全部由着色器实时算出，没有贴图 ---------- */
+  // 屏幕空间的"远景幕布"：地平线对齐地面网格的远边，上面是天空、下面是暗色地面；
+  // 会随战况变化：领先一方的队色轻轻渗进天空，服务器被重创时闪一下，胜利时整片天空换成胜方颜色（星空会下流星雨）
+  const SCENES = ['aurora', 'stars', 'nebula', 'rain'];
+  const SCENE_ID = { none: 0, aurora: 1, stars: 2, nebula: 3, rain: 4 };
+  const VS_SKY = `attribute vec2 aP;void main(){gl_Position=vec4(aP,0.,1.);}`;
+  const FS_SKY = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 uRes;uniform float uPx,uTime,uScene,uHz,uLean,uPulse,uWin,uMove;uniform vec3 uPulseC,uWinC;
+float hs(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1.,0.)),f.x),mix(hs(i+vec2(0.,1.)),hs(i+vec2(1.,1.)),f.x),f.y);}
+float fbm(vec2 p){return vn(p)*.57+vn(p*2.03+vec2(3.1,1.7))*.29+vn(p*4.11+vec2(7.3,2.9))*.14;}
+float star(vec2 p,float dens,float keep,float halo,float t){vec2 g=p*dens,id=floor(g),f=fract(g);float r=hs(id+11.3);if(r>keep)return 0.;
+vec2 o=vec2(hs(id+.37),hs(id+5.71))*.6+.2;float d=length(f-o)/(dens*uPx);float b=hs(id+2.9);b*=b;
+float tw=1.-uMove*.5*(.5+.5*sin(t*(.7+2.4*hs(id+7.7))+r*90.));return ((1.-smoothstep(.25,1.35,d))*(.3+.7*b)+halo*b*.5*exp(-d*.55))*tw;}
+float meteor(vec2 p,float t,float per,float sd,float asp){float k=t/per+sd,i=floor(k),tau=fract(k)*per;if(tau>1.2)return 0.;
+vec2 s=vec2((hs(vec2(i,sd))-.5)*asp,uHz+.28+.3*hs(vec2(i,sd+1.3)));vec2 dir=normalize(vec2(hs(vec2(i,sd+2.1))>.5?-1.:1.,-.45-.35*hs(vec2(i,sd+3.7))));
+vec2 q=p-(s+dir*tau*.75);float al=dot(q,-dir),sw=abs(dot(q,vec2(-dir.y,dir.x)));
+return step(0.,al)*(1.-smoothstep(0.,.17,al))*(1.-smoothstep(.4*uPx,1.8*uPx,sw))*smoothstep(0.,.06,tau)*(1.-smoothstep(.8,1.2,tau));}
+vec3 aurora(vec2 p,float h,float t){vec3 a=vec3(0.);for(int k=0;k<3;k++){float fk=float(k);
+float base=.09+.1*fk+.12*(fbm(vec2(p.x*.55+fk*4.1+t*(.03+.012*fk),fk*2.3+t*.017))-.5);float y=h-base;if(y<-.03)continue;
+float edge=smoothstep(-.025,.012,y),up=exp(-max(y,0.)*(3.2+1.4*fk));
+float rays=.4+.6*vn(vec2(p.x*(17.+7.*fk)+2.4*sin(p.x*1.6+t*.22+fk*2.),t*.3+fk*9.));
+float lum=.25+.75*smoothstep(.2,.8,vn(vec2(p.x*.85-t*.05+fk*7.,fk*3.)));
+vec3 c=mix(vec3(.1,1.,.56),vec3(.6,.27,1.),smoothstep(.02,.3,y));a+=c*edge*up*rays*lum*(.5+1.1*exp(-max(y,0.)*20.))*(.52-.12*fk);}return a;}
+vec3 galaxy(vec2 p,float h,float t){vec2 q=vec2(p.x*.94-(h-.25)*.34,(h-.25)*.94+p.x*.34);float w=q.y+.07*(vn(q*1.6+vec2(t*.004,0.))-.5);
+float band=exp(-w*w*22.);if(band<.02)return vec3(0.);float cl=fbm(q*vec2(2.6,5.)+vec2(t*.006,1.3)),dust=smoothstep(.5,.72,fbm(q*vec2(4.,8.)+vec2(5.1,t*.004)));
+vec3 c=mix(vec3(.16,.2,.48),vec3(.5,.32,.72),cl)+vec3(.05,.2,.22)*smoothstep(.55,.85,cl);return c*band*(.2+.8*cl)*(1.-.75*dust)*.55;}
+vec3 nebula(vec2 p,float h,float t){vec2 w=vec2(fbm(p*1.3+vec2(t*.008,0.)),fbm(p*1.3+vec2(5.2,1.3)-vec2(0.,t*.01)));float n=fbm(p*1.05+w*1.8+vec2(0.,t*.005));
+vec3 c=mix(vec3(.03,.3,.4),vec3(.5,.08,.4),smoothstep(.3,.7,w.x));c=mix(c,vec3(.26,.14,.6),smoothstep(.35,.75,w.y));
+float I=smoothstep(.36,.88,n);return c*I*.7+vec3(.9,.82,1.)*pow(I,5.)*.22;}
+vec3 rain(vec2 p,float h,float t){float cw=13.*uPx,chh=cw*1.3;vec2 g=vec2(p.x/cw,(1.-p.y)/chh),id=floor(g),f=fract(g);
+float cr=hs(vec2(id.x,3.7));if(cr<.36)return vec3(0.);float len=6.+16.*hs(vec2(id.x,1.3)),sp=4.+7.*hs(vec2(id.x,9.1));
+float d=mod(t*sp*uMove+cr*173.,1./chh+len*1.5)-id.y;if(d<0.||d>len)return vec3(0.);
+vec2 gc=floor(f*vec2(4.,6.));if(gc.x>2.5||gc.y>4.5)return vec3(0.);
+float ch=floor(t*uMove*(.8+3.*hs(id+.5)))+floor(hs(id)*50.);float bit=step(.45,hs(gc*1.7+vec2(ch*3.1,ch*1.9)));float head=1.-smoothstep(0.,1.3,d);
+return mix(vec3(.1,.82,.76),vec3(.86,1.,.97),head)*bit*(pow(1.-d/len,1.6)*.62+head*.55);}
+void main(){vec2 uv=gl_FragCoord.xy/uRes;float asp=uRes.x/uRes.y,t=uTime,h=uv.y-uHz;vec2 p=vec2((uv.x-.5)*asp,uv.y);
+vec3 col=h>0.?mix(vec3(.022,.045,.078),vec3(.005,.01,.022),smoothstep(0.,.55,h)):mix(vec3(.02,.034,.052),vec3(.007,.011,.018),smoothstep(0.,.3,-h));
+vec3 e=vec3(0.),gc=vec3(.1,.7,.45);float st=0.;
+if(uScene<1.5){if(h>-.03)e=aurora(p,h,t);st=star(p,46.,.1,0.,t)*.7+star(p,14.,.2,1.,t);}
+else if(uScene<2.5){gc=vec3(.3,.34,.7);if(h>-.05)e=galaxy(p,h,t);st=star(p,58.,.15,0.,t)+star(p,30.,.1,0.,t)*.8+star(p,12.,.26,1.,t)*1.2;st*=1.+2.5*(e.r+e.g+e.b);
+if(uMove>.5){st+=meteor(p,t,6.5,.13,asp)*1.5;if(uWin>.01)st+=(meteor(p,t,.8,.41,asp)+meteor(p,t,1.1,.77,asp)+meteor(p,t,1.5,.29,asp))*1.5*uWin;}}
+else if(uScene<3.5){gc=vec3(.48,.17,.5);if(h>-.02)e=nebula(p,h,t)*smoothstep(-.02,.16,h)*1.15;st=(star(p,50.,.12,0.,t)*.8+star(p,13.,.22,1.,t))*(1.-min(1.,(e.r+e.g+e.b)*1.2));}
+else{gc=vec3(.1,.7,.65);if(h>-.02)e=rain(p,h,t)*smoothstep(-.02,.1,h);st=star(p,40.,.06,0.,t)*.45;}
+st*=smoothstep(0.,.07,h);float l=dot(e,vec3(.3,.59,.11));
+e=mix(e,(uLean>0.?vec3(.25,.64,1.):vec3(1.,.3,.39))*l*1.6,min(1.,abs(uLean))*.28);
+e=mix(e,uWinC*l*1.9,uWin*.75)*(1.+uWin*.9+uPulse*1.1);gc=mix(gc,uWinC,uWin*.7);
+col+=e+vec3(.82,.9,1.)*st+gc*(.05+.07*uWin+.05*uPulse)*exp(-abs(h)*14.)+uPulseC*uPulse*.1*exp(-abs(h)*5.);
+col*=.58+.42*(1.-smoothstep(.3,1.3,length((uv-vec2(.5,.56))*vec2(1.,1.3))));gl_FragColor=vec4(col,1.);}`;
+  // 按房间号挑背景：同一场里双方选手和大屏看到的是同一片天；地址栏 ?bg=aurora|stars|nebula|rain 可指定，?bg=off 关掉
+  function sceneFor(seed) {
+    const q = /[?&]bg=(\w+)/.exec(root.location.search);
+    if (q) return q[1] === 'off' ? 'none' : SCENE_ID[q[1]] ? q[1] : SCENES[0];
+    const s = String(seed || Math.random());
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+    return SCENES[(h >>> 0) % SCENES.length];
+  }
+
   function compile(gl, vs, fs) {
     const sh = (type, src) => {
       const s = gl.createShader(type);
@@ -550,6 +711,7 @@ gl_FragColor=uSmoke>.5?vec4(vC.rgb*a,a):vec4(vC.rgb*a,0.);}`;
     this.dirty = true;
     this.drag = null;
     this.yaw = 0;
+    this.scene = 'none';
     this.gl = null;
     if (this.opt.mode === 'field') {
       this.props = { me: newSide(), op: newSide(), shields: new Map() };
@@ -575,7 +737,22 @@ gl_FragColor=uSmoke>.5?vec4(vC.rgb*a,a):vec4(vC.rgb*a,0.);}`;
     this.resize();
     this.loop = this.loop.bind(this);
     this.raf = root.requestAnimationFrame(this.loop);
+    ALL.add(this);
+    HOOKS.forEach((fn) => {
+      try {
+        fn(this);
+      } catch (e) {
+        /* 附加层出错不影响舞台 */
+      }
+    });
   }
+  const ALL = new Set();
+  const HOOKS = [];
+  // 附加层（例如 3D 角色）：对已有的舞台立即调用一次，之后每新建一个舞台再调用
+  const onStage = (fn) => {
+    HOOKS.push(fn);
+    ALL.forEach((st) => fn(st));
+  };
   Stage.prototype.initGL = function () {
     const cv = root.document.createElement('canvas');
     const gl = cv.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: true }) || cv.getContext('experimental-webgl');
@@ -585,6 +762,17 @@ gl_FragColor=uSmoke>.5?vec4(vC.rgb*a,a):vec4(vC.rgb*a,0.);}`;
     this.gl = gl;
     this.pc = compile(gl, VS_CHAR, FS_CHAR);
     this.pf = compile(gl, VS_FLOOR, FS_FLOOR);
+    if (this.opt.mode === 'field') {
+      try {
+        this.sky = compile(gl, VS_SKY, FS_SKY);
+        this.quad = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      } catch (e) {
+        this.sky = null; // 个别显卡编译不了天空着色器：退回 CSS 版背景
+        this.el.classList.add('nosky');
+      }
+    }
     if (this.props) {
       try {
         this.initProps();
@@ -711,8 +899,14 @@ gl_FragColor=uSmoke>.5?vec4(vC.rgb*a,a):vec4(vC.rgb*a,0.);}`;
       eye = [0, look[1] + dist * 0.2, dist];
     }
     this.eye = eye;
+    this.look = look;
+    this.fov = fov;
     this.tanV = tanV;
     this.vp = M.mul(M.persp(fov, aspect, 0.1, 60), M.look(eye, look, [0, 1, 0]));
+    if (this.opt.mode === 'field') {
+      const fe = M.apply(this.vp, [0, 0, -5.25]); // 地面网格的远边就是背景的地平线
+      this.hz = Math.max(0.15, Math.min(0.85, fe[1] / fe[3] * 0.5 + 0.5));
+    }
   };
   Stage.prototype.project = function (p) {
     const c = M.apply(this.vp, p);
@@ -759,6 +953,40 @@ gl_FragColor=uSmoke>.5?vec4(vC.rgb*a,a):vec4(vC.rgb*a,0.);}`;
       this.dirty = true;
       if (c.img) c.img.animate([{ filter: 'brightness(2) saturate(0) sepia(1) hue-rotate(-50deg)' }, { filter: 'none' }], 420);
     }
+  };
+  // 让一名角色做一个动作（见 ACT）；只改绘制时的位移和缩放，不动站位，名牌和点击区域照旧
+  Stage.prototype.act = function (key, kind) {
+    const c = this.cast.get(key);
+    if (!c || c.dead || !ACT[kind] || REDUCED.matches) return;
+    c.act = kind;
+    c.actAt = root.performance.now();
+    this.dirty = true;
+    if (this.gl || !c.img || !c.img.animate) return;
+    // CSS 立牌（退回模式）：用独立的 translate / scale 属性做同样的动作，不覆盖原有的 transform
+    const dir = c.x > 0 ? -1 : 1;
+    const h = c.img.offsetHeight || 200;
+    const frames = [];
+    for (let i = 0; i <= 12; i++) {
+      const q = pose(kind, i / 12);
+      frames.push({ translate: `${(q.dx * h * dir).toFixed(1)}px ${(-q.dy * h).toFixed(1)}px`, scale: `${q.sx.toFixed(3)} ${q.sy.toFixed(3)}` });
+    }
+    c.img.animate(frames, { duration: ACT[kind] * 1000 });
+  };
+  // 一方全体角色一起做动作（获胜时跳两下，服务器重创时一起受震）
+  Stage.prototype.cheer = function (team, kind) {
+    this.cast.forEach((c) => c.team === team && this.act(c.key, kind || 'win'));
+    if (!kind || kind === 'win') {
+      this.winAt = root.performance.now();
+      this.skyWinC = TEAM[team] || TEAM.none;
+    }
+  };
+  // 换背景：'aurora' 极光、'stars' 星空、'nebula' 星云、'rain' 数据雨、'none' 沿用原来的 CSS 底色
+  Stage.prototype.setScene = function (name) {
+    const s = SCENE_ID[name] ? name : 'none';
+    if (s === this.scene) return;
+    this.scene = s;
+    this.el.dataset.bg = s;
+    this.dirty = true;
   };
   Stage.prototype.set = function (key, props) {
     const c = this.cast.get(key);
@@ -832,13 +1060,15 @@ gl_FragColor=uSmoke>.5?vec4(vC.rgb*a,a):vec4(vC.rgb*a,0.);}`;
     });
     el.addEventListener('pointermove', (e) => {
       if (!this.drag || e.pointerId !== this.drag.id) return;
-      this.yaw = Math.max(-0.8, Math.min(0.8, this.drag.yaw + (e.clientX - this.drag.x) * 0.008));
+      const y = this.drag.yaw + (e.clientX - this.drag.x) * (this.free3d ? 0.012 : 0.008);
+      this.yaw = this.free3d ? y : Math.max(-0.8, Math.min(0.8, y));
       this.dirty = true;
       this.syncCss();
     });
     const up = () => {
       this.drag = null;
       this.release = performance.now();
+      this.yaw = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw));
     };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
@@ -866,8 +1096,30 @@ gl_FragColor=uSmoke>.5?vec4(vC.rgb*a,a):vec4(vC.rgb*a,0.);}`;
         c.shake = Math.max(0, c.shake - 0.035);
         busy = true;
       }
+      if (c.act) {
+        if (now - c.actAt < ACT[c.act] * 1000) busy = true;
+        else {
+          c.act = ''; // 动作结束：再画一帧回到原姿态
+          this.dirty = true;
+        }
+      }
     });
     if (this.props) busy = this.stepProps(dt, t) || busy;
+    // 背景随战况：重创闪光衰减、胜利时 0.4 秒亮起、保持 2 秒多再慢慢退回；领先方队色缓慢渗入
+    if (this.skyPulse > 0) {
+      this.skyPulse = Math.max(0, this.skyPulse - dt * 1.8);
+      busy = true;
+    }
+    if (this.winAt) {
+      const w = (now - this.winAt) / 1000;
+      this.skyWin = w < 0.4 ? w / 0.4 : w < 2.6 ? 1 : Math.max(0, 1 - (w - 2.6) / 3.4);
+      if (w > 6) this.winAt = 0;
+      busy = true;
+    }
+    if (this.lean !== undefined && Math.abs(this.lean - (this.leanS || 0)) > 0.002) {
+      this.leanS = (this.leanS || 0) + (this.lean - (this.leanS || 0)) * Math.min(1, dt * 1.5);
+      this.dirty = true;
+    }
     if (!this.gl) return;
     if (!busy && !this.dirty && REDUCED.matches) return;
     if (!busy && !this.dirty && now - (this.lastDraw || 0) < 32) return; // 待机摆动 30 帧足够，省电
@@ -880,6 +1132,29 @@ gl_FragColor=uSmoke>.5?vec4(vC.rgb*a,a):vec4(vC.rgb*a,0.);}`;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    // 背景天空：整屏一张四边形，不写深度，最先画
+    if (this.sky && this.scene !== 'none') {
+      const K = this.sky;
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.BLEND);
+      gl.useProgram(K.p);
+      gl.uniform2f(K.uRes, this.canvas.width, this.canvas.height);
+      gl.uniform1f(K.uPx, this.dpr / this.canvas.height);
+      gl.uniform1f(K.uTime, t % 3600);
+      gl.uniform1f(K.uScene, SCENE_ID[this.scene]);
+      gl.uniform1f(K.uHz, this.hz || 0.5);
+      gl.uniform1f(K.uLean, this.leanS || 0);
+      gl.uniform1f(K.uPulse, this.skyPulse || 0);
+      gl.uniform3fv(K.uPulseC, this.skyPulseC || TEAM.none);
+      gl.uniform1f(K.uWin, this.skyWin || 0);
+      gl.uniform3fv(K.uWinC, this.skyWinC || TEAM.none);
+      gl.uniform1f(K.uMove, REDUCED.matches ? 0 : 1);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
+      gl.enableVertexAttribArray(K.aP);
+      gl.vertexAttribPointer(K.aP, 2, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.disableVertexAttribArray(K.aP);
+    }
     // 地面：网格 + 站位光圈 + 影子（预乘透明度：颜色是发光，透明度是暗影）
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
@@ -915,12 +1190,15 @@ gl_FragColor=uSmoke>.5?vec4(vC.rgb*a,a):vec4(vC.rgb*a,0.);}`;
     gl.uniform1f(P.uTime, t);
     gl.uniform1f(P.uScan, 0.03); // 3D 渲染立绘自带明暗：扫描线压到很淡，只留一点全息感
     this.cast.forEach((c) => {
-      if (!c.mesh || !c.src) return;
+      if (!c.mesh || !c.src || c.hide3d) return;
       if (!c.gpu) this.upload(c);
       const g = c.gpu;
       const bob = Math.sin(t * 1.3 + c.phase) * 0.006 * c.h;
       const sh = c.shake ? Math.sin(t * 70) * 0.035 * c.shake * c.h : 0;
-      const m = M.model(c.x + sh, (c.dead ? -0.02 : bob), c.z, this.yawOf(c, t), c.dead ? -0.12 : 0, c.h);
+      const q = c.act && !c.dead ? pose(c.act, Math.min(1, (root.performance.now() - c.actAt) / (ACT[c.act] * 1000))) : null;
+      const m = q
+        ? M.trs(c.x + sh + q.dx * c.h * (c.x > 0 ? -1 : 1), bob + q.dy * c.h, c.z, this.yawOf(c, t), q.sx * c.h, q.sy * c.h, c.h) // 动作中：朝场地中央位移、横竖缩放
+        : M.model(c.x + sh, c.dead ? -0.02 : bob, c.z, this.yawOf(c, t), c.dead ? -0.12 : 0, c.h);
       if (c.flip) for (let k = 0; k < 3; k++) m[k] = -m[k]; // 红方：侧身像水平镜像，面朝场内（没有背面剔除，镜像后照样画）
       gl.uniformMatrix4fv(P.uM, false, m);
       gl.uniform3fv(P.uRim, TEAM[c.team] || TEAM.none);
@@ -1015,6 +1293,8 @@ gl_FragColor=uSmoke>.5?vec4(vC.rgb*a,a):vec4(vC.rgb*a,0.);}`;
   // f = { me: { hp, max, down, status: ['a12', ...], wall: 0 无 / 1 本轮是最后一轮 / 2 下一轮还在 }, op: {...}, shields: { me0: 1, ... } }
   Stage.prototype.setField = function (f) {
     if (!this.props) return;
+    const fr = (s) => (s && s.max ? Math.max(0, s.hp || 0) / s.max : 1);
+    this.lean = Math.max(-1, Math.min(1, (fr(f && f.me) - fr(f && f.op)) * 2.5)); // 服务器血量领先 40% 就是满幅
     ['me', 'op'].forEach((side) => {
       const P = this.props[side];
       const s = (f && f[side]) || {};
@@ -1022,7 +1302,11 @@ gl_FragColor=uSmoke>.5?vec4(vC.rgb*a,a):vec4(vC.rgb*a,0.);}`;
       if (P.hp === null || s.snap) P.show = s.hp || 0;
       P.hp = s.hp || 0;
       const down = s.down ? 1 : 0;
-      if (down && !P.down) this.downFx(side);
+      if (down && !P.down) {
+        this.downFx(side);
+        this.skyPulse = 1.5;
+        this.skyPulseC = TEAM[side === 'me' ? 'op' : 'me'];
+      }
       P.down = down;
       ['a12', 'a13', 'a9'].forEach((k) => (P.st[k] = (s.status || []).includes(k) ? 1 : 0));
       const on = s.wall ? 1 : 0;
@@ -1067,6 +1351,34 @@ gl_FragColor=uSmoke>.5?vec4(vC.rgb*a,a):vec4(vC.rgb*a,0.);}`;
       const th = Math.random() * Math.PI * 2, ph = Math.acos(rnd(-1, 1)), sp = speed * rnd(0.3, 1);
       this.spawn(p, [Math.sin(ph) * Math.cos(th) * sp, Math.cos(ph) * sp * 0.8 + (o.up || 0), Math.sin(ph) * Math.sin(th) * sp], o.mix ? lerp3(col, o.mix, Math.random()) : col, size * rnd(0.6, 1.25), rnd(0.35, 0.85) * (o.life || 1), o);
     }
+    this.dirty = true;
+  };
+  // 一圈向外扩散的光点（施法落地、端口扫描、蜜罐网）
+  Stage.prototype.ring = function (p, col, n, speed) {
+    if (!this.parts || REDUCED.matches) return;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      this.spawn(p, [Math.cos(a) * speed, rnd(0.05, 0.25), Math.sin(a) * speed * 0.7], lerp3(col, [1, 1, 1], Math.random() * 0.35), rnd(0.05, 0.08), rnd(0.55, 0.8), { drag: 1.8 });
+    }
+    this.dirty = true;
+  };
+  // 功能牌施放：使用者做施法 / 蓄力动作，按牌种放不同的光效；to 是目标角色（端口扫描、蜜罐诱捕）
+  Stage.prototype.spell = function (key, kind, to) {
+    const c = this.cast.get(key);
+    if (!c || c.dead) return;
+    this.act(key, kind === 'boost' ? 'power' : 'cast');
+    if (!this.parts || REDUCED.matches) return;
+    const col = SPELL_COL[kind] || SPELL_COL.intel;
+    const t = to && this.cast.get(to);
+    if (kind === 'boost') {
+      for (let i = 0; i < 34; i++) this.spawn([c.x + rnd(-0.25, 0.25), rnd(0, c.h * 0.9), c.z + rnd(-0.2, 0.2)], [rnd(-0.1, 0.1), rnd(1, 2.2), rnd(-0.1, 0.1)], lerp3(col, [1, 1, 1], Math.random() * 0.5), rnd(0.04, 0.08), rnd(0.6, 1.1), { drag: 1, grav: 0.4 });
+    } else this.burst([c.x, c.h * 0.62, c.z], col, 22, 1.1, 0.07, { mix: [1, 1, 1] });
+    if (kind === 'scan' && t) {
+      this.ring([t.x, 0.05, t.z], col, 44, 1.7);
+      this.ring([t.x, t.h * 0.5, t.z], col, 28, 1.1);
+    } else if (kind === 'trap' && t) this.ring([t.x, 0.05, t.z], col, 40, 1.2);
+    else if (kind === 'intel') this.ring([c.x, c.h * 0.85, c.z], col, 30, 1.2);
+    else if (kind === 'ir') this.pulse(c.team, 'cure');
     this.dirty = true;
   };
   Stage.prototype.wallFx = function (side) {
@@ -1116,13 +1428,16 @@ gl_FragColor=uSmoke>.5?vec4(vC.rgb*a,a):vec4(vC.rgb*a,0.);}`;
   // 一次攻击的弹道：攻击者 → 突破口（对口防御、护盾、断网在这里拦下）→ 防火墙（缓解）→ 服务器；打到最后一站时 resolve
   // o = { from, lane, side（被攻击的一方）, stop: 'lane' | 'wall' | 'server', lanefx: 'block' | 'part' | 'off' | '', col, power, lost }
   Stage.prototype.shot = function (o) {
+    const move = ACT[o.move] ? o.move : 'atk';
+    const launch = LAUNCH[move] || LAUNCH_MS;
+    this.act(o.from, move);
     return new Promise((resolve) => {
       if (!this.gl || !this.props || REDUCED.matches) return setTimeout(resolve, 420);
       const a = this.cast.get(o.from), b = this.cast.get(o.lane);
       if (!a || !b) return setTimeout(resolve, 200);
       const chest = (c) => [c.x, c.h * 0.6, c.z];
       const P0 = chest(a), P1 = chest(b), S = this.srvPoint(o.side);
-      const legs = [{ a: P0, b: P1, dur: 0.48, lift: 0.55, end: o.stop === 'lane' ? 'lane' : 'pass' }];
+      const legs = [{ a: P0, b: P1, dur: move === 'sneak' ? 0.4 : 0.48, lift: move === 'sneak' ? 0.16 : move === 'cast' ? 0.95 : move === 'sweep' ? 0.32 : 0.55, end: o.stop === 'lane' ? 'lane' : 'pass' }];
       if (o.stop === 'wall') {
         const W = this.wallPoint(o.side, P1);
         legs.push({ a: P1, b: W.p, dur: 0.22, lift: 0.15, end: 'wall', u: W.u });
@@ -1134,14 +1449,19 @@ gl_FragColor=uSmoke>.5?vec4(vC.rgb*a,a):vec4(vC.rgb*a,0.);}`;
         s.fin = true;
         resolve();
       };
-      // 页面切到后台时动画会停：最多等 2.6 秒，演出不会卡住
+      // 页面切到后台时动画会停：最多等 2.6 秒（从出手算起），演出不会卡住
       setTimeout(() => {
         const k = this.shots.indexOf(s);
         if (k >= 0) this.shots.splice(k, 1);
         s.done();
-      }, 2600);
-      this.shots.push(s);
-      this.dirty = true;
+      }, 2600 + launch);
+      if (move === 'sneak' && this.parts) this.burst([a.x, a.h * 0.35, a.z], [0.42, 0.28, 0.66], 20, 0.8, 0.14, { smoke: true, grow: 0.7, life: 1.1, drag: 0.8 });
+      if (move === 'cast' && this.parts) this.ring([a.x, 0.04, a.z], s.col, 30, 1.1);
+      setTimeout(() => {
+        if (s.fin || this.dead) return s.done();
+        this.shots.push(s);
+        this.dirty = true;
+      }, launch);
     });
   };
   const bez = (a, b, lift, t) => {
@@ -1152,6 +1472,9 @@ gl_FragColor=uSmoke>.5?vec4(vC.rgb*a,a):vec4(vC.rgb*a,0.);}`;
   Stage.prototype.impact = function (s, leg) {
     const o = s.o;
     if (leg.end === 'pass' || leg.end === 'lane') {
+      if (o.lanefx === 'block' || o.lanefx === 'part' || o.trap) this.act(o.lane, 'guard');
+      else if (o.lanefx !== 'off') this.act(o.lane, o.lost >= 2 ? 'stagger' : 'hit');
+      if (o.trap) this.ring([leg.b[0], 0.05, leg.b[2]], SPELL_COL.trap, 36, 1.3);
       if (o.lanefx === 'block') {
         this.shieldPop(o.lane, 1);
         this.burst(leg.b, TEAM[o.side], 34, 2.4, 0.08, { mix: [1, 1, 1] });
@@ -1170,6 +1493,12 @@ gl_FragColor=uSmoke>.5?vec4(vC.rgb*a,a):vec4(vC.rgb*a,0.);}`;
       const P = this.props[o.side];
       const big = o.lost > 0 ? 0.6 + 0.25 * Math.min(4, o.lost) : 0.3;
       P.hit = Math.min(1, big);
+      if (o.lost >= 3) {
+        this.cheer(o.side, 'hit');
+        this.skyPulse = Math.min(1.4, 0.5 + 0.2 * o.lost); // 天空闪一下进攻方的颜色
+        this.skyPulseC = TEAM[o.side === 'me' ? 'op' : 'me'];
+        if (this.el.animate) this.el.animate([{ translate: '0 0' }, { translate: '-5px 2px' }, { translate: '4px -2px' }, { translate: '-2px 1px' }, { translate: '0 0' }], { duration: 300 });
+      } else if (o.lost === 2 && this.el.animate && !REDUCED.matches) this.el.animate([{ translate: '0 0' }, { translate: '-2px 1px' }, { translate: '2px -1px' }, { translate: '0 0' }], { duration: 220 });
       this.burst(leg.b, s.col, Math.round(26 * big + 10), 3 * big, 0.09, { mix: [1, 0.95, 0.8], grav: -3.5 });
       if (o.lost > 0) this.burst(leg.b, [1, 0.45, 0.2], Math.round(14 * big), 1.6, 0.11, { grav: -5, life: 1.2 });
     }
@@ -1410,6 +1739,7 @@ gl_FragColor=uSmoke>.5?vec4(vC.rgb*a,a):vec4(vC.rgb*a,0.);}`;
 
   Stage.prototype.destroy = function () {
     this.dead = true;
+    ALL.delete(this);
     root.cancelAnimationFrame(this.raf);
     if (this.ro) this.ro.disconnect();
     if (this.onWin) root.removeEventListener('resize', this.onWin);
@@ -1421,5 +1751,5 @@ gl_FragColor=uSmoke>.5?vec4(vC.rgb*a,a):vec4(vC.rgb*a,0.);}`;
     return this.gl ? 'webgl' : 'css';
   };
 
-  root.Stage3D = { Stage, preload: (ids) => ids.forEach((id) => artOn() && loadImage(id).catch(() => {})), srcOf, artOn };
+  root.Stage3D = { Stage, onStage, pose, ACT, preload: (ids) => ids.forEach((id) => artOn() && loadImage(id).catch(() => {})), srcOf, artOn, sceneFor, SCENES };
 })(window);

@@ -35,6 +35,8 @@ UMask=0077
 # 固定管理口令（不设则首次启动随机生成，保存在数据目录的 arena.json）；请用足够长的随机串。
 # 推荐写进只有 root 能读的文件（权限 600，内容一行 ADMIN_KEY=...），再取消下一行注释；不要直接写在本文件里
 #EnvironmentFile=/etc/cyber-arena/env
+# 挂到答题系统下（设了 ACCOUNT_API）时，哪些角色的账号登录卡牌就是管理台，逗号分隔；默认只有超级管理员 owner，设成空就只能用管理口令
+#Environment=ADMIN_ROLES=owner
 # 角色形象未获作者授权时，取消下一行注释即可隐藏形象
 #Environment=ART=off
 Restart=always

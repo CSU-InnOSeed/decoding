@@ -16,6 +16,7 @@
   const doc = root.document;
   const CARDS = E.CARDS;
   const nameOf = E.nameOf;
+  const cureName = (k) => (D.FUNCS && D.FUNCS[k] ? D.FUNCS[k].name : nameOf(k));
   const sign = E.sign;
   const SEAT = ['A', 'B'];
   const R = (cid) => D.BY_ID[cid] || D.ROSTER[0];
@@ -68,7 +69,7 @@
   const byId = (arr, id) => (arr || []).find((c) => c.id === id) || null;
   const isLocal = () => A.C.src === 'local';
   const fxOn = () => A.FX.on();
-  const styleOf = (cid) => D.STYLES[R(cid).style];
+  const styleOf = (cid) => (D.ROLE_STYLES || D.STYLES)[R(cid).style];
   const hpOf = (cid) => R(cid).hp || styleOf(cid).hp;
   const isAtk = (k) => !!CARDS[k] && CARDS[k].type === 'attack';
   const fitsHand = (ch, c) => !!c && (isAtk(c.k) ? ch.atk : ch.def).length < D.HAND_MAX;
@@ -108,6 +109,101 @@
 
   /* ================= 2V2 卡面：稀有度边框 + 通用图标 + 能力标签（人物只出现在场地上） ================= */
   const iconOf = (k) => (root.CARD_ICONS && root.CARD_ICONS[k]) || A.glyph(CARDS[k].family);
+  // 卡面图标区的类别短标签（攻防知识库里的 family）
+  const FAM_SHORT = { web: 'Web', net: '网络', identity: '身份', endpoint: '终端', data: '数据', supply: '供应链', ai: 'AI 安全', social: '社工', people: '人员' };
+  // 算力（下一版）：攻击牌消耗 = 强度；规则引擎还没升级、视图里没有 cp 时，界面不显示算力
+  const cpMax = () => D.CP_MAX || 5;
+  const costOf = (k, st) => (D.costOf ? D.costOf(k, st || 'direct') : 0);
+  const hasCp = (ch) => !!ch && typeof ch.cp === 'number';
+  const cpHtml = (ch, cls) =>
+    hasCp(ch) ? `<span class="sq-cp ${cls || ''}" title="算力 ${ch.cp}/${cpMax()}" aria-label="算力 ${ch.cp}/${cpMax()}"><small>算力</small>${Array.from({ length: cpMax() }, (_, i) => `<i class="${i < ch.cp ? 'on' : ''}"></i>`).join('')}</span>` : '';
+  // 防御牌上的「完全防御 / 部分缓解」由管理端单独设置（视图里的 defHint）；旧版引擎没有这个字段时跟随 hint
+  const defHint = (v) => (v && v.defHint !== undefined ? v.defHint : !!(v && v.hint));
+  // 上一轮本队集火过的那名对手（座位号），本轮两人不能再同打；没有限制为 -1
+  const noFocus = (v) => (v && v.me && typeof v.me.noFocus === 'number' ? v.me.noFocus : -1);
+  // 隐蔽渗透的攻击在防御阶段对守方是未知牌（k 为空）
+  const known = (x) => !!(x && x.k && CARDS[x.k]);
+  const STYLE_TAG = { covert: '隐蔽', lateral: '横向' };
+  // 横向移动在视图里按两路拆成两条，展示时合成一条「两路」
+  function mergeLateral(list) {
+    const out = [];
+    list.forEach((x) => {
+      const twin = x.style === 'lateral' && out.find((y) => y.style === 'lateral' && y.from === x.from && y.seat === x.seat && y.k === x.k);
+      if (twin) {
+        twin.both = true;
+        twin.parts.push(x);
+      } else out.push(Object.assign({}, x, { parts: [x] }));
+    });
+    return out;
+  }
+  function unknownCard(mini) {
+    return `<span class="gc atk r-R unk ${mini ? 'mini' : ''}" role="img" aria-label="未知攻击 · 隐蔽渗透，结算时揭晓"><span class="gc-face"><span class="gc-top"><span class="gc-r">?</span><span class="gc-type">攻击</span><span class="gc-code">???</span></span><span class="gc-art"><span class="gc-ic unk">?</span></span><span class="gc-nm">未知攻击</span><span class="gc-en">Covert</span><span class="gc-stat"><b>隐蔽渗透</b></span><span class="gc-tx">结算时揭晓</span></span></span>`;
+  }
+  /* ---------- 功能牌与攻击方式（引擎导出 FUNCS / STYLES；旧引擎没有时整块不显示） ---------- */
+  const FN_IC = {
+    scan: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6.2-3.6"/><circle cx="16.6" cy="7.6" r="1.1"/>',
+    boost: '<path d="M6 12.5l6-6 6 6M6 18.5l6-6 6 6"/>',
+    intel: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+    trap: '<path d="M12 3.5l3.6 2.1v4.2L12 11.9 8.4 9.8V5.6zM8.4 9.8l-3.6 2.1v4.2l3.6 2.1 3.6-2.1M15.6 9.8l3.6 2.1v4.2l-3.6 2.1-3.6-2.1"/>',
+    ir: '<path d="M12 3l7.5 3v5.5c0 4.5-3.2 7.8-7.5 9.5-4.3-1.7-7.5-5-7.5-9.5V6z"/><path d="M12 8.5v6M9 11.5h6"/>',
+  };
+  const fnIcon = (k) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${FN_IC[k] || FN_IC.scan}</svg>`;
+  const HAS_STYLES = !!(D.STYLES && D.STYLES.direct);
+  const ATK_KEYS = HAS_STYLES ? Object.keys(D.STYLES) : [];
+  const atkStyle = (p) => (p && ATK_KEYS.includes(p.style) ? p.style : 'direct');
+  const styleName = (k) => (ATK_KEYS.includes(k) ? D.STYLES[k].name : STYLE_TAG[k] || '');
+  function fnCardHtml(c, o) {
+    const d = D.FUNCS[c.k];
+    o = o || {};
+    const ph = d.phase === 'attack' ? '攻击阶段' : '防御阶段';
+    const tag = o.why ? (o.why === ph + '用' ? ph.slice(0, 2) + '时用' : o.why.split(' · ')[0]) : '';
+    return `<button class="gc fn r-SR mini ${o.sel ? 'sel' : ''} ${o.why ? 'short' : ''}" ${o.attr || 'data-sq="noop"'} ${o.disabled ? 'disabled' : ''} aria-pressed="${!!o.sel}" aria-label="${esc(`${d.name} · 功能牌 · 算力 ${d.cost} · ${ph}用${o.why && o.why !== ph + '用' ? ' · ' + o.why : ''}`)}"><span class="gc-face"><span class="gc-top"><span class="gc-r">功能</span><span class="gc-type">${ph.slice(0, 2)}</span><span class="gc-code">${esc(d.id)}</span></span>${tag ? `<span class="gc-badge bad" title="${esc(o.why)}">${esc(tag)}</span>` : ''}<span class="gc-art"><span class="gc-cp">算力 ${d.cost}</span><span class="gc-ic">${fnIcon(c.k)}</span></span><span class="gc-nm">${esc(d.name)}</span><span class="gc-en">${esc(d.en || '')}</span></span></button>`;
+  }
+  // 这张功能牌现在为什么不能用；能用返回空串
+  function fnWhy(v, ch, c) {
+    const d = D.FUNCS[c.k];
+    if (!d) return '未知功能牌';
+    if (d.phase !== v.phase) return d.phase === 'attack' ? '攻击阶段用' : '防御阶段用';
+    if (c.k === 'intel' && v.me.seeAll) return '已生效 · 本轮已经看得到';
+    if (hasCp(ch) && d.cost > ch.cp) return `算力不足 · 要 ${d.cost} 点`;
+    if (c.k === 'boost' && ch.boost) return '已提权 · 每人每轮限一次';
+    if (c.k === 'ir' && !v.me.status.length) return '无需清除 · 服务器上没有持续效果';
+    if (c.k === 'trap' && v.me.chars.every((m) => !m.alive || (v.me.traps || []).some((t) => t.lane === m.seat))) return '已放满 · 两路都有蜜罐';
+    return '';
+  }
+  function fnStrip(v, ch) {
+    if (!D.FUNCS || !Array.isArray(ch.fn)) return '';
+    const can = ch.alive && canAct(ch.seat) && !ch.lock;
+    const f = byId(ch.fn, S.fsel);
+    const cards = ch.fn.map((c) => {
+      const why = fnWhy(v, ch, c);
+      return fnCardHtml(c, { sel: !!f && f.id === c.id, attr: `data-sq="fn:${c.id}"`, disabled: !can, why });
+    }).join('');
+    const d = f ? D.FUNCS[f.k] : null;
+    let go = '';
+    if (f && can && !fnWhy(v, ch, f)) {
+      if (d.target === 'op') go = v.op.chars.filter((o) => o.alive).map((o) => `<button class="sq-fgo" data-sq="fngo:${o.seat}">${esc(d.name)} → 对手 ${SEAT[o.seat]} · ${esc(R(o.cid).name)}</button>`).join('');
+      else if (d.target === 'me') go = v.me.chars.filter((m) => m.alive).map((m) => { const has = (v.me.traps || []).some((t) => t.lane === m.seat); return `<button class="sq-fgo" data-sq="fngo:${m.seat}" ${has ? 'disabled' : ''}>${esc(d.name)} → 本队 ${SEAT[m.seat]} 路${has ? '（已放）' : ''}</button>`; }).join('');
+      else go = `<button class="sq-fgo" data-sq="fngo:-1">使用「${esc(d.name)}」· 花 ${d.cost} 点算力</button>`;
+    }
+    const used = (v.me.played || []).map((x) => {
+      const fd = D.FUNCS[x.k];
+      if (!fd) return '';
+      const to = fd.target === 'op' && x.target >= 0 ? ` → 对手 ${SEAT[x.target]}` : fd.target === 'me' && x.target >= 0 ? ` → ${SEAT[x.target]} 路` : '';
+      return `<i>${SEAT[x.seat]}：${esc(fd.name)}${to}</i>`;
+    }).join('');
+    return `<div class="sq-fns"><div class="sq-fh"><b>功能牌</b><small>只花算力，一轮可出多张 · ${ch.fn.length}/${D.FUN_MAX || 3}</small></div>${ch.fn.length ? `<div class="cards fn">${cards}</div>` : '<p class="sq-fnone">还没有功能牌：从第 2 轮起每轮补 1 张</p>'}${d ? `<p class="sq-fdesc"><b>${esc(d.name)}</b>：${esc(d.desc)}</p>` : ''}${go ? `<div class="sq-fgos">${go}</div>` : ''}${used ? `<p class="sq-fused">本轮已用：${used}</p>` : ''}</div>`;
+  }
+  function useFn(t) {
+    const v = A.C.view;
+    const ch = v && v.me.chars[S.seat];
+    const c = ch && byId(ch.fn || [], S.fsel);
+    if (!c || !canAct(S.seat) || ch.lock) return;
+    const why = fnWhy(v, ch, c);
+    if (why) return A.toast(why, 'err');
+    S.fsel = '';
+    send(S.seat, { kind: 'func', id: c.id, target: t });
+  }
   function cardFace(c, o) {
     o = o || {};
     const k = c.k;
@@ -147,14 +243,15 @@
       }
     } else tx = atk ? d.scene || '' : KB.FAMILY && KB.FAMILY[d.family] ? KB.FAMILY[d.family] + '防线' : '';
     const badge = o.badge ? `<span class="gc-badge ${o.badge[0]}">${esc(o.badge[1])}</span>` : '';
-    return `<span class="gc-face"><span class="gc-top"><b class="gc-r">${r}</b><span class="gc-type">${atk ? '攻击' : '防御'}</span><span class="gc-code">${A.codeOf(k)}</span></span>${badge}<span class="gc-art"><span class="gc-ic">${iconOf(k)}</span></span><span class="gc-nm">${esc(d.name)}</span><span class="gc-en">${esc(d.en || '')}</span><span class="gc-stat"><b>${stat}</b>${meter}</span>${tags.length ? `<span class="gc-tags">${tags.map((t) => `<i class="${t[0]}">${esc(t[1])}</i>`).join('')}</span>` : ''}${tx ? `<span class="gc-tx">${esc(tx)}</span>` : ''}</span>`;
+    const fam = FAM_SHORT[d.family] ? d.family : '';
+    return `<span class="gc-face${fam ? ' f-' + fam : ''}"><span class="gc-top"><b class="gc-r">${r}</b><span class="gc-type">${atk ? '攻击' : '防御'}</span><span class="gc-code">${A.codeOf(k)}</span></span>${badge}<span class="gc-art">${atk && D.costOf && o.cost !== false ? `<span class="gc-cp" title="出这张牌消耗 ${costOf(k)} 点算力">算力 ${costOf(k)}</span>` : ''}<span class="gc-ic">${iconOf(k)}</span>${fam ? `<span class="gc-fam" title="${esc((KB.FAMILY && KB.FAMILY[fam]) || '')}">${FAM_SHORT[fam]}</span>` : ''}</span><span class="gc-nm">${esc(d.name)}</span><span class="gc-en">${esc(d.en || '')}</span><span class="gc-stat"><b>${stat}</b>${meter}</span>${tags.length ? `<span class="gc-tags">${tags.map((t) => `<i class="${t[0]}">${esc(t[1])}</i>`).join('')}</span>` : ''}${tx ? `<span class="gc-tx">${esc(tx)}</span>` : ''}</span>`;
   }
   function cardHtml(c, o) {
     o = o || {};
     const d = CARDS[c.k];
     const r = D.rarity(c.k);
-    const label = `${d.name} · ${r} · ${d.type === 'attack' ? '攻击 · 伤害 ' + d.power : '防御'}${o.badge ? ' · ' + o.badge[1] : ''}`;
-    return `<button class="gc ${d.type === 'attack' ? 'atk' : 'def'} r-${r} ${o.sel ? 'sel' : ''} ${o.fresh ? 'new' : ''} ${o.mini ? 'mini' : ''}" ${o.attr || 'data-sq="noop"'} ${o.disabled ? 'disabled' : ''} aria-pressed="${!!o.sel}" aria-label="${esc(label)}">${cardFace(c, o)}</button>`;
+    const label = `${d.name} · ${r} · ${d.type === 'attack' ? '攻击 · 伤害 ' + d.power + (D.costOf ? ' · 算力 ' + costOf(c.k) : '') : '防御'}${o.badge ? ' · ' + o.badge[1] : ''}`;
+    return `<button class="gc ${d.type === 'attack' ? 'atk' : 'def'} r-${r} ${o.sel ? 'sel' : ''} ${o.short ? 'short' : ''} ${o.fresh ? 'new' : ''} ${o.mini ? 'mini' : ''}" ${o.attr || 'data-sq="noop"'} ${o.disabled ? 'disabled' : ''} aria-pressed="${!!o.sel}" aria-label="${esc(label)}">${cardFace(c, o)}</button>`;
   }
   function offCardHtml(sel) {
     return `<button class="gc off r-SR ${sel ? 'sel' : ''}" data-sq="card:off" aria-pressed="${!!sel}" aria-label="紧急断网 · 专属技能"><span class="gc-face"><span class="gc-top"><b class="gc-r">技能</b><span class="gc-type">断网</span><span class="gc-code">SYS-00</span></span><span class="gc-art"><span class="gc-ic">${A.glyph('off')}</span></span><span class="gc-nm">紧急断网</span><span class="gc-en">专属技能 · 每场一次</span><span class="gc-stat"><b>本队 −${D.OFF_COST}</b></span><span class="gc-tags"><i class="wall">这一路攻击全部无效</i></span><span class="gc-tx">被断网的队员下一轮不能攻击</span></span></button>`;
@@ -166,6 +263,7 @@
       const C = A.C;
       const ids = D.ROSTER.map((r) => r.id).filter((id) => !lineup.includes(id)).sort(() => Math.random() - 0.5); // 陪练避开你的阵容，场上四个角色各不相同
       S.lastLocal = lineup.slice();
+      S.localGame = (S.localGame || 0) + 1;
       const s = D.create({ id: 'L' + Date.now(), mode: 'ai', pool: C.ui.homePool || 'extended', seed: (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0, teams: [{ name: '你的小队', cfg: { chars: lineup } }, { name: '陪练小队', cfg: { chars: ids.slice(0, 2) } }] });
       C.src = 'local';
       C.local = s;
@@ -179,8 +277,12 @@
     ai() {
       const s = A.C.local;
       for (const seat of [0, 1]) {
-        const a = D.aiAct(s, 1, seat);
-        if (a) D.act(s, 1, Object.assign(a, { seq: s.seq }));
+        for (let n = 0; n <= (D.FUN_MAX || 0); n++) {
+          const a = D.aiAct(s, 1, seat);
+          if (!a) break;
+          const r = D.act(s, 1, Object.assign(a, { seq: s.seq }));
+          if (a.kind !== 'func' || !r.ok) break;
+        }
       }
     },
     act(a) {
@@ -212,9 +314,10 @@
     const C = A.C;
     const v = C.view;
     if (!v) return;
-    const key = v.seq + ':' + seat;
+    const key = v.seq + ':' + seat + (action.kind === 'func' ? ':fn:' + action.id : '');
     if (S.pending[key]) return;
-    A.SFX.lock();
+    if (action.kind === 'func') A.SFX.blip();
+    else A.SFX.lock();
     S.manual = -1;
     if (isLocal()) return Local.act(Object.assign({ seat }, action));
     S.pending[key] = true;
@@ -245,14 +348,38 @@
     if (C.src === 'local' && C.mode === 'game' && live) A.toast('联机对局已开始，已切换到联机对战');
     C.src = 'net';
     C.local = null;
+    const was = S.seats;
+    const wasYou = S.you;
+    const sameMatch = C.view && C.view.fmt === 'duo' && m.view && C.view.id === m.view.id;
     S.you = m.you === 0 || m.you === 1 ? m.you : -1;
     S.seats = (m.room && m.room.seats) || [false, false];
+    // 同一局里队友的位置空出来了（他的设备掉线，或者管理员让出了位置）：这台设备可以代为操作他的角色
+    if (live && sameMatch) {
+      const freed = [0, 1].filter((i) => i !== S.you && i !== wasYou && was[i] && !S.seats[i]);
+      if (freed.length) A.toast(`队员 ${freed.map((i) => 'AB'[i]).join('、')} 的位置空出来了，你可以代为操作 Ta 的角色`);
+    }
     onView(m.view, m.room);
+  }
+  function fnTarget(f, from) {
+    const fd = D.FUNCS && D.FUNCS[f.k];
+    if (!fd || !(f.target >= 0)) return '';
+    return (fd.target === 'me' ? from : from === 'me' ? 'op' : 'me') + f.target;
+  }
+  function castNewFns(v, fresh) {
+    const list = v.me.played || [];
+    const key = (x, i) => `${v.round}:${i}:${x.seat}:${x.k}`;
+    if (fresh || !S.fnSeen) S.fnSeen = new Set();
+    list.forEach((x, i) => {
+      if (S.fnSeen.has(key(x, i))) return;
+      S.fnSeen.add(key(x, i));
+      if (!fresh && S.stage && S.stage.spell && fxOn()) S.stage.spell('me' + x.seat, x.k, fnTarget(x, 'me'));
+    });
   }
   function onView(v, room) {
     const C = A.C;
     const prev = C.view && C.view.fmt === 'duo' ? C.view : null;
     const fresh = !prev || prev.id !== v.id;
+    castNewFns(v, fresh);
     if (room) {
       C.room = room;
       if (room.now) C.net.offset = room.now - Date.now();
@@ -279,6 +406,7 @@
       }
     } else {
       Object.keys(S.pending).forEach((k) => {
+        if (k.includes(':fn:')) return delete S.pending[k]; // 服务器已处理这张功能牌（视图已更新）
         const ch = v.me.chars[+k.split(':')[1]];
         if (ch && ch.lock) delete S.pending[k];
       });
@@ -354,16 +482,38 @@
   function fxLayer() {
     return S.field && S.field.querySelector('.sq-fx');
   }
+  const POP_MS = 2200;
   function popAt(q, html, cls, dy) {
     const L = fxLayer();
     if (!L || !q) return;
+    // 同一处还有没消失的飘字时往上错开，前后两条不叠在一起
+    const x = q.chest.x;
+    let y = q.chest.y + (dy || 0);
+    const now = performance.now();
+    S.pops = (S.pops || []).filter((p) => p.end > now);
+    for (let i = 0; i < 6 && S.pops.some((p) => Math.abs(p.x - x) < 80 && Math.abs(p.y - y) < 36); i++) y -= 38;
+    S.pops.push({ x, y, end: now + POP_MS * 0.8 });
     const el = doc.createElement('div');
     el.className = 'sq-pop ' + cls;
     el.innerHTML = html;
-    el.style.left = q.chest.x + 'px';
-    el.style.top = q.chest.y + (dy || 0) + 'px';
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
     L.appendChild(el);
-    el.animate([{ opacity: 0, transform: 'translate(-50%,-30%) scale(.6)' }, { opacity: 1, transform: 'translate(-50%,-60%) scale(1.12)', offset: 0.18 }, { opacity: 1, transform: 'translate(-50%,-80%) scale(1)', offset: 0.7 }, { opacity: 0, transform: 'translate(-50%,-125%) scale(1)' }], { duration: 1400, easing: 'ease-out' }).onfinish = () => el.remove();
+    el.animate([{ opacity: 0, transform: 'translate(-50%,-30%) scale(.6)' }, { opacity: 1, transform: 'translate(-50%,-60%) scale(1.12)', offset: 0.18 }, { opacity: 1, transform: 'translate(-50%,-80%) scale(1)', offset: 0.7 }, { opacity: 0, transform: 'translate(-50%,-125%) scale(1)' }], { duration: POP_MS, easing: 'ease-out' }).onfinish = () => el.remove();
+  }
+  // 场地顶部的逐次说明：谁用哪张牌打哪一路、结果如何；下一次攻击时替换
+  function caption(html, side) {
+    S.cap = { html, side: side || '' };
+  }
+  function captionOff() {
+    S.cap = null;
+  }
+  function evLine(e, done) {
+    const who = (side, seat) => `${side === 'me' ? '本队' : isLocal() ? '陪练' : '对手'} ${SEAT[seat]}`;
+    const head = `${who(e.from.side, e.from.seat)}「${nameOf(e.card.k)}」→ ${who(e.to.side, e.to.seat)} 路${STYLE_TAG[e.style] ? ' · ' + STYLE_TAG[e.style] : ''}`;
+    if (!done) return `${esc(head)}<b>…</b>`;
+    const tail = [e.desc, e.boost ? `权限提升 +${e.boost}` : '', e.trap ? '蜜罐 −1' : '', e.focus ? `集火 +${e.focus}` : '', e.lost ? `服务器 −${e.lost}` : ''].filter(Boolean).join(' · ');
+    return `${esc(head)}<b>${esc(tail)}</b>`;
   }
   // 3D 退回 CSS 模式时，护盾用 CSS 画（WebGL 模式下由舞台画全息护盾）
   function shieldAt(q, part) {
@@ -383,6 +533,18 @@
     const r = v.result;
     const gl = S.stage.mode() === 'webgl';
     const rect = (k) => S.stage.rects()[k];
+    if (S.rvClose) S.rvClose(); // 攻击揭晓还开着（防御阶段很快结束）：结算开演时收起，不和演出叠在一起
+    S.rvClose = null;
+    const fns = (((v.history || []).find((h) => h.r === r.round) || {}).fn || []).filter((f) => D.FUNCS && D.FUNCS[f.k]);
+    if (fns.length && live()) {
+      const foe = isLocal() ? '陪练' : '对手';
+      fns.forEach((f) => S.stage.spell && S.stage.spell(f.from + f.seat, f.k, fnTarget(f, f.from)));
+      caption(`功能牌 · ${fns.map((f) => `${f.from === 'me' ? '本队' : foe} ${SEAT[f.seat]}「${esc(D.FUNCS[f.k].name)}」`).join('、')}`, fns.every((f) => f.from === 'op') ? 'op' : '');
+      A.SFX.blip();
+      renderGame();
+      await wait(1400);
+    }
+    const latSeen = new Set();
     // ① 防御部署揭晓：Web 应用防火墙在服务器前立起一道墙
     const walls = ['me', 'op'].filter((side) => r.deployed[side].some((d) => d.wall));
     if (walls.length && live()) {
@@ -392,7 +554,7 @@
       });
       A.SFX.wall();
       renderGame();
-      await wait(1200);
+      await wait(1500);
     }
     // ② 逐次攻击：攻击者 → 突破口（对口防御、护盾、断网在这一路拦下）→ 防火墙 → 服务器
     for (let i = 0; i < r.ev.length; i++) {
@@ -404,6 +566,7 @@
       const di = sideIdx(ds);
       S.evIdx = i + 1;
       S.beams = [{ from: fk, to: tk, cls: e.from.side + ' live ghost', label: nameOf(e.card.k), anim: true }];
+      caption(evLine(e, false), e.from.side);
       renderGame();
       S.stage.set(fk, { glow: 1 });
       A.SFX.launch();
@@ -412,7 +575,9 @@
       const lanefx = guard ? 'block' : e.kind === 'off' ? 'off' : e.kind === 'mitigate' && !wall ? 'part' : '';
       const stop = guard || e.kind === 'off' ? 'lane' : wall ? 'wall' : e.lost > 0 ? 'server' : 'lane';
       if (!gl) await wait(380);
-      await S.stage.shot({ from: fk, lane: tk, side: ds, stop, lanefx, col: SHOT[e.from.side], power: CARDS[e.card.k].power, lost: e.lost });
+      const move = e.style === 'lateral' ? (latSeen.has(fk) ? 'atk' : 'sweep') : e.style === 'covert' ? 'sneak' : CARDS[e.card.k].power >= 3 ? 'cast' : 'atk';
+      if (e.style === 'lateral') latSeen.add(fk);
+      await S.stage.shot({ from: fk, lane: tk, side: ds, stop, lanefx, col: SHOT[e.from.side], power: CARDS[e.card.k].power, lost: e.lost, move, trap: !!e.trap });
       S.stage.set(fk, { glow: 0 });
       if (!live()) break;
       const qL = rect(tk);
@@ -433,10 +598,11 @@
         popAt(qL, `不对口<small>${esc(nameOf(e.wrong.k))}</small>`, 'miss');
         A.SFX.fizz();
       }
+      if (e.trap) popAt(qL, '蜜罐<small>伤害 −1</small>', 'wall', -34);
       if (e.lost > 0 && S.srvShown) {
         S.srvShown[di] = Math.max(0, S.srvShown[di] - e.lost);
         S.lostShown[ds] = e.lost;
-        popAt(qS, `−${e.lost}<small>${e.kind === 'mitigate' ? (e.stealth ? '潜入 · 全额' : wall ? '防火墙后' : '缓解后') : '命中服务器'}${e.focus ? ` · 集火 +${e.focus}` : ''}</small>`, 'hit', 10);
+        popAt(qS, `−${e.lost}<small>${e.kind === 'mitigate' ? (e.stealth ? '潜入 · 全额' : wall ? '防火墙后' : '缓解后') : '命中服务器'}${e.focus ? ` · 集火 +${e.focus}` : ''}${e.boost ? ` · 提权 +${e.boost}` : ''}</small>`, 'hit', 10);
         A.SFX.hit();
       }
       if (e.linger && S.stShown) {
@@ -445,13 +611,14 @@
         popAt(qS, `留下「${esc(e.linger)}」<small>之后 ${lg.rounds} 轮每轮 −${lg.dmg}</small>`, 'lg', -48);
         A.SFX.pulse();
       }
+      caption(evLine(e, true), e.from.side);
       renderGame();
       if (e.down) {
         await wait(420);
         popAt(qS, '服务器宕机', 'ko', -80);
         A.SFX.down();
       }
-      await wait(e.down ? 1200 : 680);
+      await wait(e.down ? 1500 : 1250);
       delete S.lostShown[ds];
     }
     // ③ 持续效果：更早留下的发作扣血；本轮部署了对口防御的被清除
@@ -466,7 +633,7 @@
       if (t.cure) {
         S.stage.pulse(t.side, 'cure');
         if (at >= 0) S.stShown[di] = list.filter((_, j) => j !== at);
-        popAt(q, `清除「${esc(t.name)}」<small>${esc(nameOf(t.cure))}</small>`, 'cure', -40);
+        popAt(q, `清除「${esc(t.name)}」<small>${esc(cureName(t.cure))}</small>`, 'cure', -40);
         A.SFX.cure();
       } else {
         S.stage.pulse(t.side, 'tick', t.k);
@@ -476,15 +643,18 @@
         popAt(q, `−${t.lost}<small>「${esc(t.name)}」发作${t.left ? ` · 还剩 ${t.left} 轮` : ' · 结束'}</small>`, 'hit', 10);
         A.SFX.pulse();
       }
+      caption(`${t.side === 'me' ? '本队' : isLocal() ? '陪练' : '对手'}服务器上的「${esc(t.name)}」<b>${t.cure ? `被「${esc(cureName(t.cure))}」清除` : `发作 · 服务器 −${t.lost}${t.left ? ` · 还剩 ${t.left} 轮` : ' · 结束'}`}</b>`, t.cure ? (t.side === 'me' ? 'me' : 'op') : t.side === 'me' ? 'op' : 'me');
       renderGame();
       if (t.down) {
         await wait(420);
         popAt(q, '服务器宕机', 'ko', -80);
         A.SFX.down();
       }
-      await wait(t.down ? 1200 : 820);
+      await wait(t.down ? 1500 : 1200);
       delete S.lostShown[t.side];
     }
+    if (live()) await wait(1000);
+    captionOff();
     if (S.playId !== id) return; // 已有新阶段接管界面
     S.playing = false;
     S.beams = [];
@@ -517,19 +687,46 @@
     el.style.setProperty('--c', f.win === 'me' ? 'var(--def)' : f.win === 'op' ? 'var(--atk)' : 'var(--trk)');
     el.innerHTML = `<b>${f.win === 'me' ? 'VICTORY' : f.win === 'op' ? 'DEFEAT' : 'DRAW'}</b><span>${f.win === 'me' ? '本队获胜' : f.win === 'op' ? (isLocal() ? '陪练获胜' : '对手获胜') : '本场平局'} · ${how}${sign(f.total[0])} : ${sign(f.total[1])}</span>`;
     L.appendChild(el);
+    if (S.stage && S.stage.cheer && (f.win === 'me' || f.win === 'op')) {
+      S.stage.cheer(f.win); // 获胜一方的角色跳两下
+      S.stage.cheer(f.win === 'me' ? 'op' : 'me', 'lose'); // 落败一方垂下身形
+    }
     el.animate([{ opacity: 0, transform: 'translateY(-50%) scaleY(.2)' }, { opacity: 1, transform: 'translateY(-50%) scaleY(1)', offset: 0.12 }, { opacity: 1, offset: 0.82 }, { opacity: 0 }], { duration: 2800, easing: 'ease-out' }).onfinish = () => el.remove();
   }
-  // 攻击揭晓：双方本轮打出的攻击牌在场地中央亮相
+  // 攻击揭晓：对手一行、本队一行，在场地中央停留约 5 秒，点一下关闭；之后随时可在「出牌记录」里再看
   function revealFx(v) {
     const L = fxLayer();
     if (!fxOn() || !L || !v.reveal || !v.reveal.atk.length) return;
+    const prev = L.querySelector('.sq-reveal');
+    if (prev) prev.remove();
+    const foe = isLocal() ? '陪练' : '对手';
+    const where = (x) => `${SEAT[x.seat]} → <span class="nw">${x.from === 'me' ? foe : '本队'}${x.both ? '两路' : ` ${SEAT[x.to]} 路`}</span>${STYLE_TAG[x.style] ? ` <span class="nw">· ${STYLE_TAG[x.style]}</span>` : ''}`;
+    const groups = ['me', 'op'] // 与场地一致：本队在左、对手在右
+      .map((side) => {
+        const list = mergeLateral(v.reveal.atk.filter((x) => x.from === side));
+        if (!list.length) return '';
+        const items = list.map((x, i) => `<div class="it ${side}" style="--i:${i}">${known(x) ? cardHtml({ k: x.k, id: '' }, { mini: true, disabled: true }) : unknownCard(true)}<small>${where(x)}</small></div>`).join('');
+        return `<div class="rv-grp ${side}"><span class="rv-h">${side === 'me' ? '本队出手' : foe + '出手'}</span><div class="rv-row">${items}</div></div>`;
+      })
+      .join('');
     const el = doc.createElement('div');
     el.className = 'sq-reveal';
-    const who = (x) => (x.from === 'me' ? `本队 ${SEAT[x.seat]} → 对手 ${SEAT[x.to]} 路` : `${isLocal() ? '陪练' : '对手'} ${SEAT[x.seat]} → 本队 ${SEAT[x.to]} 路`);
-    el.innerHTML = `<b class="ttl">第 ${v.round} 轮 · 攻击揭晓</b><div class="rv-row">${v.reveal.atk.map((x, i) => `<div class="it ${x.from}" style="--i:${i}">${cardHtml({ k: x.k, id: '' }, { mini: true, disabled: true })}<small>${esc(who(x))}</small></div>`).join('')}</div>`;
+    el.innerHTML = `<b class="ttl">第 ${v.round} 轮 · 攻击揭晓</b><div class="rv-groups">${groups}</div><small class="rv-tip">点一下关闭 · 「出牌记录」里随时可看</small>`;
     L.appendChild(el);
     A.SFX.deal();
-    el.animate([{ opacity: 0, transform: 'translate(-50%,-50%) scale(.9)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.1 }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.84 }, { opacity: 0, transform: 'translate(-50%,-50%) scale(1.04)' }], { duration: 2600, easing: 'ease-out' }).onfinish = () => el.remove();
+    doc.body.classList.add('sq-rv');
+    const done = () => {
+      el.remove();
+      if (!fxLayer() || !fxLayer().querySelector('.sq-reveal')) doc.body.classList.remove('sq-rv');
+    };
+    const anim = el.animate([{ opacity: 0, transform: 'translate(-50%,-50%) scale(.9)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.06 }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.92 }, { opacity: 0, transform: 'translate(-50%,-50%) scale(1.03)' }], { duration: 5200, easing: 'ease-out' });
+    anim.onfinish = done;
+    const close = () => {
+      anim.cancel();
+      done();
+    };
+    el.addEventListener('click', close);
+    S.rvClose = close;
   }
 
   /* ================= 场地：3D 舞台 + 名牌 / 服务器血条 / 目标框 / 攻击光束 ================= */
@@ -567,6 +764,12 @@
         list.push({ key: side + ch.seat, cid: ch.cid, team: side, x: xz[0], z: xz[1], yaw: side === 'me' ? 0.42 : -0.42, h: 1.55, dead: false, glow: glowOf(v, side, ch.seat), active: side === 'me' && ch.seat === S.seat && v.phase !== 'end' && canAct(ch.seat) });
       })
     );
+    // 背景：联机按房间号挑（双方和大屏一致），人机练习每局随机换一片天
+    const sk = A.C.src === 'local' ? 'L' + S.localGame : (A.C.room && A.C.room.id) || '';
+    if (sk !== S.sceneKey) {
+      S.sceneKey = sk;
+      S.stage.setScene(ST.sceneFor(A.C.src === 'local' ? '' : sk));
+    }
     S.stage.setCast(list);
     S.stage.setField(fieldState(v));
   }
@@ -575,6 +778,8 @@
     if (!S.shieldShown || S.shieldShown.has(side + ch.seat)) ch.active.forEach((z) => (h += `<span class="sh">持续 · ${esc(nameOf(z.k))}</span>`));
     if (D.skillOf(ch) === 'off' && ch.off) h += `<span class="${side === 'me' ? 'sh' : 'warn'}">断网 ×1</span>`;
     if (side === 'me') {
+      if (ch.boost && (v.phase === 'attack' || v.phase === 'defense')) h += '<span class="fx">权限提升 +1</span>';
+      if ((v.me.traps || []).some((t) => t.lane === ch.seat)) h += '<span class="fx">蜜罐守路</span>';
       const L = ch.lock;
       if (L && v.phase === 'draw') h += L.auto ? '<span>手牌已满</span>' : '<span class="ok">✓ 已抽卡</span>';
       else if (!L && v.phase === 'draw' && ch.offer.length) h += '<span class="intel">抽卡中</span>';
@@ -586,6 +791,7 @@
       else if (ch.locked && (v.phase === 'attack' || v.phase === 'defense') && !ch.auto) h += `<span class="ok">✓ 已${v.phase === 'attack' ? '出牌' : '部署'}</span>`;
       const seen = v.phase === 'attack' ? (v.me.intel || []).filter((z) => z.seat === ch.seat && z.round === v.round).map((z) => nameOf(z.k)) : [];
       if (seen.length) h += `<span class="intel" title="${esc(seen.join('、'))}">侦察到 ${seen.length} 张防御</span>`;
+      if (v.phase === 'attack' && noFocus(v) === ch.seat) h += '<span class="warn" title="上一轮你们集火过这名对手">本轮不能集火</span>';
     }
     return h;
   }
@@ -634,22 +840,26 @@
         let id = '';
         let t = -1;
         let cls = 'me aim';
+        let lat = false;
         if (ch.lock && ch.lock.id) {
           id = ch.lock.id;
           t = ch.lock.target;
+          lat = ch.lock.style === 'lateral';
           cls = 'me';
-        } else if (canAct(ch.seat) && p.id && p.target >= 0) {
+        } else if (canAct(ch.seat) && p.id && (p.target >= 0 || atkStyle(p) === 'lateral')) {
           id = p.id;
           t = p.target;
+          lat = atkStyle(p) === 'lateral';
         } else if (ch.aim && ch.aim.id && ch.aim.target >= 0) {
           id = ch.aim.id;
           t = ch.aim.target;
         }
         const card = byId(ch.atk, id);
-        if (card && t >= 0) out.push({ from: 'me' + ch.seat, to: 'op' + t, cls, label: nameOf(card.k) });
+        if (card && lat) v.op.chars.filter((o) => o.alive).forEach((o, i) => out.push({ from: 'me' + ch.seat, to: 'op' + o.seat, cls, label: i ? '' : nameOf(card.k) + ' · 两路' }));
+        else if (card && t >= 0) out.push({ from: 'me' + ch.seat, to: 'op' + t, cls, label: nameOf(card.k) });
       });
     } else if ((v.phase === 'defense' || v.phase === 'result') && v.reveal) {
-      v.reveal.atk.forEach((x) => out.push({ from: x.from + x.seat, to: (x.from === 'me' ? 'op' : 'me') + x.to, cls: x.from + (v.phase === 'result' ? ' aim' : ''), label: v.phase === 'defense' ? nameOf(x.k) : '' }));
+      v.reveal.atk.forEach((x) => out.push({ from: x.from + x.seat, to: (x.from === 'me' ? 'op' : 'me') + x.to, cls: x.from + (v.phase === 'result' ? ' aim' : ''), label: '' }));
     }
     return out;
   }
@@ -671,7 +881,14 @@
       const my = Math.min(y1, y2) - Math.abs(x2 - x1) * 0.2 - 12;
       const red = b.cls.startsWith('op');
       h += `<path class="sq-beam ${b.cls}${b.anim ? ' grow' : ''}" d="M${x1.toFixed(1)} ${y1.toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}" marker-end="url(#sqArrow${red ? 'R' : 'C'})"/>`;
-      if (b.label) h += `<text class="sq-blabel" x="${mx.toFixed(1)}" y="${(0.25 * y1 + 0.5 * my + 0.25 * y2 - 6 + (n - 1) * 14).toFixed(1)}" text-anchor="middle">${esc(b.label)}</text>`;
+      if (b.label) {
+        // 牌名放在靠近目标的一端（曲线 70% 处），对向的两条光束不会叠在中点；打同一目标的按顺序错开
+        const t = 0.7;
+        const u = 1 - t;
+        const lx = u * u * x1 + 2 * u * t * mx + t * t * x2;
+        const ly = u * u * y1 + 2 * u * t * my + t * t * y2 - 9 - (n - 1) * 15;
+        h += `<text class="sq-blabel ${red ? 'op' : 'me'}" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${esc(b.label)}</text>`;
+      }
     });
     svg.innerHTML = '<defs><marker id="sqArrowC" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2ee6d6"/></marker><marker id="sqArrowR" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ff4d63"/></marker></defs>' + h;
     S.beams.forEach((b) => (b.anim = false));
@@ -685,6 +902,7 @@
     if (!S.field || !S.stage || !S.field.isConnected) return;
     const r = S.stage.rects();
     const W = S.stage.w;
+    const H = S.stage.h;
     const tags = [];
     S.field.querySelectorAll('.sq-tag[data-k],.sq-stag[data-k]').forEach((el) => {
       const q = r[el.dataset.k];
@@ -692,19 +910,19 @@
       const w = el.offsetWidth;
       const h = el.offsetHeight;
       const half = w / 2 + 4;
-      // 服务器在场地两侧边缘：名牌不出界；也不压住顶部的操作提示（名牌的定位点在底边中央）
-      tags.push({ el, w, h, srv: el.classList.contains('sq-stag'), x: Math.max(half, Math.min(W - half, q.head.x)), y: Math.max(q.head.y - 2, 40 + h) });
+      const srv = el.classList.contains('sq-stag');
+      // 名牌的定位点在底边中央。角色名牌跟着头顶走，不出界、不压住顶部的操作提示；
+      // 服务器名牌固定在场地底部外侧（各自机柜下方的地面）：外侧角色站得离机柜近，放在头顶会和角色名牌叠在一起
+      const x = srv ? (el.classList.contains('op') ? W - half - 4 : half + 4) : Math.max(half, Math.min(W - half, q.head.x));
+      tags.push({ el, w, h, srv, x, y: srv ? H - 8 : Math.max(q.head.y - 2, 40 + h) });
     });
-    // 服务器名牌和前面角色的名牌重叠时，服务器名牌往上让开
+    // 角色名牌之间重叠时（两人站得太近），靠后的一个往上让开
     const hit = (a, b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + 4 && a.y - a.h < b.y + 3 && b.y - b.h < a.y + 3;
     tags
-      .filter((t) => t.srv)
-      .forEach((t) => {
-        for (let i = 0; i < 3; i++) {
-          const o = tags.find((c) => !c.srv && hit(t, c));
-          if (!o) break;
-          t.y = Math.max(40 + t.h, o.y - o.h - 5);
-        }
+      .filter((t) => !t.srv)
+      .forEach((t, i, list) => {
+        const o = list.slice(0, i).find((c) => hit(t, c));
+        if (o) t.y = Math.max(40 + t.h, o.y - o.h - 4);
       });
     tags.forEach((t) => {
       t.el.style.left = t.x + 'px';
@@ -729,7 +947,7 @@
         const r = D.rarity(c.k);
         const fit = fitsHand(ch, c);
         const label = `候选 ${i + 1}：${nameOf(c.k)} · ${r} · ${isAtk(c.k) ? '攻击 · 伤害 ' + CARDS[c.k].power : '防御'}${fit ? '' : ' · 这一类手牌已满'}`;
-        return `<button class="gx-pick r-${r} ${isAtk(c.k) ? 'atk' : 'def'}" data-sq="offer:${c.id}" data-id="${c.id}" style="--i:${i}" aria-label="${esc(label)}"><span class="gx-beam"></span><span class="gx-flip"><span class="gx-back"><i></i></span><span class="gx-front">${cardFace(c, { hint: v.hint })}</span></span>${fit ? '' : '<span class="gx-full">手牌已满</span>'}</button>`;
+        return `<button class="gx-pick r-${r} ${isAtk(c.k) ? 'atk' : 'def'}" data-sq="offer:${c.id}" data-id="${c.id}" style="--i:${i}" aria-label="${esc(label)}"><span class="gx-beam"></span><span class="gx-flip"><span class="gx-back"><i></i></span><span class="gx-front">${cardFace(c, { hint: isAtk(c.k) ? v.hint : defHint(v) })}</span></span>${fit ? '' : '<span class="gx-full">手牌已满</span>'}</button>`;
       })
       .join('');
     return `<div class="sq-gacha ${anim ? '' : 'shown'}"><div class="gx-head"><small>第 ${v.round} 轮 · 队员 ${SEAT[ch.seat]} · ${esc(R(ch.cid).name)}</small><b>抽卡 · 三选一</b></div><div class="gx-row">${picks}</div><div class="gx-foot"></div></div>`;
@@ -806,7 +1024,7 @@
     else if (side === 'me' && ch.aim && ch.aim.id) st = '<span class="think">考虑中</span>';
     else if (side === 'op' && ch.locked && v.phase !== 'end' && v.phase !== 'result') st = '<span class="ok">✓</span>';
     else if (v.phase === 'draw' && (side === 'op' ? ch.drawing : ch.offer.length)) st = '<span class="think">抽卡中</span>';
-    const inner = `${face(ch.cid)}<span><b>${esc(R(ch.cid).name)}</b><span class="sq-meta"><span>${SEAT[ch.seat]} 路 · ${esc(R(ch.cid).skill.name)}</span>${st}</span></span>`;
+    const inner = `${face(ch.cid)}<span><b>${esc(R(ch.cid).name)}</b><span class="sq-meta"><span>${SEAT[ch.seat]} 路 · ${esc(R(ch.cid).skill.name)}</span>${st}</span>${cpHtml(ch)}</span>`;
     const cls = `sq-unit ${side} ${side === 'me' && ch.seat === S.seat && v.phase !== 'end' ? 'cur' : ''}`;
     return side === 'me' ? `<button class="${cls}" data-sq="seat:${ch.seat}" aria-label="切换到队员 ${SEAT[ch.seat]}">${inner}</button>` : `<div class="${cls}">${inner}</div>`;
   }
@@ -828,7 +1046,7 @@
       dots.push(`<span class="dot ${z ? (z.win === 'me' ? 'win' : z.win === 'op' ? 'loss' : 'tie') : ''}">${z ? (z.win === 'me' ? '胜' : z.win === 'op' ? '负' : '平') : r}</span>`);
     }
     const clock = C.src === 'net' && v.phase !== 'end' ? '<div class="clock" id="clock"><b>0:00</b><span class="bar"><i></i></span></div>' : `<span class="sq-free">${v.phase === 'end' ? '本场结束' : '人机练习 · 不限时'}</span>`;
-    return `<header class="sq-hud">${side('me')}<div class="sq-center"><div class="sq-round">ROUND ${Math.min(v.round, v.rounds)} / ${v.rounds}</div><div class="sq-phase">${esc(D.PHASE_NAMES[v.phase] || '')}</div>${clock}<div class="dots">${dots.join('')}</div></div>${side('op')}</header>`;
+    return `<header class="sq-hud">${side('me')}<div class="sq-center"><div class="sq-round">${C.room && C.room.ko ? esc(C.room.ko) + ' · ' : ''}ROUND ${Math.min(v.round, v.rounds)} / ${v.rounds}</div><button class="sq-logbtn" data-sq="log" aria-haspopup="dialog">出牌记录</button><div class="sq-phase">${esc(D.PHASE_NAMES[v.phase] || '')}</div>${clock}<div class="dots">${dots.join('')}</div></div>${side('op')}</header>`;
   }
   function noticeHtml() {
     const C = A.C;
@@ -849,6 +1067,7 @@
     else if (v.phase === 'defense') tip = incoming(v).length ? (mine ? '红线是打向本队的攻击：选防御牌，点要守住的那一路' : '等待队员部署防御…') : v.me.status.length ? '对手本轮没有出手 · 可以部署对口防御清除持续效果' : '对手本轮没有出手';
     else if (v.phase === 'result') tip = '本轮结算完成';
     else tip = '本场结束';
+    if (S.playing && S.cap) return `<div class="sq-callout"><span class="cap ${S.cap.side}">${S.cap.html}<small>点场地或「跳过演出」可跳过</small></span></div>`;
     const who = ch ? `${canAct(S.seat) ? '操作' : '查看'} · 队员 ${SEAT[S.seat]} ${R(ch.cid).name}` : '';
     return `<div class="sq-callout"><span>${esc(tip)}</span>${who && v.phase !== 'end' && v.phase !== 'result' ? `<span class="who">${esc(who)}</span>` : ''}</div>`;
   }
@@ -897,7 +1116,7 @@
         const on = i === S.seat;
         const owner = isLocal() ? '本机操控' : S.you === i ? '本设备' : S.seats[i] ? '队友设备' : '空位 · 本设备代操作';
         const st = seatStatus(v, ch);
-        return `<button class="sq-seat ${on ? 'on' : ''} ${ch.alive ? '' : 'dead'}" role="tab" aria-selected="${on}" data-sq="seat:${i}">${face(ch.cid)}<span><small>队员 ${SEAT[i]} · ${owner}</small><b>${esc(R(ch.cid).name)}</b><span class="st ${st[1]}">${esc(st[0])}</span></span></button>`;
+        return `<button class="sq-seat ${on ? 'on' : ''} ${ch.alive ? '' : 'dead'}" role="tab" aria-selected="${on}" data-sq="seat:${i}">${face(ch.cid)}<span><small>队员 ${SEAT[i]} · ${owner}</small><b>${esc(R(ch.cid).name)}</b><span class="st ${st[1]}">${esc(st[0])}</span>${cpHtml(ch, 'tab')}</span></button>`;
       })
       .join('')}</div>`;
   }
@@ -907,6 +1126,7 @@
     if (!mate || !mate.alive) return '';
     const t = mate.lock && mate.lock.id ? mate.lock.target : mate.aim && mate.aim.id ? mate.aim.target : canAct(mate.seat) ? S.pick[mate.seat].target : -1;
     if (t !== target || !(mate.lock && mate.lock.id) && !(mate.aim && mate.aim.id) && !S.pick[mate.seat].id) return '';
+    if (target === noFocus(v)) return ' · <span class="nf">上一轮已集火这名对手：本轮两人不能再同打，换一路或只留一人打他</span>';
     const flood = [v.me.chars[seat], mate].some((c) => D.skillOf(c) === 'flood');
     return ` · <span class="fo">与队友从同一路集火：第二击 +${flood ? 2 : D.FOCUS}${flood ? '（洪流）' : ''}</span>`;
   }
@@ -922,10 +1142,10 @@
   }
   function drawBody(v, ch) {
     const p = S.pick[ch.seat];
-    const hand = (arr, label) => `<div class="sq-hand"><small>${label} ${arr.length}/${D.HAND_MAX}</small><div class="cards mini">${arr.map((c) => cardHtml(c, { mini: true, hint: v.hint, fresh: S.fresh.has(c.id), attr: `data-sq="card:${c.id}"` })).join('') || '<span class="empty">空</span>'}</div></div>`;
+    const hand = (arr, label, hint) => `<div class="sq-hand"><small>${label} ${arr.length}/${D.HAND_MAX}</small><div class="cards mini">${arr.map((c) => cardHtml(c, { mini: true, hint, fresh: S.fresh.has(c.id), attr: `data-sq="card:${c.id}"` })).join('') || '<span class="empty">空</span>'}</div></div>`;
     const c = byId(ch.offer, p.id);
     const summary = c ? `收下 <b>${esc(nameOf(c.k))}</b>（${D.rarity(c.k)} · ${isAtk(c.k) ? '攻击' : '防御'}）` : '在场地上翻开的 3 张候选里点一张';
-    return `<div class="sq-ask"><b>${esc(R(ch.cid).name)} · 抽卡三选一</b><span>哪类手牌空了先保底补 1 张 · 每类手牌最多 ${D.HAND_MAX} 张</span></div><div class="sq-hands">${hand(ch.atk, '攻击手牌')}${hand(ch.def, '防御手牌')}</div><div class="sq-actbar">${mclock()}<span class="sq-pick">${summary}</span>${btn('收下这张', 'take', true, !c || !fitsHand(ch, c))}</div>`;
+    return `<div class="sq-ask"><b>${esc(R(ch.cid).name)} · 抽卡三选一</b><span>哪类手牌空了先保底补 1 张 · 每类手牌最多 ${D.HAND_MAX} 张</span></div><div class="sq-hands">${hand(ch.atk, '攻击手牌', v.hint)}${hand(ch.def, '防御手牌', defHint(v))}</div><div class="sq-actbar">${mclock()}<span class="sq-pick">${summary}</span>${btn('收下这张', 'take', true, !c || !fitsHand(ch, c))}</div>`;
   }
   function attackBody(v, ch) {
     const p = S.pick[ch.seat];
@@ -937,17 +1157,39 @@
       if (v.op.walls.some((w) => E.eff(w.k, k) >= 1)) return ['part', '防火墙会缓解'];
       return null;
     };
-    const cards = ch.atk.map((c) => cardHtml(c, { sel: p.id === c.id, hint: v.hint, fresh: S.fresh.has(c.id), attr: `data-sq="card:${c.id}"`, badge: badge(c.k) })).join('');
+    // 算力不够的牌置灰、点不了；上一轮刚集火过的那名对手，队友已锁定打他时本轮你不能再打
+    const short = (k) => hasCp(ch) && costOf(k) > ch.cp;
+    const cards = ch.atk.map((c) => cardHtml(c, { sel: p.id === c.id, hint: v.hint, fresh: S.fresh.has(c.id), attr: `data-sq="card:${c.id}"`, disabled: short(c.k), short: short(c.k), badge: short(c.k) ? ['bad', `算力不足 · 要 ${costOf(c.k)} 点`] : badge(c.k) })).join('');
+    const mate = v.me.chars[1 - ch.seat];
+    const ban = noFocus(v);
+    const mateLock = (t) => !!(mate && mate.alive && mate.lock && mate.lock.id && mate.lock.target === t && mate.lock.style !== 'lateral');
+    const mateMay = (t) => !!(mate && mate.alive && !mateLock(t) && ((mate.aim && mate.aim.id && mate.aim.target === t) || (canAct(mate.seat) && S.pick[mate.seat] && S.pick[mate.seat].id && S.pick[mate.seat].target === t)));
+    const nfNote = (t) => (t !== ban ? '' : mateLock(t) ? '上一轮已集火：队友已锁定这一路，本轮你不能再打' : mateMay(t) ? '上一轮已集火：本轮两人只能有一人打这一路' : '上一轮已集火：本轮两人不能再同打这一路');
     const tg = v.op.chars
-      .map((o) => `<button class="sq-tgt ${p.target === o.seat ? 'on' : ''}" data-sq="tgt:${o.seat}">${face(o.cid)}<span><b>突破口 · 对手 ${SEAT[o.seat]} 路 · ${esc(R(o.cid).name)}</b><small>${o.active.length ? `持续防御：${esc(o.active.map((z) => nameOf(z.k)).join('、'))}` : '从这一路打向对方服务器'}${esc(intelLine(v, o.seat))}</small></span></button>`)
+      .map((o) => `<button class="sq-tgt ${p.target === o.seat ? 'on' : ''} ${o.seat === ban ? 'nf' : ''}" data-sq="tgt:${o.seat}" ${o.seat === ban && mateLock(o.seat) ? 'disabled' : ''}>${face(o.cid)}<span><b>突破口 · 对手 ${SEAT[o.seat]} 路 · ${esc(R(o.cid).name)}</b><small>${o.active.length ? `持续防御：${esc(o.active.map((z) => nameOf(z.k)).join('、'))}` : '从这一路打向对方服务器'}${esc(intelLine(v, o.seat))}</small>${nfNote(o.seat) ? `<em class="nf">${nfNote(o.seat)}</em>` : ''}</span></button>`)
       .join('');
     const card = byId(ch.atk, p.id);
     const d = card ? CARDS[card.k] : null;
-    const summary = card ? `<b>${esc(nameOf(card.k))}</b>（伤害 ${d.power}${d.linger ? ` · 命中后留下「${esc(d.linger.name)}」` : ''}）→ ${lane ? `从<b>对手 ${SEAT[lane.seat]} 路 · ${esc(R(lane.cid).name)}</b>突破` : '请选择突破口'}${focusNote(v, ch.seat, p.target)}` : '先选一张攻击牌，再选从哪一路突破';
+    let st = atkStyle(p);
+    if (card && hasCp(ch) && costOf(card.k, st) > ch.cp) st = 'direct';
+    const lateral = st === 'lateral';
+    const cost = card ? costOf(card.k, st) : 0;
+    const styleBar = card && HAS_STYLES
+      ? `<div class="sq-style" role="radiogroup" aria-label="攻击方式">${ATK_KEYS.map((key) => D.STYLES[key])
+          .map((y) => {
+            const no = hasCp(ch) && costOf(card.k, y.key) > ch.cp;
+            return `<button role="radio" aria-checked="${st === y.key}" class="${st === y.key ? 'on' : ''}" data-sq="style:${y.key}" ${no ? 'disabled' : ''} title="${esc(y.desc || '')}"><b>${esc(y.name)}</b><small>${y.extra ? `+${y.extra} 算力` : '不加算力'}${no ? ' · 不够' : ''}</small></button>`;
+          })
+          .join('')}</div>`
+      : '';
+    const aimTxt = lateral ? `<b>同时打对手两路</b>（每路伤害 ${Math.max(1, d.power - 1)}，不参与集火）` : lane ? `从<b>对手 ${SEAT[lane.seat]} 路 · ${esc(R(lane.cid).name)}</b>突破` : '请选择突破口';
+    const summary = card ? `<b>${esc(nameOf(card.k))}</b>（${st !== 'direct' ? esc(styleName(st)) + ' · ' : ''}伤害 ${d.power}${ch.boost ? ' · 权限提升 +1' : ''}${hasCp(ch) ? ` · 消耗 ${cost} 点算力，剩 ${Math.max(0, ch.cp - cost)} 点` : ''}${d.linger ? ` · 命中后留下「${esc(d.linger.name)}」` : ''}）→ ${aimTxt}${lateral ? '' : focusNote(v, ch.seat, p.target)}` : '先选一张攻击牌，再选从哪一路突破';
     const notes = [];
+    if (hasCp(ch)) notes.push(`算力 ${ch.cp}/${cpMax()}：攻击牌消耗的算力等于它的伤害${HAS_STYLES ? '，隐蔽渗透、横向移动另加 1 点' : ''}，每轮开始补 ${D.CP_GAIN || 2} 点`);
+    if (ban >= 0 && v.op.chars[ban]) notes.push(`上一轮你们集火了对手 ${SEAT[ban]} 路：本轮两人不能再一起打他，只打一人可以`);
     if (D.skillOf(ch) === 'stealth') notes.push('潜入：只有对口的完全防御才挡得住你的攻击');
     if (wallOf(v, 'op')) notes.push('对方服务器前立着防火墙：部分攻击会被缓解');
-    return `<div class="sq-ask"><b>${esc(R(ch.cid).name)} · 选择攻击</b><span>伤害打在对方服务器上 · 两人从同一路突破为集火</span></div><div class="sq-play"><div class="cards ${dealCls(v, ch.seat)}">${cards || '<span class="empty">没有攻击牌</span>'}</div><div class="sq-side2"><div class="sq-tgts" role="group" aria-label="突破口">${tg}</div><div class="sq-actbar">${mclock()}${notes.map((n) => `<span class="sq-pick">${esc(n)}</span>`).join('')}<span class="sq-pick">${summary}</span>${btn('本轮不攻击', 'pass')}${btn('确认出牌', 'lock', true, !(card && lane && lane.alive))}</div></div></div>`;
+    return `<div class="sq-ask"><b>${esc(R(ch.cid).name)} · 选择攻击</b><span>伤害打在对方服务器上 · 两人从同一路突破为集火</span></div><div class="sq-play"><div class="cards ${dealCls(v, ch.seat)}">${cards || '<span class="empty">没有攻击牌</span>'}</div><div class="sq-side2">${styleBar}${lateral ? '<p class="sq-latnote">横向移动：对手两路都打，不用选突破口</p>' : `<div class="sq-tgts" role="group" aria-label="突破口">${tg}</div>`}${fnStrip(v, ch)}<div class="sq-actbar">${mclock()}${notes.map((n) => `<span class="sq-pick">${esc(n)}</span>`).join('')}<span class="sq-pick">${summary}</span>${btn('本轮不攻击', 'pass')}${btn('确认出牌', 'lock', true, !(card && (lateral || (lane && lane.alive))))}</div></div></div>`;
   }
   function defenseBody(v, ch) {
     const p = S.pick[ch.seat];
@@ -959,21 +1201,23 @@
     const onT = inc.filter((x) => wallSel || x.to === p.target);
     const cures = (k) => v.me.status.some((z) => E.eff(k, z.k) === 2);
     const badge = (k) => {
-      if (!v.hint) return null;
+      if (!defHint(v)) return null;
       const hits = inc.filter((x) => CARDS[k].stand || x.to === p.target);
-      const e = hits.length ? Math.max(...hits.map((x) => E.eff(k, x.k))) : 0;
+      const seen = hits.filter(known);
+      const e = seen.length ? Math.max(...seen.map((x) => E.eff(k, x.k))) : 0;
       if (e === 2) return ['full', '完全防御'];
       if (e === 1) return ['part', CARDS[k].stand ? '防火墙缓解' : '部分缓解'];
       if (cures(k)) return ['full', '清除持续效果'];
+      if (hits.length && !seen.length) return ['unk', '来袭未知'];
       return hits.length ? ['none', '不对口'] : null;
     };
-    let cards = ch.def.map((c) => cardHtml(c, { sel: p.id === c.id, hint: v.hint, fresh: S.fresh.has(c.id), attr: `data-sq="card:${c.id}"`, badge: badge(c.k) })).join('');
+    let cards = ch.def.map((c) => cardHtml(c, { sel: p.id === c.id, hint: defHint(v), fresh: S.fresh.has(c.id), attr: `data-sq="card:${c.id}"`, badge: badge(c.k) })).join('');
     if (D.skillOf(ch) === 'off' && ch.off && inc.length) cards += offCardHtml(p.id === 'off');
     const tg = inc.length
       ? v.me.chars
           .map((m) => {
             const hits = inc.filter((x) => x.to === m.seat);
-            return `<button class="sq-tgt me ${p.target === m.seat ? 'on' : ''}" data-sq="prot:${m.seat}" ${m.alive ? '' : 'disabled'}>${face(m.cid)}<span><b>守住 ${SEAT[m.seat]} 路 · ${esc(R(m.cid).name)}${m.seat === ch.seat ? '（自己）' : ''}</b><small>${hits.length ? '来袭：' + esc(hits.map((x) => `${nameOf(x.k)}（${CARDS[x.k].power}）`).join('、')) : '这一路没有来袭'}</small></span></button>`;
+            return `<button class="sq-tgt me ${p.target === m.seat ? 'on' : ''}" data-sq="prot:${m.seat}" ${m.alive ? '' : 'disabled'}>${face(m.cid)}<span><b>守住 ${SEAT[m.seat]} 路 · ${esc(R(m.cid).name)}${m.seat === ch.seat ? '（自己）' : ''}</b><small>${hits.length ? '来袭：' + esc(hits.map((x) => (known(x) ? `${nameOf(x.k)}（${CARDS[x.k].power}）` : '未知攻击（隐蔽渗透）')).join('、')) : '这一路没有来袭'}</small></span></button>`;
           })
           .join('')
       : '';
@@ -984,16 +1228,18 @@
     else if (sk === 'off' && ch.off && inc.length) notes.push('紧急断网：每场一次，本轮打向这一路的攻击全部无效');
     if (wallSel) notes.push('防火墙立在服务器前，两路都护住，本轮和下一轮都在（只能缓解）');
     if (v.me.status.length) notes.push(`服务器上有${v.me.status.map((z) => `「${z.name}」`).join('')}：部署对口的防御牌即可清除`);
+    if (v.me.seeAll) notes.push(`威胁情报已生效：本轮看得到对方隐蔽渗透的牌${defHint(v) ? '，防御牌也标出克制关系' : ''}`);
+    (v.me.traps || []).forEach((t) => notes.push(`蜜罐守在 ${SEAT[t.lane]} 路：打进这一路的第一次攻击伤害 −1`));
     let summary = inc.length ? '先选一张防御牌，再选要守住哪一路' : '选一张对口的防御牌，清除服务器上的持续效果';
     if (p.id) {
       const name = p.id === 'off' ? '紧急断网' : nameOf((sel || {}).k || '');
       const t = v.me.chars[p.target];
-      const ks = [...new Set(onT.map((x) => x.k))];
-      const eff = sel && v.hint && ks.length ? `（${ks.map((k) => `对${nameOf(k)}：${['不对口', '部分缓解', '完全防御'][E.eff(sel.k, k)]}`).join('；')}）` : '';
+      const ks = [...new Set(onT.filter(known).map((x) => x.k))];
+      const eff = sel && defHint(v) && ks.length ? `（${ks.map((k) => `对${nameOf(k)}：${['不对口', '部分缓解', '完全防御'][E.eff(sel.k, k)]}`).join('；')}）` : '';
       summary = `部署 <b>${esc(name)}</b> → ${wallSel ? '<b>服务器前 · 两路</b>' : !inc.length ? '<b>本队服务器</b>' : t ? `<b>${SEAT[t.seat]} 路 · ${esc(R(t.cid).name)}</b>` : '请选择要守住哪一路'}${esc(eff)}`;
     }
     const can = !!p.id && !!v.me.chars[p.target] && v.me.chars[p.target].alive;
-    return `<div class="sq-ask"><b>${esc(R(ch.cid).name)} · 部署防御</b><span>${v.hint ? '卡面角标：这张牌对这一路来袭攻击的效果' : '正式比赛不提示克制关系，全靠攻防知识判断'}</span></div><div class="sq-play"><div class="cards ${dealCls(v, ch.seat)}">${cards || '<span class="empty">没有防御牌</span>'}</div><div class="sq-side2">${tg ? `<div class="sq-tgts" role="group" aria-label="守住哪一路">${tg}</div>` : ''}<div class="sq-actbar">${mclock()}${notes.map((n) => `<span class="sq-pick">${esc(n)}</span>`).join('')}<span class="sq-pick">${summary}</span>${btn('不部署', 'pass')}${btn('部署防御', 'lock', true, !can)}</div></div></div>`;
+    return `<div class="sq-ask"><b>${esc(R(ch.cid).name)} · 部署防御</b><span>${defHint(v) ? '卡面角标：这张牌对这一路来袭攻击的效果' : '本场不提示防御牌的克制关系，全靠攻防知识判断'}</span></div><div class="sq-play"><div class="cards ${dealCls(v, ch.seat)}">${cards || '<span class="empty">没有防御牌</span>'}</div><div class="sq-side2">${tg ? `<div class="sq-tgts" role="group" aria-label="守住哪一路">${tg}</div>` : ''}${fnStrip(v, ch)}<div class="sq-actbar">${mclock()}${notes.map((n) => `<span class="sq-pick">${esc(n)}</span>`).join('')}<span class="sq-pick">${summary}</span>${btn('不部署', 'pass')}${btn('部署防御', 'lock', true, !can)}</div></div></div>`;
   }
   function evHtml(v, e) {
     const from = v[e.from.side].chars[e.from.seat];
@@ -1002,6 +1248,9 @@
     const tag = (side, seat) => `${side === 'me' ? '队员' : isLocal() ? '陪练' : '对手'} ${SEAT[seat]}`;
     const my = mine ? e.lost : -e.lost + (e.kind === 'block' || e.kind === 'active' ? 1 : 0);
     const ds = [e.desc];
+    if (STYLE_TAG[e.style]) ds.push(styleName(e.style));
+    if (e.boost) ds.push(`权限提升 +${e.boost}`);
+    if (e.trap) ds.push('蜜罐诱捕 −1');
     if (e.def && e.kind !== 'hit' && !e.def.wall) ds.push(`防御：${nameOf(e.def.k)}${e.def.wing ? '（龙翼守护）' : ''}`);
     if (e.wrong) ds.push(`部署的是「${nameOf(e.wrong.k)}」`);
     if (e.focus) ds.push(`集火 +${e.focus}`);
@@ -1013,7 +1262,7 @@
   function tickHtml(v, t) {
     const mine = t.side === 'me'; // 发作在本队服务器上：对本队不利
     const whose = mine ? '本队' : isLocal() ? '陪练' : '对手';
-    const ds = t.cure ? `被「${nameOf(t.cure)}」清除` : `发作 · 服务器 −${t.lost}${t.left ? ` · 还剩 ${t.left} 轮` : ' · 已结束'}${t.down ? ' · 服务器宕机' : ''}`;
+    const ds = t.cure ? `被「${esc(cureName(t.cure))}」清除` : `发作 · 服务器 −${t.lost}${t.left ? ` · 还剩 ${t.left} 轮` : ' · 已结束'}${t.down ? ' · 服务器宕机' : ''}`;
     return `<div class="sq-ev ${t.cure ? 'cure' : 'tick'} ${mine ? 'theirs' : 'mine'}"><span class="ln">${whose}服务器上的「${esc(t.name)}」</span><span class="pt">${t.cure ? '清除' : sign(mine ? -t.lost : t.lost)}</span><span class="ds">${esc(ds)}</span></div>`;
   }
   function resultBody(v) {
@@ -1035,7 +1284,7 @@
     const title = f.win === 'me' ? '胜利 · VICTORY' : f.win === 'op' ? '失利 · DEFEAT' : '平局 · DRAW';
     const both = f.hp[0] <= 0 && f.hp[1] <= 0; // 同一轮双方服务器一起宕机
     const by = { down: f.win === 'me' ? '对手服务器宕机' : '己方服务器宕机', hp: `打满 ${v.rounds} 轮，比服务器剩余血量`, score: both ? '双方服务器同时宕机，比积分' : '服务器剩余血量相同，比积分', tie: both ? '双方服务器同时宕机，积分也相同' : '服务器剩余血量和积分都相同' }[f.by] || '';
-    const note = isLocal() ? '人机练习 · 不计成绩' : v.mode === 'formal' ? `正式比赛 · 胜方 +3 已计入排行` : '试玩 · 不计成绩';
+    const note = isLocal() ? '人机练习 · 不计成绩' : A.C.room && A.C.room.ko ? `淘汰赛 · ${A.C.room.ko} · 胜者晋级，不计入积分榜` : v.mode === 'formal' ? `正式比赛 · 胜方 +3 已计入排行` : '试玩 · 不计成绩';
     const acts = isLocal() ? `${btn('再来一局', 'again', true)}<button class="btn" data-act="home">返回首页</button>` : '<button class="btn primary" data-act="leave">返回大厅</button>';
     return `<div class="sq-final ${cls}"><h2>${title}</h2><p class="sub" style="margin:0">${esc(f.win === 'tie' ? by : `判定：${by}`)} · ${esc(note)}</p><div class="stats"><div><b>${sign(f.total[0])} : ${sign(f.total[1])}</b><span>总积分（含胜场奖励 ${f.bonus[0] || f.bonus[1] ? '+3' : '0'}）</span></div><div><b>${f.hp[0]} : ${f.hp[1]}</b><span>服务器剩余血量</span></div><div><b>${f.dmg[0]} : ${f.dmg[1]}</b><span>造成伤害</span></div><div><b>${f.defOk[0]} : ${f.defOk[1]}</b><span>成功防御</span></div><div><b>${f.cured[0]} : ${f.cured[1]}</b><span>清除持续效果</span></div></div><div class="actions" style="justify-content:center">${acts}</div></div>`;
   }
@@ -1047,7 +1296,7 @@
     else if (!ch) body = '';
     else if (!canAct(ch.seat)) {
       const hand = v.phase === 'attack' ? ch.atk : v.phase === 'defense' ? ch.def : ch.atk.concat(ch.def);
-      body = `<div class="sq-wait">这名队员由<b>队友的设备</b>操作。队友的${v.phase === 'draw' ? '候选牌（场地上）和' : ''}手牌对你可见，方便商量：</div><div class="cards" style="margin-top:10px">${hand.map((c) => cardHtml(c, { disabled: true, hint: v.hint })).join('') || '<span class="empty">没有可用的牌</span>'}</div>`;
+      body = `<div class="sq-wait">这名队员由<b>队友的设备</b>操作。队友的${v.phase === 'draw' ? '候选牌（场地上）和' : ''}手牌对你可见，方便商量：</div><div class="cards" style="margin-top:10px">${hand.map((c) => cardHtml(c, { disabled: true, hint: isAtk(c.k) ? v.hint : defHint(v) })).join('') || '<span class="empty">没有可用的牌</span>'}</div>`;
     } else if (ch.lock || S.pending[v.seq + ':' + ch.seat]) body = `<div class="sq-wait">✓ <b>${esc(R(ch.cid).name)}</b> ${esc(seatStatus(v, ch)[0])}。等待其他队员…</div>`;
     else if (v.phase === 'draw') body = drawBody(v, ch);
     else if (v.phase === 'attack') body = attackBody(v, ch);
@@ -1074,6 +1323,10 @@
     return `<div class="explain">${face('sun')}<div><div class="who">知识讲解 · 暖阳学者</div>${head ? `<div class="eh">${head}</div>` : ''}<p>${body}</p>${refs && refs.length ? `<div class="refs">${refs.map((r) => `<span>${esc(r)}</span>`).join('')}</div>` : ''}</div></div>`;
   }
   function explainCard(k, v) {
+    if (k && k.startsWith('fn:')) {
+      const f = D.FUNCS && D.FUNCS[k.slice(3)];
+      if (f) return explain(`<b>${esc(f.name)}</b><span>${esc(f.id)} · 功能牌 · ${esc(f.en || '')}</span>`, `${esc(f.desc)}<br><span class="k">怎么用：</span>${f.phase === 'attack' ? '攻击阶段' : '防御阶段'}、锁定出牌之前使用，花 ${f.cost} 点算力，立即生效；一轮可以出多张。`, (f.src || []).map((x) => x.name));
+    }
     if (k === 'off') return explain('<b>紧急断网</b><span>SYS-00 · 专属技能</span>', `切断这一路的网络：本轮打向这一路的攻击全部无效。断网牺牲可用性：本队 −${D.OFF_COST} 分，被断网的队员下一轮不能攻击。每场一次。`);
     const d = CARDS[k];
     if (!d) return tipHtml(v);
@@ -1087,7 +1340,7 @@
     } else {
       const full = d.full.filter(ok);
       const part = d.part.filter(ok);
-      body = esc(d.desc) + (v.hint ? `<br><span class="k">完全防御：</span>${A.names(full) || '—'}${part.length ? `；<span class="k">部分缓解：</span>${A.names(part)}` : ''}` : '') + `<br><span class="k">局限：</span>${esc(d.limit)}`;
+      body = esc(d.desc) + (defHint(v) ? `<br><span class="k">完全防御：</span>${A.names(full) || '—'}${part.length ? `；<span class="k">部分缓解：</span>${A.names(part)}` : ''}` : '') + `<br><span class="k">局限：</span>${esc(d.limit)}`;
       if (d.stand) body += `<br><span class="k">防火墙：</span>部署后在本队服务器前立起一道墙，两路都护住，本轮和下一轮都在；只能缓解，挡不死。`;
       else if (d.dur === 2) body += '<br><span class="k">留守：</span>完全防住一次攻击后，在这一路留守到下一轮，自动挡住同类攻击。';
     }
@@ -1097,7 +1350,7 @@
     const tips = {
       draw: '每轮开始先补牌：哪类手牌空了先保底补 1 张，再翻开 3 张候选牌三选一。看边框认稀有度：SSR 金、SR 紫、R 银，出率约 10% / 35% / 55%；攻击越稀有伤害越高，防御越稀有覆盖面越广。第 3 轮的攻击候选必有一张 SSR。',
       attack: `选一张攻击牌和一个突破口（对手的一名队员）。伤害打在对方服务器上；两名队员从同一路突破是「集火」：第二击伤害 +${D.FOCUS}。勒索软件、供应链投毒、DDoS 完整命中后还会留在对方服务器上持续扣血。点卡牌可以看原理和真实案例。`,
-      defense: v.hint ? '防御牌守的是一路：选来袭攻击走的那一路。完全防御：攻击无效、本队 +1；部分缓解：伤害减 1；用错一样消耗手牌。Web 应用防火墙会在服务器前立起一道墙，两路都护住、持续两轮。' : '正式比赛不提示克制关系（队里有暖阳学者除外）。完全防御 +1，部分缓解伤害减 1；防火墙护住两路、持续两轮，只能缓解。',
+      defense: defHint(v) ? '防御牌守的是一路：选来袭攻击走的那一路。完全防御：攻击无效、本队 +1；部分缓解：伤害减 1；用错一样消耗手牌。Web 应用防火墙会在服务器前立起一道墙，两路都护住、持续两轮。' : '正式比赛不提示克制关系（队里有暖阳学者除外）。完全防御 +1，部分缓解伤害减 1；防火墙护住两路、持续两轮，只能缓解。',
       result: '左边是本轮每一次攻击和持续效果的结果。服务器血量归零就宕机，本场直接判负。',
       end: '赛后所有克制关系都会显示，点一下手牌里的卡就能复盘。',
     };
@@ -1110,6 +1363,50 @@
     return `<div>${S.focus ? explainCard(S.focus, v) : tipHtml(v)}</div>${intelHtml}<div class="panel"><h3>战报</h3>${log.length ? `<ul class="sq-log">${log.map((e) => `<li>${esc(e.txt)}</li>`).join('')}</ul>` : '<p class="empty">暂无</p>'}</div><details class="panel"><summary>2V2 规则速览</summary><ol class="sq-rules"><li><b>组队</b>：每队两名队员，各操控一名角色、各有一手牌，共同守护本队服务器；服务器血量是两人防线值之和。</li><li><b>抽卡</b>：从第 2 轮起，每轮先保底补牌，再翻开 3 张候选牌三选一（SSR / SR / R）；每类手牌最多 ${D.HAND_MAX} 张。</li><li><b>攻击</b>：每人每轮最多出一张攻击牌，选对手一名队员作为突破口，伤害打在对方服务器上；两人从同一路突破为集火，第二击 +${D.FOCUS}。</li><li><b>防御</b>：攻击揭晓后部署，守住自己或队友那一路；完全防御 +1，部分缓解伤害 −1。Web 应用防火墙立在服务器前，两路都护住、持续两轮。</li><li><b>持续效果</b>：勒索软件、供应链投毒、DDoS 完整命中后留在服务器上，之后每轮扣血；部署对口的防御牌即可清除。</li><li><b>胜负</b>：服务器宕机直接判负；打满 ${v.rounds} 轮比服务器剩余血量，再比积分。造成的伤害记给攻击方；正式比赛胜方再 +3。</li></ol></details>`;
   }
 
+
+  /* ================= 出牌记录：按轮查看对手 / 本队打出的攻击牌和功能牌 ================= */
+  const KIND_TXT = { block: '完全防御', active: '持续防御挡下', mitigate: '部分缓解', off: '断网 · 攻击无效', hit: '命中' };
+  // 已结算的轮次用引擎给的 history[].atk；旧引擎没有这个字段时，用本机看到的结算结果补上
+  function noteResult(v) {
+    if (S.logGame !== v.id) {
+      S.logGame = v.id;
+      S.atkLog = {};
+    }
+    if (!v.result) return;
+    S.atkLog[v.result.round] = v.result.ev.map((e) => ({ from: e.from.side, seat: e.from.seat, to: e.to.seat, k: e.card.k, style: e.style, kind: e.kind, lost: e.lost }));
+  }
+  function logRounds(v) {
+    const rounds = (v.history || []).map((h) => ({ r: h.r, atk: h.atk || (S.atkLog || {})[h.r] || null, fn: h.fn || [], done: true }));
+    if (v.phase === 'defense' && v.reveal && !rounds.some((z) => z.r === v.reveal.round)) rounds.push({ r: v.reveal.round, atk: v.reveal.atk.map((x) => Object.assign({}, x)), fn: [], done: false });
+    return rounds.sort((a, b) => b.r - a.r);
+  }
+  function logItem(v, x) {
+    const foe = isLocal() ? '陪练' : '对手';
+    const att = `${x.from === 'me' ? '本队' : foe} ${SEAT[x.seat]}`;
+    const tgt = `${x.from === 'me' ? foe : '本队'}${x.both ? '两路' : ` ${SEAT[x.to]} 路`}`;
+    const one = (z) => (z.kind ? KIND_TXT[z.kind] + (z.lost ? ` · 服务器 −${z.lost}` : '') : '等待防御结算');
+    const out = x.both && x.parts.length > 1 && x.kind ? x.parts.map((z) => `${SEAT[z.to]} 路：${one(z)}`).join('；') : one(x);
+    const cls = x.both && x.parts.some((z) => z.kind === 'hit') ? 'hit' : x.kind || 'wait';
+    const card = known(x) ? cardHtml({ k: x.k, id: '' }, { mini: true, sel: S.logCard === x.k, attr: `data-sq="logcard:${x.k}"` }) : unknownCard(true);
+    return `<div class="lp-it ${cls}">${card}<span class="lp-tx"><b>${esc(att)} → ${esc(tgt)}</b>${STYLE_TAG[x.style] ? `<i class="st">${esc(styleName(x.style))}</i>` : ''}<small>${esc(out)}</small></span></div>`;
+  }
+  function logHtml(v) {
+    const side = S.logSide || 'op';
+    const foe = isLocal() ? '陪练' : '对手';
+    const rounds = logRounds(v);
+    const fnName = (k) => (D.FUNCS && D.FUNCS[k] ? D.FUNCS[k].name : k);
+    let body = '';
+    rounds.forEach((z) => {
+      const atk = z.atk ? mergeLateral(z.atk.filter((x) => x.from === side)) : null;
+      const fn = z.fn.filter((f) => f.from === side);
+      const items = atk === null ? '<p class="lp-none">这一轮的出牌没有记录（旧版本对局）</p>' : atk.length ? atk.map((x) => logItem(v, x)).join('') : '<p class="lp-none">没有出攻击牌</p>';
+      const fns = fn.length ? `<div class="lp-fn">功能牌：${fn.map((f) => `<i>${esc(fnName(f.k))}${f.target >= 0 && D.FUNCS && D.FUNCS[f.k] ? ` → ${(D.FUNCS[f.k].target === 'me') === (f.from === 'me') ? '本队' : foe} ${SEAT[f.target] || ''}${D.FUNCS[f.k].target === 'me' ? ' 路' : ''}` : ''}</i>`).join('')}</div>` : '';
+      body += `<section class="lp-r"><h4>第 ${z.r} 轮${z.done ? '' : ' · 进行中'}</h4><div class="lp-list">${items}</div>${fns}</section>`;
+    });
+    if (!body) body = `<p class="lp-none">${v.phase === 'attack' && v.round === 1 ? '第 1 轮还没开打：双方攻击牌在防御阶段揭晓后出现在这里' : '还没有出牌记录'}</p>`;
+    const detail = S.logCard ? explainCard(S.logCard, v) : '<p class="lp-none">点一张牌，看它的说明和攻防知识</p>';
+    return `<div class="sq-logp" role="dialog" aria-modal="true" aria-label="出牌记录"><button class="lp-back" data-sq="logx" aria-label="关闭出牌记录" tabindex="-1"></button><div class="lp-box"><div class="lp-head"><b>出牌记录</b><div class="lp-tabs" role="tablist"><button role="tab" aria-selected="${side === 'op'}" class="${side === 'op' ? 'on' : ''}" data-sq="logside:op">${foe}出牌</button><button role="tab" aria-selected="${side === 'me'}" class="${side === 'me' ? 'on' : ''}" data-sq="logside:me">本队出牌</button></div><button class="lp-x" data-sq="logx" aria-label="关闭">×</button></div><div class="lp-body">${body}</div><div class="lp-detail">${detail}</div></div></div>`;
+  }
   function renderGame() {
     const C = A.C;
     const v = C.view;
@@ -1117,7 +1414,11 @@
     ensureField();
     chooseSeat(v);
     if (!S.playing) S.beams = beamsOf(v);
-    A.app.innerHTML = `<div class="sq-game">${hudHtml(v)}<section class="sq-arena ${v.phase === 'draw' ? 'draw' : ''}" aria-label="对战场地">${noticeHtml()}<div class="sq-fieldslot"></div>${calloutHtml(v)}</section>${dockHtml(v)}<aside class="sq-aside">${asideHtml(v)}</aside></div>`;
+    noteResult(v);
+    const lpb = A.app.querySelector('.sq-logp .lp-body');
+    const lpTop = lpb ? lpb.scrollTop : 0;
+    A.app.innerHTML = `<div class="sq-game">${hudHtml(v)}<section class="sq-arena ${v.phase === 'draw' ? 'draw' : ''}" aria-label="对战场地">${noticeHtml()}<div class="sq-fieldslot"></div>${calloutHtml(v)}</section>${dockHtml(v)}<aside class="sq-aside">${asideHtml(v)}</aside>${S.logOpen ? logHtml(v) : ''}</div>`;
+    if (S.logOpen) A.app.querySelector('.sq-logp .lp-body').scrollTop = lpTop;
     A.app.querySelector('.sq-fieldslot').replaceWith(S.field);
     S.field.querySelector('.sq-ov').innerHTML = ovHtml(v);
     updateCast(v);
@@ -1225,7 +1526,7 @@
     if (!s || !D.BY_ID[cid]) return;
     s.cid = cid;
     const r = R(cid);
-    const st = D.STYLES[r.style];
+    const st = (D.ROLE_STYLES || D.STYLES)[r.style];
     const hue = hueOf(r);
     const box = s.el.querySelector('.sq-sel');
     box.style.setProperty('--hue', hue[1]);
@@ -1312,7 +1613,16 @@
       if (!p.id) return A.toast('先从翻开的 3 张候选牌里点一张', 'err');
       return send(S.seat, { kind: 'draw', id: p.id });
     }
-    if (!p.id || p.target < 0) return A.toast(v.phase === 'attack' ? '先选攻击牌和突破口' : '先选防御牌和要守住的那一路', 'err');
+    const st = v.phase === 'attack' ? atkStyle(p) : 'direct';
+    if (!p.id || (p.target < 0 && st !== 'lateral')) return A.toast(v.phase === 'attack' ? '先选攻击牌和突破口' : '先选防御牌和要守住的那一路', 'err');
+    if (v.phase === 'attack') {
+      const c = byId(ch.atk, p.id);
+      if (c && hasCp(ch) && costOf(c.k, st) > ch.cp) return A.toast(`算力不足：这样出要 ${costOf(c.k, st)} 点，你现在只有 ${ch.cp} 点`, 'err');
+      const mate = v.me.chars[1 - S.seat];
+      if (st !== 'lateral' && p.target === noFocus(v) && mate && mate.lock && mate.lock.id && mate.lock.target === p.target && mate.lock.style !== 'lateral') return A.toast('上一轮你们已经集火过这名对手，本轮不能两人再打同一个人', 'err');
+      const tgt = st === 'lateral' && p.target < 0 ? (v.op.chars.find((o) => o.alive) || { seat: 0 }).seat : p.target;
+      return send(S.seat, HAS_STYLES ? { kind: 'attack', id: p.id, target: tgt, style: st } : { kind: 'attack', id: p.id, target: tgt });
+    }
     send(S.seat, { kind: v.phase, id: p.id, target: p.target });
   }
   function click(act) {
@@ -1320,6 +1630,35 @@
     const C = A.C;
     const v = C.view;
     switch (g) {
+      case 'log':
+        S.logOpen = true;
+        return renderGame();
+      case 'logx':
+        S.logOpen = false;
+        return renderGame();
+      case 'logside':
+        S.logSide = x === 'me' ? 'me' : 'op';
+        S.logCard = '';
+        return renderGame();
+      case 'logcard':
+        S.logCard = S.logCard === x ? '' : x;
+        return renderGame();
+      case 'style': {
+        const p = S.pick[S.seat];
+        if (p && ATK_KEYS.includes(x)) p.style = x;
+        A.SFX.blip();
+        return renderGame();
+      }
+      case 'fn': {
+        const ch = v && v.me.chars[S.seat];
+        const c = ch && byId(ch.fn || [], x);
+        S.fsel = S.fsel === x ? '' : x;
+        if (c) S.focus = 'fn:' + c.k;
+        A.SFX.blip();
+        return renderGame();
+      }
+      case 'fngo':
+        return useFn(+x);
       case 'pick':
         return openSelect(+x, 'net');
       case 'hpick':

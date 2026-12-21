@@ -279,6 +279,17 @@ dialog::backdrop{background:#03060acc;-webkit-backdrop-filter:blur(4px);backdrop
 .toasts{position:fixed;right:16px;bottom:16px;z-index:90;display:grid;gap:8px;max-width:min(380px,calc(100vw - 32px))}
 .toast{background:var(--panel2);border:1px solid var(--line2);border-left:2px solid var(--acc);border-radius:2px;padding:10px 14px;font-size:14px;box-shadow:0 12px 30px #000a;animation:toastIn .3s ease-out}
 .toast.err{border-left-color:var(--atk)}
+.toast.notice{border-left-color:var(--gold,#f5b23d);font-size:15px}.toast.notice b{color:var(--gold,#f5b23d);margin-right:6px}
+/* 全场公告（主持人在后台发布）：大厅顶部常驻一条 */
+.notice{display:flex;align-items:flex-start;gap:10px;margin-top:14px;padding:10px 14px;border:1px solid #f5b23d55;border-radius:2px;background:linear-gradient(90deg,#f5b23d18,#f5b23d06);font-size:14px;line-height:1.5}
+.notice b{flex:none;font:700 11px/20px var(--mono,monospace);letter-spacing:.14em;color:#0a0f15;background:#f5b23d;padding:0 7px;border-radius:2px}
+.notice.warn{border-color:#ff4d6388;background:linear-gradient(90deg,#ff4d631c,#ff4d6306)}.notice.warn b{background:#ff4d63;color:#fff}
+/* 大厅：本队在淘汰赛里的进度 */
+.koline{display:flex;align-items:center;gap:8px;margin:8px 0 4px;padding:7px 10px;border:1px solid var(--line2);border-left:2px solid var(--acc);font-size:13px;line-height:1.5}
+.koline b{flex:none;font:700 11px/18px var(--mono,monospace);letter-spacing:.12em;padding:0 6px;color:#0a0f15;background:var(--acc)}
+.koline.st-out{border-left-color:var(--line2);color:var(--muted)}.koline.st-out b{background:#5d6e82}
+.koline.st-champ{border-color:#f5b23d88;border-left-color:#f5b23d;background:linear-gradient(90deg,#f5b23d1c,transparent)}.koline.st-champ b{background:#f5b23d}
+.koline.st-draw b,.koline.st-ready b{background:#f5b23d}
 @keyframes toastIn{from{transform:translateY(12px);opacity:0}}
 .phasebar{position:fixed;left:0;right:0;top:34%;z-index:60;pointer-events:none;display:flex;justify-content:center;opacity:0}
 .phasebar div{display:grid;justify-items:center;gap:2px;width:100%;padding:14px 70px;background:linear-gradient(90deg,transparent,#2ee6d680,transparent) top/100% 1px no-repeat,linear-gradient(90deg,transparent,#2ee6d680,transparent) bottom/100% 1px no-repeat,linear-gradient(90deg,transparent,#070b11f2 18%,#070b11f2 82%,transparent);color:var(--text)}
@@ -384,7 +395,9 @@ dialog{width:100%;max-width:100%;max-height:100%;height:100%;margin:0;border:0}.
 }
 @media(hover:none){.card:hover:not(:disabled){transform:none}.card:hover:not(:disabled) .cf{background:var(--b)}.card.sel:hover{transform:translateY(-5px)}.card.sel:hover .cf{background:var(--c)}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
-</style><link rel="stylesheet" href="squad.css"></head><body><div class="shell"><header class="top"><div class="brand"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 2.8v5.6c0 4.6-3.1 7.6-7 9-3.9-1.4-7-4.4-7-9V5.8z"/><path d="M12 8.5l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z"/></svg></span><div><div class="wordmark">CYBER ARENA</div><div class="tagl">云盾社 · 网络攻防卡牌 · <span id="brandMode">离线练习</span></div></div></div><div class="topbuttons"><button class="btn ghost small" id="rulesBtn">图鉴与规则</button><button class="btn ghost small" id="soundBtn" aria-pressed="true">音效 开</button><button class="btn ghost small" id="fxBtn" aria-pressed="true">特效 开</button><button class="btn ghost small" id="resumeBtn">示例残局</button><button class="btn ghost small" id="resetBtn">新对局</button></div></header><main id="app"></main><footer class="footer"><span id="netState">离线人机模式</span> · 所有攻击均为虚构的游戏状态 · 角色立绘：抖音号 Mao920_YH_02「AI 娘形象对照图」（网友同人创作，与各模型公司无关）</footer></div>
+</style><link rel="stylesheet" href="squad.css"><!-- 3D 角色层（avatar3d.js）用的模块映射：three.js 放在本站 vendor/ 下，不连外部 CDN -->
+<script type="importmap">{ "imports": { "three": "./vendor/three/build/three.module.min.js" } }</script>
+</head><body><div class="shell"><header class="top"><div class="brand"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 2.8v5.6c0 4.6-3.1 7.6-7 9-3.9-1.4-7-4.4-7-9V5.8z"/><path d="M12 8.5l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z"/></svg></span><div><div class="wordmark">CYBER ARENA</div><div class="tagl">云盾社 · 网络攻防卡牌 · <span id="brandMode">离线练习</span></div></div></div><div class="topbuttons"><button class="btn ghost small" id="rulesBtn">图鉴与规则</button><button class="btn ghost small" id="soundBtn" aria-pressed="true">音效 开</button><button class="btn ghost small" id="fxBtn" aria-pressed="true">特效 开</button><button class="btn ghost small" id="resumeBtn">示例残局</button><button class="btn ghost small" id="resetBtn">新对局</button></div></header><main id="app"></main><footer class="footer"><span id="netState">离线人机模式</span> · 所有攻击均为虚构的游戏状态 · 角色立绘：抖音号 Mao920_YH_02「AI 娘形象对照图」（网友同人创作，与各模型公司无关）</footer></div>
 <dialog id="rules" aria-labelledby="codexTitle"><div class="dhead"><div class="drow"><h2 id="codexTitle">图鉴与规则</h2><button class="btn small" id="closeRules">关闭</button></div><div class="tabs" id="codexTabs" role="tablist"></div></div><div class="dbody" id="ruleContent"></div></dialog>
 <div class="phasebar" id="phasebar" aria-hidden="true"></div>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
@@ -395,6 +408,23 @@ dialog{width:100%;max-width:100%;max-height:100%;height:100%;margin:0;border:0}.
 <script src="card-icons.js"></script>
 <script src="stage3d.js"></script>
 <script src="squad.js"></script>
+<script>
+/* 3D 角色：2V2 的选角和对战场地把角色换成按原画由 AI 生成的 3D 模型（avatar3d.js），模型加载好之前先显示原画立牌。
+   要浏览器支持 WebGL2、不是本地文件打开。地址加 ?2d 只关掉 3D 角色，加 ?nogl 连舞台一起退回 CSS 立牌；
+   手机开了省流量或网络只有 2G 时也不加载。没加载上就照常用立牌 */
+(function () {
+  var q = location.search, net = navigator.connection;
+  if (/[?&]2d\b/.test(q) || /[?&]nogl\b/.test(q) || location.protocol === 'file:' || !window.Stage3D || !window.Stage3D.onStage) return;
+  if (net && (net.saveData || /(^|-)2g$/.test(net.effectiveType || ''))) return;
+  var ok = false;
+  try {
+    var g = document.createElement('canvas').getContext('webgl2');
+    ok = !!g;
+    if (g && g.getExtension('WEBGL_lose_context')) g.getExtension('WEBGL_lose_context').loseContext(); // 只是检测，马上释放
+  } catch (e) {}
+  if (ok) import('./avatar3d.js').catch(function (e) { console.warn('3D 角色层没有加载，继续使用立牌', e); });
+})();
+</script>
 <script>
 (() => {
 'use strict';
@@ -415,7 +445,18 @@ const wsUrl = () => { const u = new URL('ws', location.href); u.protocol = u.pro
 const appBase = () => new URL('./', location.href).href;
 // 挂到答题系统下时用它的账号登录。同域时自动沿用答题系统的登录状态，但只沿用同学身份：
 // ca_sessions.student；旧字段 ca_token 要 ca_user 里的角色是同学才用。主持人、评委和超管的账号在卡牌里手动登录
+// 管理员账号（默认是超级管理员）登录卡牌就是管理台：服务器认出来后发 admin.go，页面转到管理台
 const ACCT_KEY = 'ca.acct';
+// 从管理台点「选手页面」进来（地址带 ?play）：本标签页以选手身份进入，不再因为浏览器里登录着管理员账号而自动转去管理台
+try {
+  const q = new URLSearchParams(location.search);
+  if (q.has('play')) {
+    sessionStorage.setItem('ca.asPlayer', '1');
+    q.delete('play');
+    history.replaceState(null, '', location.pathname + (String(q) ? '?' + q : '') + location.hash);
+  }
+} catch (e) { /* 忽略 */ }
+const asPlayer = () => { try { return !!sessionStorage.getItem('ca.asPlayer'); } catch (e) { return false; } };
 const Acct = {
   shared() {
     try {
@@ -433,8 +474,24 @@ const Acct = {
     const s = this.shared();
     return s && s !== store.get('ca.acctSkip', '') ? s : '';
   },
-  save(token, user) {
-    store.set(ACCT_KEY, token);
+  // 浏览器里登录着的教师账号（超管、主持人、评委）：交给服务器核对是不是管理员，是就转去管理台。
+  // 本页单独登录过，或者本标签页选了以选手身份进入时不带
+  staff() {
+    if (store.get(ACCT_KEY, '') || asPlayer()) return [];
+    try {
+      const all = JSON.parse(localStorage.getItem('ca_sessions') || '{}') || {};
+      const out = [];
+      const add = (t) => { if (typeof t === 'string' && t && !out.includes(t)) out.push(t); };
+      for (const r of ['owner', 'host', 'judge', ...Object.keys(all)]) if (r !== 'student' && all[r]) add(all[r].token);
+      const u = JSON.parse(localStorage.getItem('ca_user') || 'null');
+      if (u && u.role && u.role !== 'student') add(localStorage.getItem('ca_token'));
+      return out.slice(0, 3);
+    } catch (e) {
+      return [];
+    }
+  },
+  save(token, user, own = true) {
+    if (own) store.set(ACCT_KEY, token); // 管理员账号不留作本页的选手登录（own 为 false），只写进答题系统的会话
     store.set('ca.acctSkip', '');
     try {
       // 也写进答题系统的会话：同域时回到答题系统同样是登录状态
@@ -972,11 +1029,12 @@ function toast(msg, kind) {
   if (!msg) return;
   const box = document.getElementById('toasts');
   const el = document.createElement('div');
-  el.className = 'toast' + (kind === 'err' ? ' err' : '');
-  el.textContent = msg;
+  el.className = 'toast' + (kind === 'err' ? ' err' : kind === 'notice' ? ' notice' : '');
+  if (kind === 'notice') el.innerHTML = `<b>公告</b>${esc(msg)}`; // 公告停留久一些，对局中也不容易错过
+  else el.textContent = msg;
   box.appendChild(el);
   while (box.children.length > 4) box.firstChild.remove();
-  setTimeout(() => el.remove(), kind === 'err' ? 5200 : 3800);
+  setTimeout(() => el.remove(), kind === 'err' ? 5200 : kind === 'notice' ? 12000 : 3800);
 }
 
 function tickScores() {
@@ -1008,7 +1066,7 @@ const Net = {
       C.net.status = 'online';
       C.net.fails = 0;
       netState();
-      this.send({ t: 'hello', role: 'team', token: store.get(TOKEN_KEY, ''), acct: Acct.token(), flow: 1 });
+      this.send({ t: 'hello', role: 'team', token: store.get(TOKEN_KEY, ''), acct: Acct.token(), staff: Acct.staff(), flow: 1 });
     };
     // 大厅是完整快照：收到就回确认，服务器按确认节奏推送（外网慢时不积压）
     ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (err) { return; } if (m.t === 'lobby') ws.send('{"t":"ack"}'); onServer(m); };
@@ -1045,6 +1103,15 @@ function onServer(m) {
     case 'acct':
       Acct.save(m.token, m.user); // 答题系统账号登录成功：存起来，下次自动登录
       break;
+    case 'admin.go':
+      // 管理员账号（默认是超级管理员）登录卡牌就是管理台：刚输入的账号存进答题系统的会话，管理台从那里登录
+      if (m.token && m.user) Acct.save(m.token, m.user, false);
+      store.set(ACCT_KEY, '');
+      store.set(TOKEN_KEY, '');
+      C.mode = 'connecting';
+      render();
+      location.replace('admin');
+      break;
     case 'auth':
       C.net.auth = m;
       if (!m.role) store.set(TOKEN_KEY, '');
@@ -1073,6 +1140,12 @@ function onServer(m) {
       if (C.src === 'net') { C.view = null; C.room = null; C.mode = 'lobby'; render(); }
       break;
     case 'toast': toast(m.msg); break;
+    case 'notice':
+      // 主持人发布或撤下全场公告：新公告弹出提示；大厅里的公告栏跟着更新
+      if (C.net.lobby) C.net.lobby.notice = m.notice;
+      if (m.notice) toast(m.notice.text, 'notice');
+      if (C.mode === 'lobby') render();
+      break;
     case 'error': C.ui.pending = 0; Squad.onError(); toast(m.msg, 'err'); if (C.mode === 'game') render(); break;
   }
 }
@@ -1267,7 +1340,7 @@ function clockHtml(v) {
 function statusHtml(v) {
   const r = C.room || {};
   const head = C.src === 'local' ? '人机练习' : v.phase === 'end' || r.status === 'ended' ? '已结束' : r.status === 'aborted' ? '已终止' : r.status === 'paused' ? '已暂停' : '进行中';
-  const label = C.src === 'local' ? `人机练习 · ${poolOfView(v).name}` : v.mode === 'training' ? `${head} · 联机试玩 · 不计分 · ${poolOfView(v).name}` : `${head} · 正式对战 · ${r.stage ? '第 ' + r.stage + ' 场' : '随机匹配'} · 本队第 ${r.matchNo || 1} 场 · ${poolOfView(v).name}`;
+  const label = C.src === 'local' ? `人机练习 · ${poolOfView(v).name}` : v.mode === 'training' ? `${head} · 联机试玩 · 不计分 · ${poolOfView(v).name}` : r.ko ? `${head} · 淘汰赛 · ${r.ko} · 不计入积分榜 · ${poolOfView(v).name}` : `${head} · 正式对战 · ${r.manual ? '手动对阵' : r.stage ? '第 ' + r.stage + ' 场' : '随机匹配'} · 本队第 ${r.matchNo || 1} 场 · ${poolOfView(v).name}`;
   return `<div class="status" id="statusBar"><div class="live ${head !== '进行中' && head !== '人机练习' ? 'off' : ''}">${label}</div>${clockHtml(v)}<div class="round">第 ${v.round} / ${v.rounds} 轮</div></div>`;
 }
 function stepsHtml(v) {
@@ -1407,9 +1480,11 @@ function matrixHtml() {
 function crewHtml() {
   return `<section class="crew"><div class="crewh"><b>AI 助战</b><span>十位角色形象按特点穿插主理攻击、防御和锦囊 · 立绘：${esc(SH.credit)}</span></div><div class="crewl">${KB.CAST_ORDER.map((id) => { const c = KB.CAST[id]; return `<button class="mate" data-act="codex:cast" title="${esc(c.role)}"><span class="av spr holo" style="${art(id, 'face')}"></span><b>${esc(c.role.split(' · ')[0])}</b><small>${esc(leadCount(id))}</small></button>`; }).join('')}</div></section>`;
 }
-function heroHtml() {
+// 当前活动的赛制：大厅设置里有就用大厅的，登录前用服务器在登录消息里带的；都没有时为空
+const fmtNow = () => (C.net.lobby && C.net.lobby.settings && C.net.lobby.settings.format) || (C.net.auth && C.net.auth.fmt) || '';
+function heroHtml(crew = fmtNow() === 'classic') {
   const n = (o) => Object.keys(o).length;
-  return `<section class="hero"><div><p class="kicker">云盾社 · 网络攻防初体验</p><h1>网络攻防<em> · </em>卡牌对战</h1><p>攻击牌和防御牌的克制关系全部来自攻防知识库：哪种防御能完全挡住、哪种只能部分缓解，都标着 MITRE ATT&amp;CK、OWASP 等出处，并配有公开报道过的真实案例。比的是谁更懂攻防。</p><div class="kb"><div><b>${n(KB.ATTACKS)}</b><span>种攻击</span></div><div><b>${n(KB.DEFENSES)}</b><span>种防御</span></div><div><b>${n(KB.TRICKS)}</b><span>种锦囊</span></div><div><b>${KB.SOURCES.length}</b><span>个公开知识库</span></div></div><div class="actions" style="justify-content:flex-start">${btn('打开图鉴', 'codex:atk')}${btn('角色分工', 'codex:cast', false, false, 'ghost')}</div></div>${matrixHtml()}</section>${crewHtml()}`;
+  return `<section class="hero"><div><p class="kicker">云盾社 · 网络攻防初体验</p><h1>网络攻防<em> · </em>卡牌对战</h1><p>攻击牌和防御牌的克制关系全部来自攻防知识库：哪种防御能完全挡住、哪种只能部分缓解，都标着 MITRE ATT&amp;CK、OWASP 等出处，并配有公开报道过的真实案例。比的是谁更懂攻防。</p><div class="kb"><div><b>${n(KB.ATTACKS)}</b><span>种攻击</span></div><div><b>${n(KB.DEFENSES)}</b><span>种防御</span></div><div><b>${n(KB.TRICKS)}</b><span>种锦囊</span></div><div><b>${KB.SOURCES.length}</b><span>个公开知识库</span></div></div><div class="actions" style="justify-content:flex-start">${btn('打开图鉴', 'codex:atk')}${btn('角色分工', 'codex:cast', false, false, 'ghost')}</div></div>${matrixHtml()}</section>${crew ? crewHtml() : ''}`;
 }
 function cfgSelects(cfg, locked, prefix) {
   const dis = locked ? 'disabled' : '';
@@ -1424,7 +1499,7 @@ function renderHome() {
   const cfg = C.ui.homeCfg;
   const pools = E.POOL_KEYS.map((k) => `<option value="${k}" ${C.ui.homePool === k ? 'selected' : ''}>${E.POOLS[k].name}（${E.POOLS[k].normal.length + E.POOLS[k].high.length} 攻 ${E.POOLS[k].def.length} 防）</option>`).join('');
   const foes = E.TACTICS.map((t, i) => `<button class="foe ${C.ui.aiT === i ? 'on' : ''}" data-act="foe:${i}" aria-pressed="${C.ui.aiT === i}" aria-label="陪练：${t.name}"><span class="arch spr holo" style="${art(t.cast, 'bust')}"></span><b>${t.name}</b><small>初始 ${t.init[0]} 攻 ${t.init[1]} 防</small></button>`).join('');
-  app.innerHTML = `${heroHtml()}<div class="panel setup"><div><h2>离线人机练习</h2><p class="sub">不计分、没有倒计时，先熟悉卡牌和知识库。</p><div class="config">${cfgSelects(cfg, false, 'h')}<label>卡池<select id="hp">${pools}</select></label></div>${commander(cfg.t)}</div><div><h3>选择陪练对手</h3><div class="foes">${foes}</div><p class="sub" style="margin-top:10px">陪练固定使用科研资料中心 · 权限管理投入不足，战术按所选类型。</p><p class="sub">${esc(E.POOLS[C.ui.homePool].note)}。</p></div>${C.offline ? '<p class="sub wide">当前是离线文件模式。在电脑上运行 npm start 启动联机服务器，再用浏览器打开服务器地址，就能多人匹配对战。</p>' : ''}<div class="actions wide">${!C.offline && C.net.welcomed ? btn('返回联机大厅', 'toLobby') : ''}${btn('示例残局 · 第 2 轮', 'resume')}${btn('开始练习', 'startAI', true)}</div></div>${Squad.homePanel()}`;
+  app.innerHTML = `${heroHtml(true)}<div class="panel setup"><div><h2>离线人机练习</h2><p class="sub">不计分、没有倒计时，先熟悉卡牌和知识库。</p><div class="config">${cfgSelects(cfg, false, 'h')}<label>卡池<select id="hp">${pools}</select></label></div>${commander(cfg.t)}</div><div><h3>选择陪练对手</h3><div class="foes">${foes}</div><p class="sub" style="margin-top:10px">陪练固定使用科研资料中心 · 权限管理投入不足，战术按所选类型。</p><p class="sub">${esc(E.POOLS[C.ui.homePool].note)}。</p></div>${C.offline ? '<p class="sub wide">当前是离线文件模式。在电脑上运行 npm start 启动联机服务器，再用浏览器打开服务器地址，就能多人匹配对战。</p>' : ''}<div class="actions wide">${!C.offline && C.net.welcomed ? btn('返回联机大厅', 'toLobby') : ''}${btn('示例残局 · 第 2 轮', 'resume')}${btn('开始练习', 'startAI', true)}</div></div>${Squad.homePanel()}`;
 }
 function renderConnecting() {
   app.innerHTML = `${heroHtml()}<div class="panel"><div class="queuebox"><div class="radar"><i></i><i></i><i></i><b class="spr holo" style="${art('doubao', 'face')}"></b></div><p>正在连接对战服务器…</p></div><div class="actions" style="justify-content:center">${btn('离线人机练习', 'home')}</div></div>`;
@@ -1491,7 +1566,10 @@ function renderLobby() {
     match = `<div class="modes"><button class="mode" data-act="queue:training" ${S.queues.training ? '' : 'disabled'}><b>随机匹配 · 试玩</b><span>${S.queues.training ? (duo ? '2V2 · 3 轮 · 不计分 · 用当前阵容' : '2 轮 · 不计分 · 统一训练配置') : '试玩匹配已关闭'}</span></button><button class="mode primary" data-act="queue:formal" ${fDis ? 'disabled' : ''}><b>随机匹配 · 正式</b><span>${fNote}</span></button></div><div class="sep"></div><h3>房间码对战</h3><div class="row">${btn('创建试玩房', 'roomCreate:training')}${btn('创建正式房', 'roomCreate:formal', false, fDis)}</div><div class="row"><input id="joinCode" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="go" maxlength="4" placeholder="4 位房间码" aria-label="房间码" style="flex:1 1 120px">${btn('加入房间', 'roomJoin')}</div><div class="sep"></div><h3>人机练习 · 离线 · 不计分</h3><div class="row">${btn('人机练习', 'home')}${btn('示例残局 · 第 2 轮', 'resume')}</div><p class="sub" style="margin-top:12px">正式比赛也可能由主持人在后台统一开赛，届时本页会自动进入对局。</p>`;
   }
   const board = L.board.length ? `<div class="scroll"><table class="board"><thead><tr><th>#</th><th>队伍</th><th>场</th><th>胜</th><th>${S.rankBy === 'avg' ? '场均' : '总分'}</th></tr></thead><tbody>${L.board.map((r) => `<tr class="${r.me ? 'me' : ''}"><td>${r.rank}</td><td>${esc(r.name)}</td><td>${r.played}</td><td>${r.wins}</td><td>${S.rankBy === 'avg' ? r.avg : sign(r.total)}</td></tr>`).join('')}</tbody></table></div>` : S.boardPublic === false ? '<p class="empty">排行榜将由主持人在大屏统一公布。</p>' : '<p class="empty">暂无正式成绩。完成正式比赛后自动上榜（没有有效场次不进入排名）。</p>';
-  app.innerHTML = `<div class="lobby"><div class="panel"><p class="kicker">蓝方 · 本队</p><h2>${esc(T.name)}</h2>${L.acct ? acctRows(L) : `<div class="credrow">队伍凭据 <b>${esc(T.cred)}</b> · 换设备时输入即可恢复本队</div>`}<div class="stats"><div><b>${T.played}/${S.maxFormal}</b><span>正式场次</span></div><div><b>${rec ? sign(rec.total) : '—'}</b><span>累计总分</span></div><div><b>${rec ? rec.wins : 0}</b><span>胜场</span></div><div><b>${T.rank || '—'}</b><span>当前排名</span></div></div><div class="sep"></div>${duo ? Squad.lobbyPanel(L) : `<h3>赛前配置 · ${T.cfgLocked ? '<span class="state">已锁定</span>' : '<span class="risk">未锁定</span>'}</h3><div class="config">${cfgSelects(cfg, T.cfgLocked, 'l')}</div>${commander(cfg.t)}<p class="sub">网站决定保底防御；公开风险对所有对手公开，换取首轮额外 1 张攻击牌；战术决定候选结构和指挥官。正式赛前一次锁定，整场活动不再更改${T.cfgDefaulted ? '（本队超时未确认，已按默认配置锁定）' : ''}。试玩统一用校园教务系统 · 稳健配置 · 均衡型。</p>${T.cfgLocked ? '<div class="stamp">✓ 配置已锁定</div>' : btn('锁定配置（整场不可更改）', 'cfgLock', true)}`}</div><div class="panel"><div class="poolbox"><span>本场卡池：<b>${esc(P.name)}</b> · ${P.normal.length + P.high.length} 攻 ${P.def.length} 防</span>${btn('图鉴', 'codex:atk', false, false, 'small')}</div><h3>匹配对战</h3>${match}</div><div class="panel"><h3>排行榜 · 实时${S.locked ? ' · <span class="risk">已锁分</span>' : ''}</h3>${board}<p class="sub" style="margin-top:10px">在线 ${L.online} / ${L.teams} 支队伍${L.stage ? ` · 已进行 ${L.stage} 场统一赛程` : ''} · 排名＝基础积分 + 胜场奖励${S.rankBy === 'avg' ? '（当前按场均总积分）' : ''}</p></div></div>`;
+  const koText = (k) => ({ pending: `${k.label} · 对手待定`, ready: `${k.label} · 对阵 ${k.op} · 等待主持人开赛`, live: `${k.label} · 对阵 ${k.op} · 进行中`, draw: `${k.label} · 对阵 ${k.op} · 平局，等待主持人裁定`, out: k.place || '已止步', champ: k.place || '冠军' }[k.status] || k.label);
+  const koLine = L.ko ? `<div class="koline st-${esc(L.ko.status)}"><b>淘汰赛</b><span>${esc(koText(L.ko))}</span></div>` : '';
+  const note = L.notice ? `<div class="notice ${L.notice.level === 'warn' ? 'warn' : ''}" role="status"><b>公告</b><span>${esc(L.notice.text)}</span></div>` : '';
+  app.innerHTML = `${note}<div class="lobby"><div class="panel"><p class="kicker">蓝方 · 本队</p><h2>${esc(T.name)}</h2>${koLine}${L.acct ? acctRows(L) : `<div class="credrow">队伍凭据 <b>${esc(T.cred)}</b> · 换设备时输入即可恢复本队</div>`}<div class="stats"><div><b>${T.played}/${S.maxFormal}</b><span>正式场次</span></div><div><b>${rec ? sign(rec.total) : '—'}</b><span>累计总分</span></div><div><b>${rec ? rec.wins : 0}</b><span>胜场</span></div><div><b>${T.rank || '—'}</b><span>当前排名</span></div></div><div class="sep"></div>${duo ? Squad.lobbyPanel(L) : `<h3>赛前配置 · ${T.cfgLocked ? '<span class="state">已锁定</span>' : '<span class="risk">未锁定</span>'}</h3><div class="config">${cfgSelects(cfg, T.cfgLocked, 'l')}</div>${commander(cfg.t)}<p class="sub">网站决定保底防御；公开风险对所有对手公开，换取首轮额外 1 张攻击牌；战术决定候选结构和指挥官。正式赛前一次锁定，整场活动不再更改${T.cfgDefaulted ? '（本队超时未确认，已按默认配置锁定）' : ''}。试玩统一用校园教务系统 · 稳健配置 · 均衡型。</p>${T.cfgLocked ? '<div class="stamp">✓ 配置已锁定</div>' : btn('锁定配置（整场不可更改）', 'cfgLock', true)}`}</div><div class="panel"><div class="poolbox"><span>本场卡池：<b>${esc(P.name)}</b> · ${P.normal.length + P.high.length} 攻 ${P.def.length} 防</span>${btn('图鉴', 'codex:atk', false, false, 'small')}</div><h3>匹配对战</h3>${match}</div><div class="panel"><h3>排行榜 · 实时${S.locked ? ' · <span class="risk">已锁分</span>' : ''}</h3>${board}<p class="sub" style="margin-top:10px">在线 ${L.online} / ${L.teams} 支队伍${L.stage ? ` · 已进行 ${L.stage} 场统一赛程` : ''} · 排名＝基础积分 + 胜场奖励${S.rankBy === 'avg' ? '（当前按场均总积分）' : ''}</p></div></div>`;
   updateQueueTime();
 }
 
@@ -1653,6 +1731,7 @@ function click(actName) {
     }
     case 'acctSwitch':
       Acct.drop();
+      try { sessionStorage.setItem('ca.asPlayer', '1'); } catch (e) { /* 忽略 */ } // 换成别的选手账号：本标签页不再自动转去管理台
       store.set(TOKEN_KEY, '');
       Net.send({ t: 'hello', role: 'team' }); // 不带账号重新握手：回到登录页
       break;

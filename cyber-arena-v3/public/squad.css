@@ -10,6 +10,7 @@
 .st3d-img.glow{filter:drop-shadow(0 0 12px #3fa2ffbb) brightness(1.08)}.st3d-img.op.glow{filter:drop-shadow(0 0 12px #ff4d63bb) brightness(1.08)}
 .st3d-img.dead{filter:grayscale(1) brightness(.4);opacity:.75}
 .st3d-img.flip{transform:translate(-50%,-100%) perspective(900px) rotateY(var(--yaw,0deg)) scaleX(-1)}
+.st3d-aigc{position:absolute;left:50%;bottom:7px;transform:translateX(-50%);z-index:1;font:600 10px/1.3 var(--mono);letter-spacing:.14em;color:var(--dim);opacity:.8;white-space:nowrap;pointer-events:none;text-shadow:0 1px 2px #000}/* 3D 角色是 AI 生成的：对战场地底部标明 */
 .st3d-srv{position:absolute;transform:translate(-50%,-100%);border:1px solid #3fa2ff88;background:repeating-linear-gradient(180deg,#141c26 0 8%,#0b1017 8% 10%),#0b1017;box-shadow:0 0 18px #3fa2ff33;pointer-events:none}
 .st3d-srv.op{border-color:#ff4d6388;box-shadow:0 0 18px #ff4d6333}
 .st3d-srv .hp{position:absolute;right:7%;bottom:4%;width:8%;height:calc(92% * var(--hp,1));background:linear-gradient(#5dffa0,#2ee6d6);box-shadow:0 0 6px #5dffa0}
@@ -48,6 +49,12 @@ button.sq-unit:hover{border-color:var(--line3)}
 .sq-hud .clock{width:100%;max-width:240px;flex:none}.sq-hud .clock b{font-size:20px}
 .sq-free{font:600 12px/1.4 var(--mono);color:var(--muted)}
 
+/* 对战背景的 CSS 版（没有 WebGL、或天空着色器编译失败时）：静态示意，配色与 WebGL 版一致 */
+.st3d[data-bg]{--sky:linear-gradient(#03060c,#0a1522 52%,#04070c 53%,#070b11)}
+.st3d.css[data-bg=aurora],.st3d.nosky[data-bg=aurora]{background:radial-gradient(50% 22% at 32% 26%,#22f5a02e,transparent 70%),radial-gradient(42% 20% at 66% 18%,#9a5cff29,transparent 70%),var(--sky)}
+.st3d.css[data-bg=stars],.st3d.nosky[data-bg=stars]{background:radial-gradient(circle at 12px 18px,#fffc 1px,transparent 1.6px) 0 0/97px 61px,radial-gradient(circle at 61px 40px,#cfe3ffaa 1px,transparent 1.6px) 0 0/131px 83px,linear-gradient(160deg,transparent 35%,#5a4fb01f 48%,transparent 62%),var(--sky)}
+.st3d.css[data-bg=nebula],.st3d.nosky[data-bg=nebula]{background:radial-gradient(45% 35% at 30% 25%,#8a1f7a30,transparent 70%),radial-gradient(40% 30% at 70% 30%,#0f6f8a30,transparent 70%),var(--sky)}
+.st3d.css[data-bg=rain],.st3d.nosky[data-bg=rain]{background:repeating-linear-gradient(90deg,#2ee6d612 0 2px,transparent 2px 13px) 0 0/100% 52% no-repeat,var(--sky)}
 .sq-arena{grid-area:arena;position:relative;height:clamp(280px,calc(100vh - 500px),480px);border:1px solid var(--line);overflow:hidden;isolation:isolate;background:radial-gradient(55% 60% at 50% 100%,#2ee6d614,transparent 70%),radial-gradient(40% 50% at 12% 30%,#3fa2ff12,transparent 70%),radial-gradient(40% 50% at 88% 30%,#ff4d6312,transparent 70%),linear-gradient(180deg,#0a1119,#070b11)}
 .sq-arena:after{content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,#0000 0 2px,#0000000f 2px 3px);z-index:3} /* v3.1 扫描线减半：3D 立绘的明暗要透出来 */
 .sq-field{position:absolute;inset:0}
@@ -267,6 +274,18 @@ button.sq-unit:hover{border-color:var(--line3)}
 .gc-type{color:var(--c);text-shadow:0 0 6px #000}.gc-code{margin-left:auto;color:#8fa2b7;text-shadow:0 0 6px #000}
 .gc-art{position:absolute;left:50%;top:47.6cqw;z-index:1;display:grid;place-items:center;width:40cqw;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);background:radial-gradient(closest-side,color-mix(in srgb,var(--c) 26%,transparent),transparent 78%)}
 .r-SSR .gc-art{background:radial-gradient(closest-side,#f5c45138,color-mix(in srgb,var(--c) 18%,transparent) 50%,transparent 80%)}
+/* 按攻防类别分底纹：只画在图标圆区里，颜色沿用攻击红 / 防御青，靠纹样区分类别；边缘淡出 */
+.gc-art:before{--l:color-mix(in srgb,var(--c) 58%,transparent);content:'';position:absolute;inset:-6%;z-index:-1;border-radius:50%;-webkit-mask:radial-gradient(closest-side,#000 60%,transparent 100%);mask:radial-gradient(closest-side,#000 60%,transparent 100%)}
+.f-web .gc-art:before{background:linear-gradient(var(--l) 1px,transparent 1px) 50% 50%/4cqw 4cqw,linear-gradient(90deg,var(--l) 1px,transparent 1px) 50% 50%/4cqw 4cqw}
+.f-net .gc-art:before{background:repeating-radial-gradient(circle,var(--l) 0 1px,transparent 1.4px 3.2cqw)}
+.f-identity .gc-art:before{background:repeating-radial-gradient(ellipse 58% 74% at 50% 64%,var(--l) 0 .9px,transparent 1.3px 2.2cqw)}
+.f-endpoint .gc-art:before{background:repeating-linear-gradient(45deg,var(--l) 0 1px,transparent 1.4px 3.4cqw),repeating-linear-gradient(-45deg,var(--l) 0 1px,transparent 1.4px 3.4cqw)}
+.f-data .gc-art:before{background:radial-gradient(var(--l) 1px,transparent 1.5px) 50% 50%/2.8cqw 2.8cqw}
+.f-supply .gc-art:before{background:repeating-linear-gradient(60deg,var(--l) 0 1px,transparent 1.4px 3.6cqw),repeating-linear-gradient(120deg,var(--l) 0 1px,transparent 1.4px 3.6cqw)}
+.f-ai .gc-art:before{background:radial-gradient(var(--l) 1.3px,transparent 1.8px) 0 0/5cqw 5cqw,linear-gradient(var(--l) 1px,transparent 1px) 0 2.5cqw/5cqw 5cqw}
+.f-social .gc-art:before{background:repeating-linear-gradient(0deg,var(--l) 0 1px,transparent 1.4px 2.6cqw)}
+.f-people .gc-art:before{background:repeating-linear-gradient(90deg,var(--l) 0 1px,transparent 1.4px 2.6cqw)}
+.gc-fam{position:absolute;left:50%;bottom:-2.4cqw;transform:translateX(-50%);padding:0 5px;font:700 clamp(8px,4.8cqw,10px)/1.6 var(--mono);letter-spacing:.06em;white-space:nowrap;color:color-mix(in srgb,var(--c) 75%,#fff);background:#070b11e6;border:1px solid color-mix(in srgb,var(--c) 45%,transparent)}
 .gc-ic{position:relative;color:color-mix(in srgb,var(--c) 70%,#fff);filter:drop-shadow(0 0 5px var(--c)) drop-shadow(0 0 12px color-mix(in srgb,var(--c) 60%,transparent))}
 .gc-ic svg{display:block;width:22cqw;height:22cqw;stroke-width:1.6}
 .gc-nm{display:block;font:800 clamp(13px,8.6cqw,19px)/1.25 var(--sans);text-shadow:0 1px 8px #000}
@@ -366,3 +385,94 @@ button.sq-unit:hover{border-color:var(--line3)}
   .sq-srv{padding:3px 6px;gap:6px}.sq-srv .lb{display:none}.sq-srv b{font-size:13px}.sq-srv .sq-hp i{height:8px}
   .sq-reveal .it{width:84px}.sq-reveal .rv-row{gap:6px}
 }
+
+/* 算力（下一版）：名牌和出牌栏里的格子、攻击牌卡面顶部的消耗角标；付不起的牌置灰 */
+.sq-cp{display:flex;align-items:center;gap:2px;margin-top:4px}
+.sq-cp small{margin-right:4px;font:700 9.5px/1 var(--mono);letter-spacing:.08em;color:var(--muted)}
+.sq-cp i{width:7px;height:9px;border:1px solid #2ee6d655;background:#2ee6d60d;transform:skewX(-12deg)}
+.sq-cp i.on{background:var(--acc);border-color:var(--acc);box-shadow:0 0 5px #2ee6d688}
+.gc-cp{position:absolute;left:50%;top:-3.4cqw;transform:translateX(-50%);z-index:2;padding:0 5px;font:800 clamp(8px,4.8cqw,10px)/1.6 var(--mono);letter-spacing:.06em;white-space:nowrap;color:#04110f;background:var(--acc);box-shadow:0 0 6px #2ee6d677}
+.gc.short{filter:grayscale(.8) brightness(.62);cursor:not-allowed}.gc.short .gc-cp{background:#8697ab;box-shadow:none}
+/* 集火限制：上一轮刚集火过的那名对手 */
+.sq-tgt.nf{border-color:#f5b23d88}.sq-tgt:disabled{opacity:.45;cursor:not-allowed}
+.sq-tgt em.nf{display:block;grid-column:2;font:650 11px/1.35 var(--sans);font-style:normal;color:var(--trk)}
+.sq-pick .nf{color:var(--trk);font-weight:650}
+
+/* ---------- 结算可读性：攻击揭晓分组、光束牌名靠近目标、逐次说明、隐蔽渗透的未知牌 ---------- */
+.sq-reveal{pointer-events:auto;cursor:pointer;gap:6px;padding:12px 16px;width:max-content;max-width:96%}
+.sq-reveal .rv-groups{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 16px}
+.sq-reveal .rv-grp{display:grid;justify-items:center;align-content:start;gap:5px}
+.sq-reveal .rv-grp+.rv-grp{padding-left:16px;border-left:1px solid #ffffff1f}
+.sq-reveal .rv-h{font:800 11px/1 var(--mono);letter-spacing:.2em}
+.sq-reveal .rv-grp.me .rv-h{color:var(--acc)}.sq-reveal .rv-grp.op .rv-h{color:#ff8a98}
+.sq-reveal .rv-row{gap:8px}
+.sq-reveal .it{width:92px}
+.sq-reveal .it small{white-space:normal;max-width:100%;line-height:1.35;overflow-wrap:anywhere}
+.sq-reveal .rv-tip{font:600 10.5px/1.2 var(--sans);color:var(--muted)}
+@media(max-width:520px){.sq-reveal{padding:10px 10px}.sq-reveal .it{width:70px}.sq-reveal .rv-groups{gap:8px 10px}.sq-reveal .rv-grp+.rv-grp{padding-left:10px}}
+.sq-blabel.me{fill:#c9fff9}.sq-blabel.op{fill:#ffd3d9}
+.sq-callout .cap{display:grid;gap:2px;max-width:100%;padding:5px 10px;border-left:3px solid var(--acc);background:#070b11e6;font:600 12px/1.45 var(--sans);color:var(--text);white-space:normal}
+.sq-callout .cap.op{border-left-color:var(--atk)}
+.sq-callout .cap b{font-weight:800;color:#fff}
+.sq-callout .cap small{font:600 10px/1.3 var(--sans);color:var(--muted)}
+.sq-rv .sq-callout{opacity:0;transition:opacity .2s}
+.sq-reveal .it small .nw{white-space:nowrap}
+.gc.unk .gc-face{filter:grayscale(.75) brightness(.78)}
+.gc.unk .gc-ic.unk{font:900 34px/1 var(--mono);color:#ffd3d9;text-shadow:0 0 14px #ff4d63}
+.gc-badge.unk{background:#1d222c;color:var(--trk);box-shadow:0 0 0 1px var(--trk)}
+
+/* ---------- 出牌记录：顶部栏按钮 + 弹出面板（手机为底部抽屉） ---------- */
+.sq-logbtn{margin-top:4px;padding:3px 10px;border:1px solid var(--accb);background:#2ee6d614;color:var(--acc);font:700 11px/1.5 var(--sans);letter-spacing:.06em;cursor:pointer}
+.sq-logbtn:hover{background:#2ee6d62a}
+.sq-logp{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:16px}
+.sq-logp .lp-back{position:absolute;inset:0;border:0;background:#03060ad0;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);cursor:default}
+.sq-logp .lp-box{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;width:min(620px,100%);max-height:min(86vh,760px);border:1px solid var(--line2);background:#0a0f16f7;box-shadow:0 18px 60px #000c;animation:sqFade .2s ease-out}
+.sq-logp .lp-head{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line2)}
+.sq-logp .lp-head>b{font:800 15px/1 var(--mono);letter-spacing:.2em;color:#fff}
+.sq-logp .lp-tabs{display:flex;gap:4px;margin-left:auto}
+.sq-logp .lp-tabs button{padding:5px 12px;border:1px solid var(--line2);background:none;color:var(--muted);font:700 12px/1.3 var(--sans);cursor:pointer}
+.sq-logp .lp-tabs button.on{border-color:var(--acc);color:var(--acc);background:#2ee6d614}
+.sq-logp .lp-x{width:32px;height:32px;border:1px solid var(--line2);background:none;color:var(--text);font-size:18px;cursor:pointer}
+.sq-logp .lp-body{overflow:auto;padding:6px 14px 12px;overscroll-behavior:contain}
+.sq-logp .lp-r h4{margin:12px 0 8px;font:800 12px/1 var(--mono);letter-spacing:.18em;color:var(--dim)}
+.sq-logp .lp-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.sq-logp .lp-it{display:grid;grid-template-columns:76px minmax(0,1fr);gap:10px;align-items:center;padding:8px;border:1px solid var(--line2);background:#070b11b0}
+.sq-logp .lp-it.hit{border-left:3px solid var(--atk)}.sq-logp .lp-it.block,.sq-logp .lp-it.active{border-left:3px solid var(--def)}.sq-logp .lp-it.mitigate{border-left:3px solid var(--trk)}.sq-logp .lp-it.off{border-left:3px solid var(--off)}
+.sq-logp .lp-tx{display:grid;gap:4px;font:600 12px/1.4 var(--sans)}
+.sq-logp .lp-tx b{color:#fff}
+.sq-logp .lp-tx small{color:var(--muted);font-size:11.5px}
+.sq-logp .lp-tx .st{justify-self:start;padding:0 6px;font:700 10.5px/1.6 var(--sans);font-style:normal;color:#ffd48a;border:1px solid var(--tb)}
+.sq-logp .lp-fn{margin-top:8px;font:600 11.5px/1.6 var(--sans);color:var(--muted)}
+.sq-logp .lp-fn i{display:inline-block;margin:0 6px 4px 0;padding:0 7px;font-style:normal;color:#e7b3ff;border:1px solid #b06cff77}
+.sq-logp .lp-none{margin:10px 0;color:var(--muted);font:600 12px/1.5 var(--sans)}
+.sq-logp .lp-detail{max-height:34vh;overflow:auto;padding:10px 14px 12px;border-top:1px solid var(--line2);font:500 12.5px/1.6 var(--sans)}
+@media(max-width:600px){.sq-logp{place-items:end stretch;padding:0}.sq-logp .lp-box{width:100%;max-height:88vh;border-bottom:0}.sq-logp .lp-list{grid-template-columns:1fr}.sq-logp .lp-it{grid-template-columns:64px minmax(0,1fr)}.sq-logp .lp-head{flex-wrap:wrap}}
+
+/* ---------- 攻击方式选择 + 功能牌（只花算力，一轮可出多张） ---------- */
+.sq-badges .fx{color:#e7b3ff;border-color:#b06cff77}
+.sq-style{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.sq-style button{display:grid;gap:1px;padding:6px 4px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);text-align:center;cursor:pointer}
+.sq-style button b{font:700 12.5px/1.3 var(--sans)}.sq-style button small{font:600 10.5px/1.3 var(--sans);color:var(--muted)}
+.sq-style button.on{border-color:var(--atk);background:#ff4d5e1c;box-shadow:inset 0 -2px 0 var(--atk)}
+.sq-style button.on small{color:#ffc2c9}
+.sq-style button:disabled{opacity:.45;cursor:not-allowed}
+.sq-latnote{margin:0;padding:8px 10px;border:1px dashed #ff4d5e66;color:#ffc2c9;font:600 12px/1.5 var(--sans)}
+.gc.fn{--c:#c98bff;--r:#c98bff;--rg:#c98bff66}
+.gc.fn .gc-face{--base:url(assets/ui/card-base-defense.webp);--frame:url(assets/ui/card-attack-SR.webp)}
+.gc.fn .gc-face:before{filter:hue-rotate(28deg) saturate(1.2)}
+.gc.fn .gc-cp{background:#c98bff;color:#12051f;box-shadow:0 0 6px #c98bff77}
+.gc.fn .gc-badge{top:auto;bottom:4cqw;left:5cqw;right:5cqw;text-align:center;font-size:10px;padding:1px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gc.fn.short{filter:grayscale(.55) brightness(.7)}
+.gc.fn.short .gc-badge.bad{background:#3a2d4a;color:#e7d3ff;box-shadow:0 0 0 1px #b06cff66}
+.sq-fns{display:grid;gap:7px;padding:8px 9px 9px;border:1px solid #b06cff4d;background:linear-gradient(180deg,#b06cff12,transparent 70%)}
+.sq-fh{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.sq-fh b{font:800 12.5px/1 var(--sans);letter-spacing:.08em;color:#e7b3ff}.sq-fh small{font:600 10.5px/1.3 var(--sans);color:var(--muted);text-align:right}
+.sq-dock .sq-fns .cards.fn{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;overflow:visible;padding:2px 0 0;margin:0}
+.sq-dock .sq-fns .cards.fn .gc{flex:none}
+.sq-fdesc,.sq-fused,.sq-fnone{margin:0;font:600 11.5px/1.5 var(--sans);color:var(--muted)}
+.sq-fdesc b{color:#f0dcff}
+.sq-fused i{display:inline-block;margin:2px 4px 0 0;padding:0 6px;font-style:normal;color:#e7b3ff;border:1px solid #b06cff66}
+.sq-fgos{display:flex;flex-wrap:wrap;gap:6px}
+.sq-fgo{flex:1 1 auto;padding:7px 10px;border:1px solid #c98bff;background:#b06cff26;color:#f6eaff;font:700 12px/1.3 var(--sans);cursor:pointer}
+.sq-fgo:hover:not(:disabled){background:#b06cff44}.sq-fgo:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:900px){.sq-dock .sq-fns .cards.fn{grid-template-columns:repeat(3,minmax(0,96px))}}
