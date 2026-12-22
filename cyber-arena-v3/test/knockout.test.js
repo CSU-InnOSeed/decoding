@@ -108,8 +108,16 @@ async function arena(t, count, funcs) {
 }
 
 // 全部跳过会平局。指定出牌时只让一方首轮攻击一次，另一方超时不防守。
+async function enterAttack(cmd, team) {
+  const { room, view } = await team.wait('match', (x) => x.room.status === 'live');
+  assert.equal(view.phase, 'pick');
+  assert.deepEqual(view.me.chars, []);
+  await cmd('skip', { room: room.id });
+  return team.wait('match', (x) => x.room.id === room.id && x.view.phase === 'attack');
+}
+
 async function finish(cmd, team, attack = false) {
-  let { room, view } = await team.wait('match', (x) => x.room.status === 'live');
+  let { room, view } = await enterAttack(cmd, team);
   if (attack) {
     const card = view.me.chars[0].atk[0];
     team.send({ t: 'act', room: room.id, seq: view.seq, action: { kind: 'attack', seat: 0, id: card.id, target: 0 } });
@@ -128,7 +136,7 @@ test('功能牌设置读档和保存时规整，权重按键合并，已开房�
   const before = { on: true, per: 0, max: 3, from: 1, w: { scan: 1, boost: 1, intel: 1, trap: 5, ir: 1 } };
   assert.deepEqual(teams[0].last.lobby.settings.funcs, before);
   await cmd('match', { a: seeds[0], b: seeds[1], mode: 'formal' });
-  const first = await teams[0].wait('match', (x) => x.room.status === 'live');
+  const first = await enterAttack(cmd, teams[0]);
   assert.equal(first.view.funcs.per, 0);
   assert.ok(first.view.me.chars.every((ch) => !ch.fn.length));
 
@@ -142,7 +150,7 @@ test('功能牌设置读档和保存时规整，权重按键合并，已开房�
   assert.deepEqual((await exported('data.json')).settings.funcs, after);
   await cmd('koCreate', { seeds: seeds.slice(2) });
   await cmd('koStart', { m: 0 });
-  const second = await teams[2].wait('match', (x) => x.room.status === 'live');
+  const second = await enterAttack(cmd, teams[2]);
   assert.deepEqual(second.view.funcs, { on: true, per: 3, max: 5, from: 1, keys: ['trap'] });
   for (const ch of second.view.me.chars) assert.deepEqual(ch.fn.map((c) => c.k), ['trap', 'trap', 'trap']);
   const broadcast = await screen.wait('screen', (x) => x.rooms.some((r) => r.id === second.room.id));

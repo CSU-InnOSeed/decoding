@@ -4,13 +4,14 @@
 
 | 文件夹 | 项目 | 说明 |
 | --- | --- | --- |
-| [`cyber-arena-v3/`](cyber-arena-v3/) | **CYBER ARENA · 网络攻防卡牌联机对战平台 v3.3.1**：2V2 组队「保卫服务器」（每队 2–3 人，第三人进观战席）、算力与功能牌、抽卡三选一、攻防知识库判定、按原画由 AI 生成的 3D 角色（带攻击动作）；选手端、大屏、管理台，单败淘汰赛；可以挂在答题系统网站下作为一个入口，用答题系统的账号登录、组队；Node.js 服务端没有第三方依赖 | 当前版本 |
+| [`cyber-arena-v3/`](cyber-arena-v3/) | **CYBER ARENA · 网络攻防卡牌联机对战平台 v3.4.0**：2V2 组队「保卫服务器」（每队 2–3 人，第三人进观战席）、算力与功能牌、抽卡三选一、攻防知识库判定、按原画由 AI 生成的 3D 角色（带攻击动作）；选手端、大屏、管理台，单败淘汰赛；可以挂在答题系统网站下作为一个入口，用答题系统的账号登录、组队；Node.js 服务端没有第三方依赖 | 当前版本 |
 | [`cyber-arena/`](cyber-arena/) | **CyberArena · 网络安全知识竞技答题系统**：扫码注册、组队答题，主持人逐题控制，评委给主观题打分，大屏实时投放；Node.js + SQLite | 2026-11-30 上传，保持原样 |
 
 ## 下载（网络攻防卡牌）
 
 - 在线入口：<https://decoding.nanocamp.club/card/>。这是答题系统网站上的 2V2 入口，用答题系统的账号和密码登录，不用下载。
-- 最新版 **v3.3.1**：[Releases · v3.3.1](https://github.com/CSU-InnOSeed/decoding/releases/tag/v3.3.1)
+- [当前源码 v3.4.0](cyber-arena-v3/) 支持 1V1 和 2V2，两个赛制分别排名。2V2 可个人单排，满 4 人随机分队，也可创建 2–4 人好友房，自由选位，空位由电脑补齐。
+- 最新独立发布包 **v3.3.1**（不含以上更新）见 [Releases · v3.3.1](https://github.com/CSU-InnOSeed/decoding/releases/tag/v3.3.1)
   - `cyber-arena-v3.3.1.zip`：完整发布包，含 8 个 3D 角色模型。解压后运行 `cd cyber-arena && npm start`（需要 Node.js 18 及以上，无需 `npm install`）。挂到答题系统下、用它的账号登录的部署方法见 README 的「外网联机 · 方式三」。
   - `cyber-arena-offline.html`：离线单文件版，双击打开即可人机练习 2V2，不需要服务器；不含 3D 模型，角色显示为全息立牌。
 - 上一版 v3.3.0：[Releases · v3.3.0](https://github.com/CSU-InnOSeed/decoding/releases/tag/v3.3.0)（每队只能两人、没有观战席；对手和大屏能看到实时算力，揭晓前可以推出对方出牌）

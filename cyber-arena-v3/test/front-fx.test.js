@@ -1,5 +1,6 @@
-/* 前端演出的回归检查（静态读取页面脚本和样式，不启动浏览器）：
-   抽卡翻牌的换面时机、选角画面不自动做动作、对战里出牌亮相（螺旋升空 + 烟花）排在攻击动作之前 */
+/* 前端的回归检查（静态读取页面脚本和样式，不启动浏览器）：
+   抽卡翻牌的换面时机、选角画面不自动做动作、对战里出牌亮相（螺旋升空 + 烟花）排在攻击动作之前，
+   观战席与席位、大厅只组队、取消房间、开赛选角 */
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -106,12 +107,45 @@ test('观战记录：输入框挂在页面上、不随对局重绘；只发 note
   for (const f of ['screen.html', 'admin.html']) assert.doesNotMatch(read(f), /notes/, `${f} 不应出现观战记录`);
 });
 
-test('大厅：观战席要等队员 A、B 都由队友的设备坐下才开放；观战席不能选角色、锁阵容', () => {
+test('大厅只组队、占席位：不选角色、不锁阵容；观战席要等队员 A、B 都由队友的设备坐下才开放', () => {
   const src = read('squad.js');
-  const lobby = src.slice(src.indexOf('  function lobbyPanel('), src.indexOf('  function lobbyPanel(') + 6000);
+  const lobby = src.slice(src.indexOf('  function lobbyPanel('), src.indexOf('  function homePanel('));
   assert.match(lobby, /const canWatch = !seats\[2\] && other\(0\) && other\(1\);/);
-  assert.match(lobby, /can: !locked && \(mine \|\| \(!seats\[i\] && player\)\)/);
-  assert.match(lobby, /'lineupLock', true, !\(lu\[0\] && lu\[1\]\) \|\| !player\)/);
+  assert.doesNotMatch(lobby, /lineupLock|slotHtml|'pick'/, '大厅里不再有选角和锁阵容');
+  assert.match(lobby, /角色在每场比赛开赛后选/);
+  assert.doesNotMatch(src, /t: 'lineup'|t: 'lineupLock'/, '前端不再发大厅选角 / 锁阵容消息');
+  const index = read('index.html');
+  assert.match(index, /const ready = duo \|\| T\.cfgLocked;/, '2V2 的正式比赛不要求先锁阵容');
+  assert.doesNotMatch(index, /请先锁定左侧 2V2 阵容/);
+});
+
+test('等待对手时「取消房间」直接通知服务器（大厅里还不是联机对局，不能走 leave）', () => {
+  const index = read('index.html');
+  const box = index.slice(index.indexOf('} else if (L.waitRoom) {'), index.indexOf('} else {', index.indexOf('} else if (L.waitRoom) {')));
+  assert.match(box, /btn\('取消房间', 'roomCancel'\)/);
+  assert.match(index, /case 'roomCancel': Net\.send\(\{ t: 'room\.leave' \}\); break;/);
+});
+
+test('开赛选角：选角阶段单独一页；只发 pick 操作；对手只看确认进度；揭晓阵容后再进第 1 轮', () => {
+  const src = read('squad.js');
+  const render = src.slice(src.indexOf('  function renderGame() {'), src.indexOf('  function renderGame() {') + 400);
+  assert.ok(render.indexOf("if (v.phase === 'pick') return renderPick(v);") >= 0 && render.indexOf("if (v.phase === 'pick') return renderPick(v);") < render.indexOf('chooseSeat(v)'), '选角阶段双方还没有角色，要在 chooseSeat 之前单独渲染');
+  const send = src.slice(src.indexOf('  function sendPick('), src.indexOf('  function pickInfo('));
+  assert.match(send, /!canAct\(seat\)/, '观战席和没有席位的设备不能选');
+  assert.match(send, /action: \{ kind: 'pick', seat, cid \}/);
+  assert.doesNotMatch(src, /op\.pick\.cid|op\.pick && v\.op\.pick\.cid/, '前端不读对手选角阶段的角色');
+  const op = src.slice(src.indexOf('  function opSlot('), src.indexOf('  function pickClaim('));
+  assert.doesNotMatch(op, /cid/, '对手的位置只画确认进度');
+  const reveal = src.slice(src.indexOf("if (prev.phase === 'pick') {"), src.indexOf("if (prev.phase === 'pick') {") + 400);
+  assert.match(reveal, /lineupReveal\(v\)\.then\(/, '选角结束先揭晓阵容');
+  assert.match(reveal, /A\.phaseBanner\(c\)/, '揭晓之后再出阶段横幅');
+  assert.match(src, /const step = fresh \|\| prev\.seq !== v\.seq \|\| prev\.phase !== v\.phase;/, '换阶段一定算新的一步（选角结束时 seq 不变也能揭晓）');
+  const needs = src.slice(src.indexOf('  function needsMe(v) {'), src.indexOf('  function needsMe(v) {') + 500);
+  assert.match(needs, /v\.phase === 'pick'/, '选角阶段还没确认的位置要提醒');
+  const screen = read('screen.html');
+  assert.match(screen, /if \(v\.phase === 'pick'\) return setHTML\(el, `\$\{esc\(tm\.name\)\} · 选择角色中`\);/, '大屏聚焦：选角阶段不显示服务器宕机');
+  assert.match(screen, /duo && tm\.server && v\.phase !== 'pick'/, '大屏对局卡片：选角阶段不画服务器血条');
+  assert.match(screen, /'角色揭晓前保密'/);
 });
 
 test('登录握手带上本页面的设备码和上次的席位；被别的页面顶替（关闭码 4001）后不再自动重连', () => {
@@ -124,4 +158,33 @@ test('登录握手带上本页面的设备码和上次的席位；被别的页�
   const i = html.indexOf('ws.onclose = (e) =>');
   const close = html.slice(i, html.indexOf('this.retry();', i));
   assert.match(close, /e\.code === 4001[\s\S]*?return;/, '4001 要在重连之前返回');
+});
+
+test('选角重连等待当前连接的本局首帧，迟到的旧连接消息不放行操作', () => {
+  const page = read('index.html');
+  const src = page.slice(page.indexOf('const Net = {'), page.indexOf('function netState()'));
+  const sent = [];
+  const net = require('node:vm').runInNewContext(src + '\nNet', {
+    C: { net: {} }, clearTimeout() {}, wsUrl() {}, netState() {}, toast() {}, onServer() {},
+    WebSocket: class {
+      constructor() { this.readyState = 1; }
+      send(data) { sent.push(JSON.parse(data)); }
+    },
+  });
+  const action = { t: 'act', room: 'r1', action: { kind: 'pick' } };
+  const sync = (ws, id) => ws.onmessage({ data: JSON.stringify({ t: 'match', room: { id } }) });
+  net.connect();
+  const old = net.ws;
+  sync(old, 'r1');
+  assert.equal(net.send(action), true);
+  net.connect();
+  assert.equal(net.send({ t: 'hello' }), true);
+  assert.equal(net.send(action), false);
+  sync(old, 'r1');
+  assert.equal(net.send(action), false);
+  sync(net.ws, 'r2');
+  assert.equal(net.send(action), false);
+  sync(net.ws, 'r1');
+  assert.equal(net.send(action), true);
+  assert.deepEqual(sent.map((o) => o.t), ['act', 'hello', 'act']);
 });

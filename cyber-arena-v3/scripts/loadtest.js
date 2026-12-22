@@ -6,7 +6,7 @@
  * 同时挂一个大屏和一个后台连接，检查广播负载。机器人每步只「思考」0.1～0.6 秒，比真人密集得多。
  *
  * 用法：node scripts/loadtest.js [队伍数=40] [正式场次=1，最多 3] [平均思考毫秒=300] [赛制=duo|classic]
- * 2V2（duo，默认）：每支队伍一台设备同时操控两名队员，赛前随机选两名不同角色并锁定阵容。
+ * 2V2（duo，默认）：每支队伍一台设备同时操控两名队员，每场开赛后选两名不同角色。
  * 需要 Node.js 22 及以上（内置 WebSocket 客户端）。
  */
 const { spawn, execFileSync } = require('node:child_process');
@@ -117,7 +117,8 @@ function decide(v) {
   return null;
 }
 // 2V2 机器人：每名队员各自出牌；抽卡收下第一张放得下的候选，攻击优先走没有持续防御的那一路，防御优先挡住打向本队的攻击
-function decideDuo(v, seat) {
+function decideDuo(v, seat, lineup) {
+  if (v.phase === 'pick') return v.me.pick.ready[seat] ? null : { kind: 'pick', seat, cid: lineup[seat] };
   const ch = v.me.chars[seat];
   if (!ch || !ch.alive || ch.lock || v.phase === 'end') return null;
   if (v.phase === 'draw') {
@@ -148,15 +149,20 @@ function decideDuo(v, seat) {
 }
 function onDuo(c, m) {
   const v = m.view;
+  if (v.phase === 'pick' && c.pickRoom !== m.room.id) {
+    c.pickRoom = m.room.id;
+    // 首场随机选两名，以后沿用预填，避免与队友尚未确认的角色重复。
+    c.lineup = v.me.pick.cid.some(Boolean) ? D.normLineup(v.me.pick.cid) : D.ROSTER.map((r) => r.id).sort(() => Math.random() - 0.5).slice(0, 2);
+  }
   for (const seat of [0, 1]) {
     if (!(m.you === seat || !m.room.seats[seat])) continue; // 只替本设备认领的或空着的位置出牌
     const key = m.room.id + ':' + v.seq + ':' + seat;
-    if (!decideDuo(v, seat) || c.sent.has(key)) continue;
+    if (!decideDuo(v, seat, c.lineup) || c.sent.has(key)) continue;
     c.sent.add(key);
     setTimeout(() => {
       const cur = c.last.match;
       if (!cur || cur.room.status !== 'live' || cur.room.id + ':' + cur.view.seq + ':' + seat !== key) return;
-      const a = decideDuo(cur.view, seat);
+      const a = decideDuo(cur.view, seat, c.lineup);
       if (!a) return;
       c.pending = Date.now();
       stats.acts++;
@@ -204,20 +210,13 @@ const pct = (arr, p) => {
   let t = Date.now();
   const teams = await Promise.all(Array.from({ length: N }, (_, i) => connect({ t: 'hello', role: 'team', name: '压测队 ' + String(i + 1).padStart(2, '0') })));
   console.log(`${N} 支队伍登录完成：${Date.now() - t} ms`);
-  if (FORMAT === 'duo') {
-    // 赛前锁定阵容：两名不同角色
-    for (const c of teams) {
-      const ids = D.ROSTER.map((r) => r.id).sort(() => Math.random() - 0.5);
-      c.ws.send(JSON.stringify({ t: 'lineup', seat: 0, cid: ids[0] }));
-      c.ws.send(JSON.stringify({ t: 'lineup', seat: 1, cid: ids[1] }));
-      c.ws.send(JSON.stringify({ t: 'lineupLock' }));
-    }
-    await Promise.all(teams.map((c) => until(c, (x) => x.last.lobby && x.last.lobby.team.lineupLocked)));
-    console.log('各队阵容已锁定');
-  }
-
   const rows = [];
   for (let s = 1; s <= STAGES; s++) {
+    // 2V2 每台设备操作两个位置。极速连场时将两次开赛至少隔开一个限频窗口，场间等待不计入对局耗时。
+    if (FORMAT === 'duo' && s > 1) {
+      const gap = 5000 - (Date.now() - t);
+      if (gap > 0) await new Promise((res) => setTimeout(res, gap));
+    }
     t = Date.now();
     const before = stats.acts;
     admin.last['admin.result'] = null;

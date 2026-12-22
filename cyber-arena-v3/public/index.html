@@ -102,6 +102,21 @@ option{background:#0c131b;color:var(--text)}
 .commander{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-left:2px solid var(--acc);border-radius:2px;background:var(--panel2);margin:4px 0 12px}
 .commander .arch{position:relative;display:block;width:48px;aspect-ratio:3/4}
 .commander b{font-weight:750}.commander p{margin:2px 0 0;font-size:12px;color:var(--muted)}
+.soloEntry{position:relative;padding:15px 34px 15px 16px;gap:4px;width:100%;line-height:1.55}
+.soloEntry em{display:inline-block;font:700 12px var(--mono);border:1px solid var(--accb);padding:2px 6px;margin-left:5px;vertical-align:2px}
+.soloEntry:not(:disabled)::after{content:"›";position:absolute;right:14px;top:50%;transform:translateY(-55%);font:500 30px var(--mono);color:var(--acc)}
+.soloStart{margin:16px 0 18px;display:grid;gap:9px}.soloStart label{display:grid;gap:6px}
+.soloQueue{max-width:550px;margin:clamp(20px,9vh,100px) auto 0;padding:clamp(18px,5vw,42px);text-align:center}
+.soloQueue .kicker{margin:0 0 10px}.soloQueue .btn{margin-top:20px;min-width:152px}
+.soloQueue .sub{margin:0 auto;max-width:27em}.soloQueue #qtime{font:700 15px var(--mono);color:var(--acc)}
+.soloCount{font:600 18px var(--mono);color:var(--muted);margin:14px 0}
+.soloCount b{font:800 54px/1.2 var(--mono);color:var(--acc)}
+.soloSlots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:8px auto 20px}
+.soloSlots span{display:grid;justify-items:center;gap:9px;padding:14px 0;border:1px dashed var(--line2);color:var(--muted);font-size:12px}
+.soloSlots i{position:relative;width:22px;height:22px}
+.soloSlots i:before,.soloSlots i:after{content:"";position:absolute;background:currentColor;left:6px;top:0;width:10px;height:10px;border-radius:50%}
+.soloSlots i:after{top:12px;left:1px;width:20px;height:10px;border-radius:10px 10px 2px 2px}
+.soloSlots span.joined{color:var(--acc);background:#2ee6d611;border:1px solid var(--accb)}
 /* —— 大厅 —— */
 .lobby{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,.95fr);gap:14px;margin-top:16px;align-items:start}
 .credrow{font-size:13px;color:var(--muted);margin-top:2px}.credrow b{color:var(--acc);letter-spacing:.16em;font:700 16px var(--mono)}
@@ -399,16 +414,17 @@ dialog{width:100%;max-width:100%;max-height:100%;height:100%;margin:0;border:0}.
 .v-lobby .lobby{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
 .v-lobby .lobby>.panel:last-child{grid-column:auto}
 .v-lobby .panel{min-width:0;overflow-wrap:anywhere}
-.v-lobby .row{flex-wrap:wrap}
+.v-lobby .row,.v-solo .guide .row{flex-wrap:wrap}
+.lobby .soloEntry{margin-bottom:10px}
 .v-lobby .mode:disabled{opacity:.68}
 .v-lobby .modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .v-lobby .lobby>.panel:last-child{align-self:stretch}
 .v-lobby .lobby .empty{padding:42px 16px;text-align:center}
 @media(max-width:550px){.v-lobby .modes{grid-template-columns:1fr}}
-.v-lobby .row .btn{flex:1 1 auto}
+.v-lobby .row .btn,.v-solo .guide .row .btn{flex:1 1 auto}
 .v-lobby .teamPrep{margin:14px 0}
-.v-lobby summary{cursor:pointer;padding:12px 0;font-weight:700}
-.v-lobby .guide{margin:18px 0;padding:clamp(16px,3vw,34px);line-height:1.8}
+.v-lobby summary,.v-solo .guide summary{cursor:pointer;padding:12px 0;font-weight:700}
+.v-lobby .guide,.v-solo .guide{margin:18px 0;padding:clamp(16px,3vw,34px);line-height:1.8}
 .guide details{border-top:1px solid #ffffff1f}
 .guide details p,.guideCard span{color:var(--muted);font-size:14px;line-height:1.75;margin-bottom:14px}
 .guide .ruleColumns{display:grid;grid-template-columns:2fr 3fr;gap:28px;margin:24px 0}
@@ -423,6 +439,74 @@ dialog{width:100%;max-width:100%;max-height:100%;height:100%;margin:0;border:0}.
 .guideCard b{font-size:19px;margin:6px 0}
 .guideCard span{font-weight:400}
 @media(max-width:800px){.v-lobby .lobby,.guide .ruleColumns{grid-template-columns:minmax(0,1fr);gap:14px}}
+/* 好友房入口与四个独立位置 */
+.v-login>.panel.playFirst{order:-1;margin-top:16px}
+.quickPlay{display:grid;gap:10px;align-items:stretch}
+.friendEntry{display:grid;align-content:center;gap:9px;padding:14px 15px;background:linear-gradient(110deg,#272344aa,#191a303d);border:1px solid #9788fc63}
+.friendEntry h3{color:#c7bdff;margin:0;font-size:17px;display:flex;align-items:center;gap:9px}
+.friendEntry h3 small{font-size:12px;letter-spacing:.06em;color:#a89de2}
+.friendEntry p{font-size:13px;color:#c5c7df;margin:-5px 0 0}
+.friendEntry .frActions{display:flex;gap:8px;flex-wrap:wrap}
+.friendEntry .btn{padding:7px 12px;min-height:44px;flex:auto;font-size:14px}
+.friendEntry .frCreate{background:#c1b4ff;color:#171234;border-color:transparent}
+.friendEntry .frCreate:hover:not(:disabled){background:#dacfff;color:#171234;border-color:transparent}
+.frJoin{display:flex;gap:6px;flex:1 1 220px;min-width:0}
+.frJoin input{flex:1;min-width:0;width:7em;padding:7px 10px;font:600 16px/1.3 var(--mono);letter-spacing:.06em}
+.frJoin input::placeholder{letter-spacing:0;font:400 13px var(--sans)}
+.frJoin .btn{flex:none;color:#d0c8ff;border-color:#a99bff73}
+.lobby .friendEntry{margin-bottom:10px}
+.frRoom{--soft:#aabace;width:min(100%,850px);margin:clamp(12px,4.3vh,50px) auto 0;padding:clamp(16px,3.6vw,32px);background:radial-gradient(85% 100% at 95% 0,#43347330,transparent 75%),linear-gradient(140deg,#0e1823,#0a1018)}
+.frTop,.frShare,.frLine,.frFoot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.frTop{margin-bottom:20px}
+.frRoom .kicker{margin:0 0 5px;color:#b9acff}
+.frRoom h2{font-size:clamp(23px,4vw,29px);margin:0;display:flex;align-items:center;gap:12px}
+.frRoom h2 small{font:600 13px var(--sans);background:#9581f022;color:#c9c0ff;border:1px solid #b4a8ff3b;padding:4px 8px}
+.frShare{gap:14px}
+.frShare .btn{font-size:14px;color:#d6ceff;border-color:#a698e663;background:#9487ea14}
+.frCode{display:grid;gap:3px;justify-items:start;color:var(--soft);font:500 12px var(--sans)}
+.frCode b{font:800 28px/1.1 var(--mono);color:var(--text);letter-spacing:.12em}
+.frCode:hover b{color:#c8bbff}
+.frCopyFallback{width:100%;font:14px var(--mono);margin-bottom:12px;user-select:all}
+.frLine{gap:6px 12px;border-top:1px solid var(--line2);padding:14px 0 11px}
+.frLine b{font-size:16px}
+.frLine span,.frFoot small,.frHint{font-size:13px;color:var(--soft)}
+.frTeams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.frTeam{--side:var(--acc);--tint:#2ee6d614;--edge:#2ee6d660;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-content:start;padding:14px;background:linear-gradient(145deg,var(--tint),transparent);border-top:2px solid var(--side)}
+.frTeam.star{--side:#ffac83;--tint:#ff906312;--edge:#ffac8366}
+.frTeam h3{color:var(--side);margin:0 0 3px;display:flex;align-items:center;gap:9px;font-size:17px}
+.frTeam h3 svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linejoin:round}
+.frTeam h3 small{font:600 13px var(--mono);margin-left:auto;color:var(--soft)}
+.frSeat{position:relative;display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:78px;padding:12px;text-align:left;border:1px dashed var(--line3);background:#0b131c9e}
+.frSeat:not(:disabled):hover,.frSeat.mine{border-color:var(--side);background:var(--tint)}
+.frSeat.filled{border-style:solid;border-color:var(--edge)}
+.frSeat.mine{border-color:var(--side);box-shadow:inset 3px 0 var(--side)}
+.frSeat:disabled{opacity:1;cursor:default}
+.frSeat em{width:34px;height:34px;display:grid;place-items:center;font:700 18px var(--mono);background:var(--tint);color:var(--side);border:1px solid var(--edge);border-radius:50%}
+.frSeat strong,.frSeat small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.frSeat strong{font-size:16px}.frSeat small{color:var(--soft);font-size:12px;margin-top:3px}
+.frSeat i{font:600 13px var(--sans);color:var(--side)}
+.frBench{display:flex;gap:6px 9px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--soft);margin-top:12px}
+.frBench span{border:1px solid var(--line2);background:var(--panel2);padding:3px 8px;max-width:100%;overflow-wrap:anywhere;color:var(--text)}
+.frHint{margin:12px 0 0}
+.frFoot{margin-top:18px;border-top:1px solid var(--line2);padding-top:17px}
+.frFoot>div{min-width:0;flex:1 1 240px}
+.frFoot strong,.frFoot small{display:block}
+.frFoot small{margin-top:2px}
+.frFoot .btn.primary{min-width:138px}
+@media(min-width:880px){.quickPlay{grid-template-columns:1.2fr 1fr}}
+@media(max-width:670px){
+.frRoom{padding:14px}.frTop{margin-bottom:14px;gap:11px}.frShare{width:100%;gap:8px}
+.frCode b{font-size:24px}.frShare .btn{padding:7px 12px}
+.frLine{padding:10px 0;gap:3px}.frLine span{font-size:12px}
+.frTeams{gap:9px}.frTeam{padding:9px 5px 5px;gap:6px}
+.frTeam h3{font-size:15px;gap:4px;padding:0 3px}.frTeam h3 svg{width:17px;height:17px}
+.frSeat{grid-template-columns:21px minmax(0,1fr);gap:6px;min-height:77px;padding:9px 7px}
+.frSeat em{width:21px;height:23px;border:0;border-radius:2px;font-size:14px}
+.frSeat strong{font-size:14px}.frSeat small{font-size:11px;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+.frSeat i{display:none}.frFoot{gap:9px;padding-top:12px;margin-top:13px}
+.frFoot>div{order:-1;flex-basis:100%}.frFoot .btn{flex:1 1 0;min-width:0;padding:8px}
+.frFoot .btn.primary{min-width:0;flex-grow:1.45}.frBench{margin-top:8px}.frHint{margin-top:8px;font-size:12px}
+}
 </style><link rel="stylesheet" href="squad.css"><!-- 3D 角色层（avatar3d.js）用的模块映射：three.js 放在本站 vendor/ 下，不连外部 CDN -->
 <script type="importmap">{ "imports": { "three": "./vendor/three/build/three.module.min.js" } }</script>
 </head><body><div class="shell"><header class="top"><div class="brand"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 2.8v5.6c0 4.6-3.1 7.6-7 9-3.9-1.4-7-4.4-7-9V5.8z"/><path d="M12 8.5l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z"/></svg></span><div><div class="wordmark">CYBER ARENA</div><div class="tagl">云盾社 · 网络攻防卡牌 · <span id="brandMode">离线练习</span></div></div></div><div class="topbuttons"><button class="btn ghost small" id="rulesBtn">图鉴与规则</button><button class="btn ghost small" id="soundBtn" aria-pressed="true">音效 开</button><button class="btn ghost small" id="fxBtn" aria-pressed="true">特效 开</button><button class="btn ghost small" id="resumeBtn">示例残局</button><button class="btn ghost small" id="resetBtn">新对局</button></div></header><main id="app"></main><footer class="footer"><span id="netState">离线人机模式</span> · 所有攻击均为虚构的游戏状态 · 角色立绘：抖音号 Mao920_YH_02「AI 娘形象对照图」（网友同人创作，与各模型公司无关）</footer></div>
@@ -575,6 +659,7 @@ const C = {
   offline: !/^https?:$/.test(location.protocol) || !location.host || !('WebSocket' in window),
   net: { status: 'offline', fails: 0, lobby: null, auth: null, offset: 0, welcomed: false },
   // 邀请链接 ?room=1234：登录进入大厅后自动加入该房间（只执行一次）
+  friendInvite: (/[?&]invite=(\d{6})(?:&|$)/.exec(location.search) || [])[1] || '',
   invite: (/[?&]room=(\d{4})(?:&|$)/.exec(location.search) || [])[1] || '',
   view: null,
   room: null,
@@ -1068,7 +1153,7 @@ function joinInvite(L) {
   try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* 忽略 */ }
   if (L.queue || L.waitRoom) return toast(`已在${L.queue ? '匹配' : '房间'}中，没有加入邀请的房间 ${code}`, 'err');
   toast(`正在加入房间 ${code}…`);
-  Net.send({ t: 'room.join', code });
+  Net.send({ t: 'room.join', code, fmt: L.settings.format });
 }
 // 复制到剪贴板：https / localhost 用 Clipboard API；局域网 http 不是安全上下文，退回选中复制
 function copyText(s) {
@@ -1117,15 +1202,17 @@ function tickScores() {
 
 /* ================= 网络 ================= */
 const Net = {
-  ws: null, timer: 0, tries: 0,
+  ws: null, timer: 0, tries: 0, matchId: '',
   connect() {
     clearTimeout(this.timer);
     let ws;
     try { ws = new WebSocket(wsUrl()); } catch (e) { return this.retry(); }
     this.ws = ws;
+    this.matchId = '';
     C.net.status = 'connecting';
     netState();
     ws.onopen = () => {
+      if (this.ws !== ws) return;
       this.tries = 0;
       C.net.status = 'online';
       C.net.fails = 0;
@@ -1133,14 +1220,26 @@ const Net = {
       this.send({ t: 'hello', role: 'team', token: store.get(TOKEN_KEY, ''), acct: Acct.token(), staff: Acct.staff(), flow: 1, dev: devKey(), seat: seatPref() });
     };
     // 大厅是完整快照：收到就回确认，服务器按确认节奏推送（外网慢时不积压）
-    ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (err) { return; } if (m.t === 'lobby') ws.send('{"t":"ack"}'); onServer(m); };
+    ws.onmessage = (e) => {
+      if (this.ws !== ws) return;
+      let m;
+      try { m = JSON.parse(e.data); } catch (err) { return; }
+      if (m.t === 'lobby') ws.send('{"t":"ack"}');
+      if (m.t === 'match') this.matchId = m.room.id;
+      if (m.t === 'left' || m.t === 'solo.return' || m.t === 'auth') this.matchId = '';
+      onServer(m);
+    };
     ws.onclose = (e) => {
       if (this.ws !== ws) return;
+      this.matchId = '';
+      Squad.onDisconnect?.();
+      if (C.mode === 'solo' || C.mode === 'friend') { C.net.friend = C.net.solo = null; C.mode = 'connecting'; render(); }
       if (e && e.code === 4001) {
         // 同一页面在别处（复制出来的标签页）重新登录了：这里停止自动重连，免得两边轮流抢回席位
         C.net.status = 'replaced';
         netState();
-        if (C.mode === 'lobby' || (C.mode === 'game' && C.src === 'net')) render();
+        if (C.mode !== 'game') { C.mode = 'replaced'; render(); }
+        if (C.mode === 'game' && C.src === 'net') render();
         return;
       }
       C.net.status = 'offline';
@@ -1153,7 +1252,15 @@ const Net = {
   },
   retry() { this.timer = setTimeout(() => this.connect(), Math.min(8000, 700 * 2 ** this.tries++)); },
   send(o) {
-    if (this.ws && this.ws.readyState === 1) { this.ws.send(JSON.stringify(o)); return true; }
+    if (this.ws && this.ws.readyState === 1) {
+      // 新连接打开后仍需校验账号，收到本局首帧才能再次提交操作。
+      if (o.t === 'act' && (!this.matchId || o.room !== this.matchId)) {
+        toast('正在同步对局，请稍后重试', 'err');
+        return false;
+      }
+      this.ws.send(JSON.stringify(o));
+      return true;
+    }
     toast(C.net.status === 'replaced' ? '本页面已在另一个页面登录，刷新本页可回到这里继续' : '网络未连接，正在自动重连…', 'err');
     return false;
   },
@@ -1165,11 +1272,51 @@ function netState() {
 
 function onServer(m) {
   switch (m.t) {
+    case 'solo.settings':
+      if (C.net.auth && C.net.auth.acct) {
+        Object.assign(C.net.auth, { fmt: m.fmt, soloEnabled: m.soloEnabled, needCode: m.needCode, closed: m.closed });
+        if (C.mode === 'login') render();
+      }
+      break;
+    case 'friend.room': {
+      const entering = C.mode !== 'friend';
+      clearFriendInvite();
+      C.invite = '';
+      C.net.friend = m;
+      C.net.offset = m.now - Date.now();
+      C.mode = 'friend';
+      render();
+      if (entering) window.scrollTo(0, 0);
+      break;
+    }
+    case 'solo.wait':
+      if (C.mode !== 'solo') C.ui.readFormat = null;
+      clearFriendInvite();
+      C.net.solo = m;
+      C.net.offset = m.now - Date.now();
+      C.mode = 'solo';
+      render();
+      break;
+    case 'solo.return':
+      C.net.friend = C.net.solo = null;
+      C.net.welcomed = false;
+      C.net.lobby = null;
+      C.src = '';
+      C.view = C.room = null;
+      C.mode = 'connecting';
+      if (m.msg) toast(m.msg);
+      break;
     case 'welcome':
+      if (C.mode === 'solo' || (C.mode === 'game' && C.room?.solo)) {
+        C.net.solo = null;
+        C.src = '';
+        C.view = C.room = null;
+        C.mode = 'connecting';
+      }
       store.set(TOKEN_KEY, m.token);
       C.net.welcomed = true;
       C.net.auth = null;
-      if (C.mode === 'connecting' || C.mode === 'login') { C.mode = 'lobby'; render(); }
+      if (C.mode === 'connecting' || C.mode === 'login') { C.mode = 'lobby'; render(); window.scrollTo(0, 0); }
       break;
     case 'acct':
       Acct.save(m.token, m.user); // 答题系统账号登录成功：存起来，下次自动登录
@@ -1185,9 +1332,13 @@ function onServer(m) {
       break;
     case 'auth':
       C.net.auth = m;
+      C.net.welcomed = false;
+      C.net.lobby = C.net.friend = C.net.solo = null;
+      if (C.src === 'net') { C.src = ''; C.room = C.view = null; }
       if (!m.role) store.set(TOKEN_KEY, '');
       if (m.acct && m.acct.expired) Acct.drop();
       if (C.mode !== 'game' || C.src !== 'local') { C.mode = 'login'; render(); }
+      if (m.acct?.user && C.mode === 'login' && C.friendInvite) tryFriendInvite();
       if (m.msg) toast(m.msg, 'err');
       break;
     case 'room.format':
@@ -1203,10 +1354,13 @@ function onServer(m) {
       if (m.now) C.net.offset = m.now - Date.now();
       if (C.mode === 'lobby' || C.mode === 'connecting') { C.mode = 'lobby'; render(); }
       else if (C.mode === 'game') headerButtons();
-      if (C.invite && C.mode === 'lobby') joinInvite(m);
+      if (C.friendInvite && C.mode === 'lobby') tryFriendInvite(m);
+      else if (C.invite && C.mode === 'lobby') joinInvite(m);
       break;
     case 'match': {
-      if (C.mode === 'lobby') window.scrollTo(0, 0);
+      if (['lobby','solo','friend'].includes(C.mode)) window.scrollTo(0, 0);
+      clearFriendInvite();
+      C.net.friend = C.net.solo = null;
       if (m.view && m.view.fmt === 'duo') { Squad.onMatch(m); break; } // 2V2 组队对局
       const live = ['live', 'paused'].includes(m.room.status);
       if (C.src === 'local' && C.mode === 'game' && !live) return; // 人机进行中，不被旧的联机结果打断
@@ -1600,24 +1754,135 @@ function renderLogin() {
   if (input && matchMedia('(pointer:fine)').matches && !document.activeElement.closest('input')) input.focus();
 }
 // 账号模式的登录页：先用答题系统账号登录，再建队或用邀请码加入队友的队伍
+function friendEntry(open) {
+  return `<section class="friendEntry" aria-label="好友房">
+    <h3>好友房 <small>2–4 人 · 2V2</small></h3>
+    <p>${open ? '自由选位，做队友或对手。空位由电脑补齐。' : '主持人暂未开放好友房'}</p>
+    <div class="frActions">${btn('创建好友房', 'friendCreate', false, !open, 'frCreate')}
+      <div class="frJoin"><input id="friendCode" aria-label="6 位好友房码" placeholder="6 位好友房码" value="${esc(C.friendInvite)}" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" enterkeyhint="go" ${open ? '' : 'disabled'}>${btn('加入好友房', 'friendJoin', false, !open)}</div>
+    </div>
+  </section>`;
+}
+function clearFriendInvite() {
+  if (!C.friendInvite) return;
+  C.friendInvite = '';
+  try {
+    const url = new URL(location.href);
+    url.searchParams.delete('invite');
+    history.replaceState(null, '', url.pathname + url.search + url.hash);
+  } catch (_) {}
+}
+function tryFriendInvite(lobby) {
+  if (!C.friendInvite) return;
+  if (lobby && (lobby.queue || lobby.waitRoom)) {
+    clearFriendInvite();
+    return toast('已在房间或匹配中，请先退出后再打开好友邀请', 'err');
+  }
+  if (!lobby && C.net.auth?.needCode) return; // 先让新玩家填活动口令
+  const roomCode = C.friendInvite;
+  clearFriendInvite();
+  Net.send({ t: 'friend.join', fmt: 'duo', roomCode });
+}
+function registerLink(home) {
+  if (!C.friendInvite) return home;
+  const url = new URL(home, location.href);
+  if (url.origin !== location.origin || !url.searchParams.has('next')) return home;
+  url.searchParams.set('next', new URL('./', location.href).pathname + '?invite=' + C.friendInvite);
+  return url.href;
+}
+function renderFriendRoom() {
+  const r = C.net.friend;
+  const me = r.members.find((p) => p.me);
+  const pending = r.members.filter((p) => p.slot < 0);
+  const missing = r.members.find((p) => !p.online);
+  const names = ['极光队', '星河队'];
+  const player = (p) => [p.me && '我', p.host && '房主', !p.online && '重连中'].filter(Boolean).join(' · ');
+  const seat = (slot) => {
+    const p = r.members.find((x) => x.slot === slot);
+    const letter = slot % 2 ? 'B' : 'A';
+    const title = p ? p.nickname : '选择此位';
+    const note = p ? player(p) || '已入座' : '空位由电脑补齐';
+    const label = names[Math.floor(slot / 2)] + ' ' + letter + ' · ' + title + ' · ' + note + (p?.me ? ' · 点击让座' : '');
+    return `<button class="frSeat${p ? ' filled' : ''}${p?.me ? ' mine' : ''}" data-act="friendSeat:${p?.me ? -1 : slot}" aria-label="${esc(label)}" aria-pressed="${!!p?.me}" title="${esc(label)}" ${p && !p.me ? 'disabled' : ''}>
+      <em>${letter}</em><span><strong>${esc(title)}</strong><small>${esc(note)}</small></span><i aria-hidden="true">${p?.me ? '让座' : p ? '' : '＋'}</i>
+    </button>`;
+  };
+  const team = (side) => {
+    const n = r.members.filter((p) => Math.floor(p.slot / 2) === side).length;
+    const path = side ? 'M12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9Z M18 2 18 6 M16 4 20 4' : 'M2 18 10 4 13 9 16 4 22 18 16 15 12 20 7 15Z M7 15 13 9 16 15';
+    return `<section class="frTeam ${side ? 'star' : ''}" aria-label="${names[side]}">
+      <h3><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg>${names[side]} <small>${n}/2</small></h3>
+      ${seat(side * 2)}${seat(side * 2 + 1)}
+    </section>`;
+  };
+  const left = 4 - r.members.length;
+  const status = missing ? '等待玩家重新连接' : me.slot < 0 ? '请选择你的位置' : r.members.length < 2 ? '再邀请 1 人就能开局' :
+    pending.length ? `还有 ${pending.length} 人未选位` : me.host ? '所有玩家已就位' : '已就位，等待房主开始';
+  const detail = missing ? '掉线后保留位置 60 秒，超时自动腾位。' : r.canStart ? (left ? `开局后由 ${left} 名电脑玩家补齐空位。` : '四人到齐，每人选择一个角色。') : '至少 2 人在线，所有人选好位置后由房主开始。';
+  app.innerHTML = `<section class="panel frRoom">
+    <div class="frTop">
+      <div><p class="kicker">2V2 · 3 轮 · 不计分</p><h2>好友房 <small>${r.members.length} / 4 人</small></h2></div>
+      <div class="frShare"><button class="frCode" data-act="friendCopyCode" aria-label="复制好友房码 ${esc(r.code)}"><span>房间码 · 点击复制</span><b>${esc(r.code)}</b></button>${btn('复制邀请链接','friendCopyLink')}</div>
+    </div>
+    <input hidden readonly class="frCopyFallback" aria-label="手动复制邀请内容">
+    <div class="frLine"><b>选择位置</b><span>两人同队打电脑，分坐两队可对战。</span></div>
+    <div class="frTeams">${team(0)}${team(1)}</div>
+    ${pending.length ? `<div class="frBench">待选位 ${pending.map((p) => `<span>${esc(p.nickname)}${player(p) ? ' · ' + player(p) : ''}</span>`).join('')}</div>` : ''}
+    <p class="frHint">点击空位可换位，点击自己的位置可让座。开局后每人只控制自己的角色。</p>
+    <div class="frFoot">
+      <div role="status"><strong>${status}</strong><small>${detail}</small></div>
+      ${me.host ? btn('解散房间', 'friendDisband', false, false, 'ghost') + btn('开始对战', 'friendStart', true, !r.canStart) : btn('离开房间', 'friendLeave', false, false, 'ghost')}
+    </div>
+  </section>`;
+}
+function copyFriend(link) {
+  const r = C.net.friend;
+  if (!r) return;
+  const text = link ? (r.entry || appBase()) + '?invite=' + r.code : r.code;
+  copyText(text).then((ok) => {
+    if (ok) return toast(link ? '邀请链接已复制，发给好友即可' : '房间码已复制');
+    const field = app.querySelector('.frCopyFallback');
+    if (field) {
+      field.hidden = false;
+      field.value = text;
+      field.focus();
+      field.select();
+      toast('请长按或手动复制选中的内容');
+    }
+  });
+}
+
+function soloButton(open) {
+  return `<button class="mode primary soloEntry" data-act="soloJoin" ${open ? '' : 'disabled'}><b>随机匹配 <em>2V2</em></b><span>${open ? '个人单排 · 满 4 人随机分队 · 每人自选一个角色' : '主持人暂未开放随机匹配'}</span><span>3 轮 · 不计分 · 不改变原队伍</span></button>`;
+}
+function renderSoloWaiting() {
+  const q = C.net.solo;
+  const S = q.settings;
+  const count = q.count;
+  const slots = [0, 1, 2, 3].map((i) => `<span class="${i < count ? 'joined' : ''}"><i></i>${!i ? '我' : i < count ? '已加入' : '等待中'}</span>`).join('');
+  app.innerHTML = `<section class="panel soloQueue"><p class="kicker">2V2 · 个人单排</p><h2>正在随机匹配</h2><div class="soloCount" role="status"><b>${count}</b> / 4 人</div><div class="soloSlots" aria-hidden="true">${slots}</div><p>还差 ${4 - count} 人 · 已等待 <span id="qtime">0:00</span></p><p class="sub">满 4 人后自动分队，进入选角。每人只能操作自己的角色。</p>${btn('取消匹配', 'soloCancel')}</section>${S ? lobbyGuide(S, E.POOLS[S.pool] || E.POOLS.extended) : ''}`;
+  updateQueueTime();
+}
 function renderAcctLogin(a) {
   const ac = a.acct;
   const label = esc(ac.label || '答题系统');
-  const invite = C.invite ? `<div class="notice">收到房间邀请：登录后自动加入房间 <b>${esc(C.invite)}</b></div>` : '';
+  const invite = C.friendInvite ? `<div class="notice">好友房 <b>${esc(C.friendInvite)}</b> · ${ac.user && a.needCode ? '请填活动口令后点「加入好友房」' : '用自己的账号登录即可加入'}</div>` : C.invite ? `<div class="notice">收到房间邀请：登录后自动加入房间 <b>${esc(C.invite)}</b></div>` : '';
   let body;
   if (!ac.user) {
-    body = `<p class="sub" style="margin-top:4px">用${label}的账号和密码登录，队友各用自己的账号。${ac.home ? `还没有账号？<a href="${esc(ac.home)}">去${label}注册</a>` : ''}</p><div class="login"><label for="acctUser">用户名<input id="acctUser" maxlength="40" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next"></label><label for="acctPass">密码<input id="acctPass" type="password" maxlength="128" autocomplete="current-password" enterkeyhint="go"></label>${btn('登录', 'acctLogin', true)}</div>`;
+    body = `<p class="sub" style="margin-top:4px">用${label}的账号和密码登录，队友各用自己的账号。${ac.home ? `还没有账号？<a href="${esc(registerLink(ac.home))}">去${label}注册</a>` : ''}</p><div class="login"><label for="acctUser">用户名<input id="acctUser" maxlength="40" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next"></label><label for="acctPass">密码<input id="acctPass" type="password" maxlength="128" autocomplete="current-password" enterkeyhint="go"></label>${btn('登录', 'acctLogin', true)}</div>`;
   } else {
     const u = ac.user;
     const who = `<div class="credrow">已登录${label}：<strong>${esc(u.nickname)}</strong>${u.cls ? ' · ' + esc(u.cls) : ''}（${esc(u.username)}） ${btn('切换账号', 'acctSwitch', false, false, 'small ghost')}</div>`;
     const create = a.allowReg === false
       ? '<p class="sub" style="margin-top:12px">本场活动由后台统一建队，请向主持人要队伍邀请码。</p>'
       : `<h3 style="margin-top:14px">创建队伍</h3><div class="login"><label for="teamName">队伍名称<input id="teamName" maxlength="16" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="例如：第 3 小队"></label>${a.needCode ? '<label for="eventCode">活动口令<input id="eventCode" maxlength="20" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="现场公布的口令"></label>' : ''}${btn('创建队伍 · 进入大厅', 'login', true)}</div>`;
-    const join = `<h3 style="margin-top:14px">加入队友的队伍</h3><div class="login"><label for="credInput">队伍邀请码<input id="credInput" maxlength="8" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="6 位字母数字" style="text-transform:uppercase"></label>${btn('加入队伍', 'credLogin')}</div><p class="sub" style="margin-top:10px">每队 2–3 人，最多 ${ac.max || 3} 个账号：两人时两人都上场，各操控一名角色；三人时第三人进观战席，看双方每轮出牌、算力和服务器状态，记录牌情给队友。一个人也可以在一台设备上同时操控两名队员。</p>`;
-    body = who + create + join;
+    const join = `<h3 style="margin-top:14px">加入队友的队伍</h3><div class="login"><label for="credInput">队伍邀请码<input id="credInput" maxlength="8" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="6 位字母数字" style="text-transform:uppercase"></label>${btn('加入队伍', 'credLogin')}</div><p class="sub" style="margin-top:10px">每队 2–3 人，最多 ${ac.max || 3} 个账号：两人时两人都上场，各操控一名角色；三人时第三人进观战席，看双方每轮出牌、算力和服务器状态，记录牌情给队友。个人随机匹配无需建队，每人只控制自己的角色。</p>`;
+    const quick = `<div class="soloStart">${a.needCode ? '<label>活动口令<input id="soloCode" maxlength="20" autocomplete="off" placeholder="现场公布的口令"></label>' : ''}<div class="quickPlay">${friendEntry(a.soloEnabled)}${soloButton(a.soloEnabled)}</div></div>`;
+    body = who + quick + create + join;
   }
-  app.innerHTML = `${heroHtml()}<div class="panel"><h2>加入对战</h2>${invite}${body}<div class="sep"></div><div class="actions" style="justify-content:flex-start;margin-top:0">${btn('离线人机练习', 'home')}</div></div>`;
-  const input = document.getElementById('acctUser') || document.getElementById('teamName') || document.getElementById('credInput');
+  const first = ac.user || C.friendInvite;
+  app.innerHTML = `${first ? '' : heroHtml()}<div class="panel${first ? ' playFirst' : ''}"><h2>加入对战</h2>${invite}${body}<div class="sep"></div><div class="actions" style="justify-content:flex-start;margin-top:0">${btn('离线人机练习', 'home')}</div></div>${first ? heroHtml() : ''}`;
+  const input = document.getElementById('acctUser');
   if (input && matchMedia('(pointer:fine)').matches && !document.activeElement.closest('input')) input.focus();
 }
 // 大厅里的队员账号、邀请码和退出按钮（账号模式）
@@ -1674,16 +1939,16 @@ function lobbyGuide(S, P) {
     <div class="row">${btn('1V1 经典', 'read:classic', !duo)}${btn('2V2 组队', 'read:duo', duo)}</div>
     <div class="ruleColumns"><div><h3>怎么开始</h3><ol>
 <li><b>想熟悉操作</b>　选人机练习，由电脑陪练，练习结果不进排行榜。</li>
-<li><b>想和真人试一局</b>　选联机试玩，使用较短轮数，不占正式场次。</li>
+<li><b>想和真人试一局</b>　整队试玩只匹配同赛制的队伍。${S.acct ? '2V2 也可以个人单排，凑齐 4 个账号后随机分队。' : ''}试玩不占正式场次。</li>
 <li><b>想参加排名</b>　选正式对战，先检查本队剩余场次，按所选赛制完成赛前确认。主持人统一开赛时，按原流程自动进入对局。</li>
-<li><b>想和指定对手打</b>　一方创建房间，另一方用 4 位数字房间码加入。建房时确认试玩或正式，是否计分由房间性质决定。</li>
+<li><b>约战</b>　整队用 4 位房间码约战，建房时选择试玩或正式。${S.acct ? '2–4 人可用链接或 6 位好友房码自由选位，由房主开始。空位由电脑补齐，好友房不计分。' : ''}</li>
 <li><b>看清提示</b>　攻击和防御的克制关系以游戏判定为准。主持人可能关闭对局提示，教学数值只适用于游戏。</li>
 </ol></div>
     <div><h3>${duo ? '2V2 · 保卫服务器' : '1V1 · 经典攻防'}</h3>
     <p class="sub">每轮限时 · ${duo ? '抽卡 ' + tm.draw : '选牌 ' + tm.draft} 秒 · 攻击 ${tm.attack} 秒 · 防御 ${tm.defense} 秒 · 结算 ${tm.result} 秒${duo ? '' : ' · 锦囊 ' + tm.trick + ' 秒'}</p>
     ${duo ? `<ol>
 <li><b>选角</b>　每队两名角色共同守一台服务器。进攻型、均衡型、防守型分别提供 8、9、10 点防线值。两人之和为初始血量，例如均衡型加防守型共 19 点。</li>
-<li><b>席位</b>　两名上场队员各控制一名角色。第三名队员进入观战席，可看战况，不能替上场者出牌。按现有规则保留单设备操控两名角色的能力。</li>
+<li><b>席位</b>　${S.acct ? '个人单排和好友房里，每人选一个角色并且只能操作自己的角色。' : ''}整队对战时，上场队员可代选和代打空位，第三人可在观战席查看战况。</li>
 <li><b>抽卡</b>　首轮按角色风格发牌，第 2 轮起每名队员从三张候选中选一张。超时自动选可放入手牌且稀有度最高的候选。</li>
 <li><b>算力</b>　每人开局 3 点，从第 2 轮起每轮补 2 点，最多 5 点。攻击锁定时支付费用，普通防御和不攻击免费。</li>
 <li><b>攻击</b>　每人可打出一张攻击牌或放弃。正面突破消耗等于强度的算力。隐蔽渗透和横向移动各额外消耗 1 点。前者暂时隐藏牌名，后者攻击所有存活角色，每路强度减 1，最低为 1。</li>
@@ -1704,8 +1969,8 @@ function lobbyGuide(S, P) {
 <li><b>胜负</b>　先比较胜轮数，再比较基础积分。单场胜者额外加 3 分。每阶段显示实际时限，双方都锁定后可提前揭晓。</li>
 </ol>`}</div></div>
     <h3>常见问题 · QA</h3><details id="faq0"><summary>打满 1V1 正式场次后还能打 2V2 吗？</summary><p>可以。两种赛制的正式场次和排行榜分开计算。切换赛制即可查看对应的剩余场次和名次。</p></details>
-<details id="faq1"><summary>我拿到了 6 位数字，为什么进不了卡牌房间？</summary><p>6 位码用于网络知识竞赛。请回首页选择知识竞赛。卡牌对战请向建房方索取 4 位码。</p></details>
-<details id="faq2"><summary>入队和加入房间有什么区别？</summary><p>入队邀请码让你成为队友。房间码让你的队伍加入指定对局。</p></details>
+<details id="faq1"><summary>4 位和 6 位房间码分别在哪里输入？</summary><p>整队对战用 4 位房间码。${S.acct ? '好友发来的 6 位好友房码要在 2V2 的「加入好友房」旁输入。' : ''}知识竞赛的 6 位答题码请回首页选择「网络知识竞赛」后输入。</p></details>
+<details id="faq2"><summary>入队和加入房间有什么区别？</summary><p>队伍邀请码用于加入固定队伍。4 位房间码让整支队伍加入指定对局。${S.acct ? '好友房只邀请你个人参加，结束后仍保留原队伍。' : ''}</p></details>
 <details id="faq3"><summary>人机练习和试玩会影响排名吗？</summary><p>都不会。只有符合计分条件的正式对战进入排行榜。</p></details>
 <details id="faq4"><summary>为什么我看不到排名？</summary><p>若提示由主持人公布，说明榜单暂未公开。若提示暂无成绩，说明还没有可展示的正式成绩。</p></details>
 <details id="faq5"><summary>1V1 已赢三轮，为什么还在继续？</summary><p>已经锁定胜局，剩余回合仍影响积分，所以正式比赛要打满五轮。</p></details>
@@ -1727,16 +1992,30 @@ function renderLobby() {
   const full = T.played >= S.maxFormal;
   const P = E.POOLS[S.pool] || E.POOLS.extended;
   const duo = S.format === 'duo';
-  const ready = duo ? T.lineupLocked : T.cfgLocked;
+  const ready = duo || T.cfgLocked; // 2V2 的角色在每场开赛后选，大厅不用锁阵容
   let match;
   if (L.queue) {
-    match = `<div class="queuebox"><div class="radar"><i></i><i></i><i></i><b class="spr holo" style="${art('doubao', 'face')}"></b></div><b>正在匹配${L.queue.mode === 'formal' ? '正式' : '试玩'}对手…</b><p>已等待 <span id="qtime">0:00</span> · 在线队伍 ${L.online} 支${L.queue.mode === 'formal' ? ' · 优先匹配没交过手的队伍' : ''}</p>${btn('取消匹配', 'unqueue')}</div>`;
+    match = `<div class="queuebox"><div class="radar"><i></i><i></i><i></i><b class="spr holo" style="${art('doubao', 'face')}"></b></div><b>${duo ? '2V2' : '1V1'} · 正在匹配${L.queue.mode === 'formal' ? '正式' : '试玩'}对手…</b><p>已等待 <span id="qtime">0:00</span> · 在线队伍 ${L.online} 支${L.queue.mode === 'formal' ? ' · 优先匹配没交过手的队伍' : ''}</p>${btn('取消匹配', 'unqueue')}</div>`;
   } else if (L.waitRoom) {
-    match = `<div class="queuebox"><p>${L.waitRoom.mode === 'formal' ? '正式' : '试玩'}房间 · 房间码</p><div class="code">${esc(L.waitRoom.code)}</div><p>把房间码告诉对手队伍，对方在「加入房间」里输入就能开战。</p><div class="invite"><input id="inviteLink" readonly value="${esc(inviteLink(L.waitRoom.code))}" aria-label="邀请链接">${btn('复制邀请链接', 'copyInvite', false, false, 'small')}</div><p>不在同一个 Wi-Fi 的队伍：把链接发给对方，打开后自动进房。</p>${btn('取消房间', 'leave')}</div>`;
+    match = `<div class="queuebox"><p>${duo ? '2V2' : '1V1'} · ${L.waitRoom.mode === 'formal' ? '正式' : '试玩'}房间 · 房间码</p><div class="code">${esc(L.waitRoom.code)}</div><p>把房间码告诉对手队伍，对方在「加入房间」里输入就能开战。</p><div class="invite"><input id="inviteLink" readonly value="${esc(inviteLink(L.waitRoom.code))}" aria-label="邀请链接">${btn('复制邀请链接', 'copyInvite', false, false, 'small')}</div><p>不在同一个 Wi-Fi 的队伍：把链接发给对方，打开后自动进房。</p>${btn('取消房间', 'roomCancel')}</div>`;
   } else {
     const fDis = !S.queues.formal || S.locked || !ready || full;
-    const fNote = S.locked ? '已锁分，正式比赛结束' : !S.queues.formal ? '暂未开放，等待主持人统一开赛' : !ready ? (duo ? '请先锁定上方 2V2 阵容' : '请先锁定上方赛前配置') : full ? `已完成 ${S.maxFormal} 场正式比赛` : (duo ? '2V2 · ' : '') + '5 轮 · 计入排行 · 优先不同对手';
-    match = `<div class="modes"><button class="mode" data-act="queue:training" ${S.queues.training ? '' : 'disabled'}><b>随机匹配 · 试玩</b><span>${S.queues.training ? (duo ? '2V2 · 3 轮 · 不计分 · 用当前阵容' : '2 轮 · 不计分 · 统一训练配置') : '试玩匹配已关闭'}</span></button><button class="mode primary" data-act="queue:formal" ${fDis ? 'disabled' : ''}><b>随机匹配 · 正式</b><span>${fNote}</span></button></div><div class="sep"></div><h3>房间码对战</h3><div class="row">${btn('创建试玩房', 'roomCreate:training')}${btn('创建正式房', 'roomCreate:formal', false, S.locked || !ready || full)}</div><div class="row"><input id="joinCode" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="go" maxlength="4" placeholder="4 位房间码" aria-label="房间码" style="flex:1 1 120px">${btn('加入房间', 'roomJoin')}</div><div class="sep"></div><h3>人机练习 · 离线 · 不计分</h3><div class="row">${btn('人机练习', 'home')}${btn('示例残局 · 第 2 轮', 'resume')}</div><p class="sub" style="margin-top:12px">两种赛制独立计分、分别累计正式场次。主持人统一开赛后自动进入对局。</p>`;
+    const fNote = S.locked ? '已锁分，正式比赛结束' : !S.queues.formal ? '暂未开放，等待主持人统一开赛' : !ready ? '请先锁定上方赛前配置' : full ? `已完成 ${S.maxFormal} 场正式比赛` : '5 轮 · 计入当前赛制排行';
+    const personal = duo && L.acct;
+    const training = S.queues.training;
+    const teamDisabled = !!L.personalBusy;
+    match = `${personal ? friendEntry(training) + soloButton(training) : ''}
+      ${teamDisabled ? '<p class="sub" role="status">有队员正在单排、候场或个人对战，暂时无法整队参赛。你仍可在 2V2 下单排或加入好友房。</p>' : ''}
+      <div class="modes">
+        <button class="mode" data-act="queue:training" ${training && !teamDisabled ? '' : 'disabled'}><b>${personal ? '整队匹配 · 试玩' : '随机匹配 · 试玩'}</b><span>${training ? (duo ? '2V2 · 3 轮 · 开局选角 · 不计分' : '1V1 · 2 轮 · 统一配置 · 不计分') : '试玩匹配已关闭'}</span></button>
+        <button class="mode primary" data-act="queue:formal" ${fDis || teamDisabled ? 'disabled' : ''}><b>${personal ? '整队匹配 · 正式' : '随机匹配 · 正式'}</b><span>${fNote}</span></button>
+      </div>
+      <div class="sep"></div><h3>整队对战 · 4 位房间码</h3>
+      <div class="row">${btn('创建试玩房', 'roomCreate:training', false, teamDisabled)}${btn('创建正式房', 'roomCreate:formal', false, teamDisabled || S.locked || !ready || full)}</div>
+      <div class="row"><input id="joinCode" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="go" maxlength="4" placeholder="4 位房间码" aria-label="房间码" style="flex:1 1 120px">${btn('加入房间', 'roomJoin', false, teamDisabled)}</div>
+      <div class="sep"></div><h3>人机练习 · 离线 · 不计分</h3>
+      <div class="row">${btn('人机练习', 'home')}${btn('示例残局 · 第 2 轮', 'resume')}</div>
+      <p class="sub" style="margin-top:12px">两种赛制独立计分、分别累计正式场次。主持人统一开赛后自动进入对局。</p>`;
   }
   const board = C.net.status !== 'online' ? '<p class="empty">连接已中断，等待重新连接后更新榜单。</p>' : L.board.length ? `<div class="scroll"><table class="board"><thead><tr><th>#</th><th>队伍</th><th>场</th><th>胜</th><th>${S.rankBy === 'avg' ? '场均' : '总分'}</th></tr></thead><tbody>${L.board.map((r) => `<tr class="${r.me ? 'me' : ''}"><td>${r.rank}</td><td>${esc(r.name)}</td><td>${r.played}</td><td>${r.wins}</td><td>${S.rankBy === 'avg' ? r.avg : sign(r.total)}</td></tr>`).join('')}</tbody></table></div>` : S.boardPublic === false ? '<p class="empty">排行榜将由主持人在大屏统一公布。</p>' : '<p class="empty">暂无正式成绩。完成正式比赛后自动上榜（没有有效场次不进入排名）。</p>';
   const koText = (k) => ({ pending: `${k.label} · 对手待定`, ready: `${k.label} · 对阵 ${k.op} · 等待主持人开赛`, live: `${k.label} · 对阵 ${k.op} · 进行中`, draw: `${k.label} · 对阵 ${k.op} · 平局，等待主持人裁定`, out: k.place || '已止步', champ: k.place || '冠军' }[k.status] || k.label);
@@ -1752,7 +2031,7 @@ function renderLobby() {
       <div class="row">${btn('1V1 经典', 'format:classic', !duo, blocked)}${btn('2V2 组队', 'format:duo', duo, blocked)}</div>
       <div class="stats"><div><b>${T.played}/${S.maxFormal}</b><span>${label} 正式场次</span></div><div><b>${rec ? sign(rec.total) : '—'}</b><span>累计总分</span></div><div><b>${rec ? rec.wins : 0}</b><span>胜场</span></div><div><b>${T.rank || '—'}</b><span>当前排名</span></div></div>
       <details class="teamPrep" id="prep-${S.format}">
-        <summary>本队管理 · ${duo ? '2V2 阵容' : '1V1 赛前配置'} · ${ready ? '已锁定' : '点击准备'}</summary>
+        <summary>本队管理 · ${duo ? '2V2 席位 · 开局选角' : '1V1 赛前配置 · ' + (ready ? '已锁定' : '点击准备')}</summary>
         ${koLine}${L.acct ? acctRows(L) : `<div class="credrow">队伍凭据 <b>${esc(T.cred)}</b> · 换设备时输入即可恢复本队</div>`}<div class="sep"></div>${duo ? Squad.lobbyPanel(L) : `<h3>赛前配置 · ${T.cfgLocked ? '<span class="state">已锁定</span>' : '<span class="risk">未锁定</span>'}</h3><div class="config">${cfgSelects(cfg, T.cfgLocked, 'l')}</div>${commander(cfg.t)}<p class="sub">网站决定保底防御；公开风险对所有对手公开，换取首轮额外 1 张攻击牌；战术决定候选结构和指挥官。正式赛前一次锁定，整场活动不再更改${T.cfgDefaulted ? '（本队超时未确认，已按默认配置锁定）' : ''}。试玩统一用校园教务系统 · 稳健配置 · 均衡型。</p>${T.cfgLocked ? '<div class="stamp">✓ 配置已锁定</div>' : btn('锁定配置（整场不可更改）', 'cfgLock', true)}`}
       </details>
       ${match}
@@ -1769,13 +2048,16 @@ function render() {
   const saved = {};
   let focus = null, caret = 0;
   app.querySelectorAll('input[id]').forEach((el) => { saved[el.id] = el.value; if (document.activeElement === el) { focus = el.id; caret = el.selectionStart || 0; } });
-  const stay = C.mode === 'lobby' && app.classList.contains('v-lobby');
+  const stay = ['lobby', 'solo', 'friend'].includes(C.mode) && app.classList.contains('v-' + C.mode);
   const top = window.scrollY;
   const opened = [...app.querySelectorAll('details[open][id]')].map(d => d.id);
   const det = app.querySelector('details:not([id])');
   const open = det && det.open;
   app.className = 'v-' + (C.mode === 'game' && C.view ? 'game' : C.mode || 'connecting');
   if (C.mode === 'game' && C.view) renderGame();
+  else if (C.mode === 'replaced') app.innerHTML = '<div class="panel soloQueue"><h2>账号已在另一页面登录</h2><p>同一账号只占一个位置。刷新此页可在这里继续。</p><button class="btn primary" data-act="reconnect">刷新本页</button></div>';
+  else if (C.mode === 'friend' && C.net.friend) renderFriendRoom();
+  else if (C.mode === 'solo' && C.net.solo) renderSoloWaiting();
   else if (C.mode === 'lobby') renderLobby();
   else if (C.mode === 'login') renderLogin();
   else if (C.mode === 'home') renderHome();
@@ -1787,16 +2069,16 @@ function render() {
     if (item) item.open = true;
   }
   if (stay) window.scrollTo(0, top);
-  else if (C.mode === 'lobby' || C.mode === 'home') window.scrollTo(0, 0);
+  else if (['lobby', 'solo', 'home'].includes(C.mode)) window.scrollTo(0, 0);
   if (focus) { const el = document.getElementById(focus); if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(caret, caret); } catch (e) {} } }
 }
 function headerButtons() {
   const inNetMatch = C.mode === 'game' && C.src === 'net' && C.room && ['live', 'paused'].includes(C.room.status);
-  document.getElementById('resumeBtn').hidden = inNetMatch || C.mode === 'lobby' || C.mode === 'login' || C.mode === 'connecting';
+  document.getElementById('resumeBtn').hidden = ['solo','friend','replaced'].includes(C.mode) || inNetMatch || C.mode === 'lobby' || C.mode === 'login' || C.mode === 'connecting';
   const reset = document.getElementById('resetBtn');
   // 已在大厅 / 登录 / 连接中时，「联机大厅」按钮没有意义，隐藏
-  reset.hidden = (inNetMatch && C.view && C.view.mode === 'formal') || ['lobby', 'login', 'connecting'].includes(C.mode);
-  reset.textContent = C.mode === 'game' && C.src === 'net' ? (inNetMatch ? '退出试玩' : '返回大厅') : C.mode === 'game' ? '新对局' : C.offline || !C.net.welcomed ? '新对局' : '联机大厅';
+  reset.hidden = ['solo','friend','replaced'].includes(C.mode) || (inNetMatch && C.view && C.view.mode === 'formal') || ['lobby', 'login', 'connecting'].includes(C.mode);
+  reset.textContent = C.mode === 'game' && C.src === 'net' ? (inNetMatch ? (C.room.solo ? '退出本场' : '退出试玩') : '返回大厅') : C.mode === 'game' ? '新对局' : C.offline || !C.net.welcomed ? '新对局' : '联机大厅';
   const s = document.getElementById('soundBtn'), f = document.getElementById('fxBtn');
   s.textContent = '音效 ' + (C.ui.sound ? '开' : '关');
   s.setAttribute('aria-pressed', C.ui.sound);
@@ -1822,7 +2104,7 @@ function updateClock() {
 }
 function updateQueueTime() {
   const el = document.getElementById('qtime');
-  const q = C.net.lobby && C.net.lobby.queue;
+  const q = C.mode === 'solo' ? C.net.solo : C.net.lobby && C.net.lobby.queue;
   if (!el || !q) return;
   const s = Math.max(0, Math.floor((Date.now() + C.net.offset - q.since) / 1000));
   el.textContent = `${Math.floor(s / 60)}:${pad(s % 60)}`;
@@ -1944,12 +2226,39 @@ function click(actName) {
       if (confirm(`锁定后整场活动不能修改：\n\n网站：${w}\n公开风险：${r}\n战术牌组：${t.name}\n\n确认锁定？`)) Net.send({ t: 'cfgLock', cfg });
       break;
     }
+    case 'reconnect': location.reload(); break;
+    case 'friendCreate':
+    case 'friendJoin': {
+      const roomCode = document.getElementById('friendCode')?.value.trim() || '';
+      if (g === 'friendJoin' && !/^\d{6}$/.test(roomCode)) return toast('请输入 6 位数字好友房码', 'err');
+      clearFriendInvite();
+      Net.send({ t: g === 'friendJoin' ? 'friend.join' : 'friend.create', fmt: 'duo', roomCode, code: document.getElementById('soloCode')?.value || '' });
+      break;
+    }
+    case 'friendCopyCode': case 'friendCopyLink': copyFriend(g === 'friendCopyLink'); break;
+    case 'friendSeat': case 'friendLeave': case 'friendDisband': case 'friendStart': {
+      const room = C.net.friend?.id;
+      if (!room || C.mode !== 'friend') return;
+      if (g === 'friendDisband' && !confirm('解散好友房？所有人都会返回大厅，原来的链接和房间码将失效。')) return;
+      Net.send({ t: 'friend.' + g.slice(6).toLowerCase(), room, ...(g === 'friendSeat' ? { slot: Number(id) } : {}) });
+      break;
+    }
+    case 'soloJoin':
+      clearFriendInvite();
+      if (C.invite) {
+        C.invite = '';
+        try { history.replaceState(null, '', location.pathname + location.hash); } catch (_) {}
+      }
+      Net.send({ t: 'solo.join', fmt: 'duo', code: document.getElementById('soloCode')?.value || '' });
+      break;
+    case 'soloCancel': Net.send({ t: 'solo.cancel' }); break;
     case 'format': Net.send({ t: 'format', fmt: id }); break;
     case 'read': C.ui.readFormat = id; render(); break;
     case 'catalog': C.ui.catalog = id; render(); break;
     case 'queue': Net.send({ t: 'queue', mode: id, fmt: fmtNow() }); break;
     case 'unqueue': Net.send({ t: 'unqueue' }); break;
     case 'roomCreate': Net.send({ t: 'room.create', mode: id, fmt: fmtNow() }); break;
+    case 'roomCancel': Net.send({ t: 'room.leave' }); break;
     case 'copyInvite': {
       const link = (document.getElementById('inviteLink') || {}).value;
       if (link) copyText(link).then((ok) => toast(ok ? '邀请链接已复制，发给对手队伍即可' : '复制失败，请长按链接手动复制', ok ? '' : 'err'));
@@ -1958,7 +2267,7 @@ function click(actName) {
     case 'roomJoin': {
       const code = ((document.getElementById('joinCode') || {}).value || '').trim();
       if (!/^\d{4}$/.test(code)) return toast('请输入 4 位数字房间码', 'err');
-      Net.send({ t: 'room.join', code });
+      Net.send({ t: 'room.join', code, fmt: fmtNow() });
       break;
     }
   }
@@ -1988,11 +2297,13 @@ app.addEventListener('keydown', (e) => {
   if (e.target.id === 'acctUser') { const pw = document.getElementById('acctPass'); if (pw) pw.focus(); }
   if (e.target.id === 'acctPass') click('acctLogin');
   if (e.target.id === 'joinCode') click('roomJoin');
+  if (e.target.id === 'friendCode') click('friendJoin');
+  if (e.target.id === 'soloCode') click(document.getElementById('friendCode')?.value ? 'friendJoin' : 'soloJoin');
 });
 document.getElementById('resetBtn').onclick = () => {
   if (C.mode === 'game' && C.src === 'net') {
     const live = C.room && ['live', 'paused'].includes(C.room.status);
-    if (!live || confirm('退出本场试玩？对手也会结束本场。')) Net.send({ t: 'room.leave' });
+    if (!live || confirm(C.room.invited ? '退出会结束所有人的这场好友对战，确定退出？' : C.room.solo ? '退出后将结束四人的这场随机对战，确定退出？' : '退出本场试玩？对手也会结束本场。')) Net.send({ t: 'room.leave', room: C.room?.id });
     return;
   }
   if (C.mode === 'game' && C.view && C.view.phase !== 'end' && !confirm('放弃本场进度，重新配置？')) return;

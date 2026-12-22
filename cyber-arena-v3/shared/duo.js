@@ -4,6 +4,7 @@
  * 与经典赛制（shared/engine.js）共用卡牌表、卡池和克制关系；状态同样是可 JSON 序列化的普通对象，
  * 服务器权威判定，浏览器离线人机练习也用它。
  *
+ * 联机开局先同时选角。双方仅看得到对手的确认进度，四人确认或超时后揭晓阵容并发牌。
  * 服务器血量 = 两名角色的防线值之和。每轮四个阶段（四名队员同时操作，统一计时）：
  *   抽卡：从第 2 轮起，每名队员翻开 3 张候选（R / SR / SSR），选 1 张收入手牌；第 1 轮按角色风格直接发牌；
  *   攻击：每名队员出 1 张攻击牌，选择攻击方式和突破口，或不攻击；伤害打在对方服务器上；
@@ -153,14 +154,19 @@
   const OFF_COST = 1;
   const DRAW_N = 3; // 抽卡：每轮翻开 3 张候选，选 1 张
   // 2V2 的默认限时：一台设备可能要替两名队员各选牌和目标，比经典赛制宽松；每轮约 2 分钟（第 1 轮没有抽卡），仍在「每轮 3 分钟」以内
-  const TIMING = { draw: 20, attack: 40, defense: 35, result: 25 };
-  const PHASE_NAMES = { draw: '抽卡 · 三选一', attack: '攻击 · 选突破口', defense: '防御部署', result: '攻防结算', end: '本场结束' };
+  const TIMING = { pick: 45, draw: 20, attack: 40, defense: 35, result: 25 };
+  const PHASE_NAMES = { pick: '选择角色', draw: '抽卡 · 三选一', attack: '攻击 · 选突破口', defense: '防御部署', result: '攻防结算', end: '本场结束' };
   const SEAT_NAMES = ['队员 A', '队员 B'];
 
+  const validCid = (cid) => typeof cid === 'string' && Object.hasOwn(BY_ID, cid);
+  // 预填时保留空位，只有阵容揭晓或直接开局时才补齐。
+  function prefill(x) {
+    const ids = [0, 1].map((i) => Array.isArray(x) && validCid(x[i]) ? x[i] : '');
+    if (ids[0] === ids[1]) ids[1] = '';
+    return ids;
+  }
   function normLineup(x) {
-    const ids = Array.isArray(x) ? x.slice(0, 2).map((v) => (typeof v === 'string' && BY_ID[v] ? v : '')) : ['', ''];
-    while (ids.length < 2) ids.push('');
-    if (ids[0] && ids[0] === ids[1]) ids[1] = '';
+    const ids = prefill(x);
     for (let i = 0; i < 2; i++) if (!ids[i]) ids[i] = DEFAULT_LINEUP.concat(ROSTER.map((c) => c.id)).find((id) => !ids.includes(id));
     return ids;
   }
@@ -215,7 +221,15 @@
   const who = (s, side, seat, viewer) => `${side === viewer ? '己方' : '对手'}「${charName(s.teams[side].chars[seat].cid)}」`;
 
   /* ---------- 创建对局 ---------- */
+  function setLineup(tm, ids) {
+    tm.cfg = { chars: normLineup(ids) };
+    tm.chars = tm.cfg.chars.map((cid, seat) => ({ seat, cid, max: lineOf(cid), alive: true, cp: CP_START, atk: [], def: [], fn: [], boost: false, offer: [], active: [], off: skillOf({ cid }) === 'off' ? 1 : 0, cut: 0, lock: null, aim: null }));
+    const hp = tm.chars.reduce((n, ch) => n + ch.max, 0);
+    tm.server = { hp, max: hp };
+  }
+
   function create(opt) {
+    const choosing = opt.pick === true;
     const mode = opt.mode || 'formal';
     const seed = opt.seed >>> 0 || 1;
     const s = {
@@ -232,23 +246,24 @@
       rng: seed,
       uid: 0,
       round: 1,
-      phase: 'attack',
+      phase: choosing ? 'pick' : 'attack',
       seq: 1,
       teams: opt.teams.map((t) => {
-        const lineup = normLineup(t.cfg && t.cfg.chars);
-        const chars = lineup.map((cid, seat) => ({ seat, cid, max: lineOf(cid), alive: true, cp: CP_START, atk: [], def: [], fn: [], boost: false, offer: [], active: [], off: skillOf({ cid }) === 'off' ? 1 : 0, cut: 0, lock: null, aim: null }));
-        const hp = chars.reduce((n, c) => n + c.max, 0);
-        return {
+        const tm = {
           id: t.id || '',
           name: String(t.name || '队伍'),
-          cfg: { chars: lineup },
+          cfg: { chars: [] },
           score: 0, wins: 0, defOk: 0, mit: 0, cured: 0, dmg: 0,
-          server: { hp, max: hp }, // 服务器血量 = 两名角色的防线值之和
+          server: { hp: 0, max: 0 },
           status: [], // 服务器上的持续效果：文件加密、后门潜伏、流量冲击
           walls: [], // 立在服务器前的防火墙
-          chars,
+          chars: [],
           intel: [], traps: [], removed: [], seeAll: false,
         };
+        const ids = t.cfg?.chars;
+        if (choosing) tm.pick = { cid: prefill(ids), ready: [false, false] };
+        else setLineup(tm, ids);
+        return tm;
       }),
       reveal: null,
       result: null,
@@ -258,6 +273,10 @@
       actions: [],
       final: null,
     };
+    if (choosing) {
+      pushLog(s, '比赛开始，双方选择角色。');
+      return s;
+    }
     deal(s);
     beginAttack(s);
     pushLog(s, '双方阵容就位，服务器上线，第 1 轮发牌完成。');
@@ -509,6 +528,18 @@
     const op = s.teams[1 - side];
     if (!tm || !op) return fail('无效队伍');
     if (a.seq !== undefined && a.seq !== s.seq) return fail('阶段已变化，请以最新界面为准');
+    if (s.phase === 'pick') {
+      if (a.kind !== 'pick') return fail('请先选择角色');
+      const { seat, cid } = a;
+      if (seat !== 0 && seat !== 1) return fail('请选择要操作的队员');
+      if (!validCid(cid)) return fail('请选择有效的角色');
+      if (cid === tm.pick.cid[1 - seat]) return fail('队友已经选了这名角色，同队不能重复');
+      const readyChanged = !tm.pick.ready[seat];
+      tm.pick.cid[seat] = cid;
+      tm.pick.ready[seat] = true;
+      s.actions.push({ seq: s.seq, round: s.round, phase: s.phase, side, seat, cid });
+      return ok({ pick: true, readyChanged });
+    }
     const seat = Number(a.seat);
     const ch = tm.chars[seat];
     if (!ch) return fail('请选择要操作的队员');
@@ -584,15 +615,15 @@
     return ok();
   }
 
-  const isReady = (s) => s.phase !== 'end' && s.teams.every((tm) => tm.chars.every((c) => !c.alive || !!c.lock));
-  // 每队是否还有队员没提交（服务器记录超时用）
-  const waiting = (s) => s.teams.map((tm) => tm.chars.some((c) => c.alive && !c.lock));
+  // 选角时还没有角色实例，改按两个位置的确认状态判断。
+  const waiting = (s) => s.teams.map((tm) => s.phase === 'pick' ? !tm.pick.ready.every(Boolean) : tm.chars.some((c) => c.alive && !c.lock));
+  const isReady = (s) => s.phase !== 'end' && !waiting(s).some(Boolean);
   // 这名队员手里有没有能清除本队服务器持续效果的牌
   const canCure = (tm, ch) => tm.status.some((z) => ch.def.some((d) => eff(d.k, z.k) === 2));
 
   // 无需决策的队员自动锁定：候选都放不进手牌；没有付得起的攻击牌；本队没有受到攻击也没有可清除的持续效果；没有防御牌也没有断网可用
   function autoLock(s) {
-    if (s.phase === 'end') return;
+    if (s.phase === 'pick' || s.phase === 'end') return;
     s.teams.forEach((tm, i) => {
       const incoming = s.phase === 'defense' && s.reveal ? s.reveal.atk.filter((x) => x.side !== i).length : 0;
       tm.chars.forEach((ch) => {
@@ -613,6 +644,23 @@
   }
 
   /* ---------- 阶段结算 ---------- */
+  function resolvePick(s) {
+    s.teams.forEach((tm, side) => {
+      setLineup(tm, tm.pick.cid);
+      tm.pick.ready.forEach((ready, seat) => {
+        if (ready) return;
+        const cid = tm.cfg.chars[seat];
+        s.actions.push({ seq: s.seq, round: s.round, phase: s.phase, side, seat, cid, timeout: true });
+        pushLog(s, `${tm.name} · ${SEAT_NAMES[seat]} 选角超时，由「${charName(cid)}」出战。`);
+      });
+      delete tm.pick;
+    });
+    deal(s);
+    beginAttack(s);
+    const names = s.teams.map((tm) => tm.name + '（' + tm.cfg.chars.map(charName).join('、') + '）');
+    pushLog(s, '双方阵容揭晓：' + names.join(' 对阵 ') + '。第 1 轮发牌完成。');
+  }
+
   function resolveAttack(s) {
     const atk = [];
     s.teams.forEach((tm, i) =>
@@ -919,6 +967,9 @@
       })
     );
     switch (from) {
+      case 'pick':
+        resolvePick(s);
+        break;
       case 'draw':
         takePicks(s);
         beginAttack(s);
@@ -1014,6 +1065,7 @@
       me: Object.assign(
         {
           name: me.name,
+          ...(s.phase === 'pick' ? { pick: { cid: me.pick.cid.slice(), ready: me.pick.ready.slice() } } : {}),
           noFocus: noFocus(s, side),
           score: me.score,
           wins: me.wins,
@@ -1031,6 +1083,7 @@
       op: Object.assign(
         {
           name: op.name,
+          ...(s.phase === 'pick' ? { pick: { ready: op.pick.ready.slice() } } : {}),
           score: op.score,
           wins: op.wins,
           defOk: op.defOk,
@@ -1096,6 +1149,7 @@
         Object.assign(
           {
             name: tm.name,
+            ...(s.phase === 'pick' ? { pick: { ready: tm.pick.ready.slice() } } : {}),
             cfg: tm.cfg,
             score: tm.score,
             wins: tm.wins,
@@ -1125,6 +1179,10 @@
   function aiAct(s, side, seat) {
     const tm = s.teams[side];
     const op = s.teams[1 - side];
+    if (s.phase === 'pick') {
+      if ((seat !== 0 && seat !== 1) || tm.pick.ready[seat]) return null;
+      return { kind: 'pick', seat, cid: normLineup(tm.pick.cid)[seat] };
+    }
     const ch = tm.chars[seat];
     if (!ch || !ch.alive || ch.lock || s.phase === 'end') return null;
     const mate = tm.chars[1 - seat];

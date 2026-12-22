@@ -5,8 +5,93 @@ const E = require('../shared/engine.js');
 const D = require('../shared/duo.js');
 
 function match(a = ['fox', 'dragon'], b = ['star', 'sun'], opt = {}) {
-  return D.create({ mode: opt.mode || 'formal', pool: opt.pool || 'extended', seed: opt.seed || 2468, funcs: opt.funcs, teams: [{ id: 'A', name: 'A队', cfg: { chars: a } }, { id: 'B', name: 'B队', cfg: { chars: b } }] });
+  return D.create({ mode: opt.mode || 'formal', pool: opt.pool || 'extended', seed: opt.seed || 2468, pick: opt.pick, funcs: opt.funcs, teams: [{ id: 'A', name: 'A队', cfg: { chars: a } }, { id: 'B', name: 'B队', cfg: { chars: b } }] });
 }
+
+test('开赛选角只预填有效且不重复的角色，不发牌、不耗随机数，双方只能看对手的确认进度', () => {
+  assert.equal(D.TIMING.pick, 45);
+  assert.equal(D.PHASE_NAMES.pick, '选择角色');
+  const s = match(['fox', 'fox'], ['无效', 'sun'], { pick: true });
+  assert.deepEqual([s.phase, s.round, s.seq], ['pick', 1, 1]);
+  assert.deepEqual(s.teams.map((tm) => tm.pick.cid), [['fox', ''], ['', 'sun']]);
+  assert.deepEqual(D.waiting(s), [true, true]);
+  assert.equal(D.isReady(s), false);
+  for (const tm of s.teams) {
+    assert.deepEqual(tm.pick.ready, [false, false]);
+    assert.deepEqual(tm.server, { hp: 0, max: 0 });
+    assert.deepEqual(tm.cfg.chars, []);
+    assert.deepEqual(tm.chars, []);
+  }
+  assert.equal(s.cpStart, undefined);
+  assert.equal(s.deals.length, 0);
+  assert.match(D.view(s, 0).log[0].txt, /比赛开始，双方选择角色/);
+  assert.equal(D.act(s, 0, { kind: 'attack', seat: 0, pass: true }).err, '请先选择角色');
+  for (const cid of ['', '无效', 'constructor', ['sun']]) {
+    assert.equal(D.act(s, 0, { kind: 'pick', seat: 0, cid }).ok, false);
+  }
+  assert.equal(D.act(s, 0, { kind: 'pick', seat: 2, cid: 'fox' }).ok, false);
+  assert.equal(D.act(s, 0, { kind: 'pick', seat: 1, cid: 'fox' }).err, '队友已经选了这名角色，同队不能重复');
+  assert.equal(s.actions.length, 0);
+  must(D.act(s, 0, { kind: 'pick', seat: 0, cid: 'tide' }));
+  must(D.act(s, 1, { kind: 'pick', seat: 1, cid: 'sun' }));
+  for (const side of [0, 1]) {
+    const v = D.view(s, side);
+    assert.deepEqual(v.me.pick, s.teams[side].pick);
+    assert.deepEqual(v.op.pick, { ready: s.teams[1 - side].pick.ready });
+    assert.deepEqual(v.me.chars, []);
+    assert.deepEqual(v.op.chars, []);
+    assert.doesNotMatch(JSON.stringify(v.op), /"cid"|tide|sun/);
+  }
+  const screen = D.publicView(s);
+  assert.deepEqual(screen.teams.map((tm) => tm.pick), [{ ready: [true, false] }, { ready: [false, true] }]);
+  assert.doesNotMatch(JSON.stringify(screen), /"cid"|tide|sun/);
+  assert.equal(s.rng, s.seed);
+});
+
+test('选角确认后可在同一阶段换人，四人确认立即揭晓，同种子同阵容与直接开局的发牌一致', () => {
+  const s = match([], [], { pick: true });
+  const choose = (side, seat, cid) => must(D.act(s, side, { kind: 'pick', seat, cid, seq: 1 }));
+  choose(0, 0, 'tide');
+  choose(0, 1, 'dragon');
+  assert.deepEqual(D.waiting(s), [false, true]);
+  choose(0, 0, 'fox');
+  assert.deepEqual(D.view(s, 0).me.pick, { cid: ['fox', 'dragon'], ready: [true, true] });
+  choose(1, 1, 'sun');
+  assert.equal(D.isReady(s), false);
+  choose(1, 0, 'star');
+  assert.equal(D.isReady(s), true);
+  assert.equal(s.seq, 1);
+  assert.deepEqual(s.actions.map((a) => a.cid), ['tide', 'dragon', 'fox', 'sun', 'star']);
+  assert.equal(s.rng, s.seed);
+  D.step(s);
+  const direct = match();
+  assert.deepEqual([s.phase, s.seq, s.round], ['attack', 2, 1]);
+  for (const k of ['rng', 'uid', 'teams', 'deals', 'cpStart']) assert.deepEqual(s[k], direct[k], k);
+  const v = D.view(s, 0);
+  for (const tm of [v.me, v.op, ...D.publicView(s).teams]) assert.ok(!('pick' in tm));
+  assert.match(v.log[0].txt, /双方阵容揭晓.*第 1 轮发牌完成/);
+  assert.equal(D.act(s, 0, { kind: 'pick', seat: 1, cid: 'moon', seq: 1 }).ok, false);
+});
+
+test('选角超时优先沿用原角色，再补齐空位，逐人记录，旧对局读档直接继续攻防', () => {
+  const s = match(['', 'fox'], ['sun', ''], { pick: true });
+  must(D.act(s, 1, { kind: 'pick', seat: 0, cid: 'tide' }));
+  D.step(s);
+  assert.deepEqual(s.teams.map((tm) => tm.cfg.chars), [D.normLineup(['', 'fox']), D.normLineup(['tide', ''])]);
+  assert.deepEqual(s.actions.filter((a) => a.timeout).map((a) => [a.side, a.seat]), [[0, 0], [0, 1], [1, 1]]);
+  const log = D.view(s, 1).log.filter((e) => e.txt.includes('选角超时'));
+  assert.equal(log.length, 3);
+  assert.ok(log.some((e) => e.txt.includes('A队 · 队员 B') && e.txt.includes(D.BY_ID.fox.name)));
+  const old = JSON.parse(JSON.stringify(match()));
+  assert.equal(old.phase, 'attack');
+  assert.deepEqual(D.waiting(old), [true, true]);
+  passRest(old, 'attack');
+  assert.ok(D.isReady(old));
+  D.step(old);
+  assert.equal(D.view(old, 1).phase, 'defense');
+  assert.ok(D.publicView(old).teams.every((tm) => !('pick' in tm)));
+});
+
 let n = 0;
 // 指定手牌：h = { atk: [...], def: [...], fn: [...] }
 function hand(s, side, seat, h) {

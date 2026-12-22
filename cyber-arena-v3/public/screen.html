@@ -123,6 +123,8 @@ main{display:grid;grid-template-columns:minmax(0,2.15fr) minmax(0,1fr);gap:1.6vw
 .t-por.duo,.por.duo{display:grid;grid-template-rows:1fr 1fr;gap:2px;overflow:hidden;background-image:none}
 .t-por.duo i,.por.duo i{display:block;min-height:0;background:var(--panel2) 50% 22%/cover no-repeat}
 .t-por.duo i.down{filter:grayscale(1) brightness(.45)}
+.t-por.duo i.pk{display:grid;place-items:center;background:var(--panel2)}.t-por.duo i.pk:after{content:'?';font:900 1.1em/1 var(--mono);color:var(--muted)}
+.fpick{position:absolute;inset:0;z-index:3;display:grid;place-content:center;justify-items:center;gap:.4em;text-align:center;background:radial-gradient(60% 70% at 50% 50%,#0b1622cc,#070b11ee)}.fpick b{font:800 1.6em/1.2 var(--sans);letter-spacing:.08em;color:var(--text)}.fpick span{font:600 .9em/1.4 var(--mono);color:var(--muted)}
 .lineup.duo{grid-template-columns:repeat(8,minmax(0,1fr))}.lineup .arch.duo{background:var(--panel2) 50% 22%/cover no-repeat}
 [data-art="0"] .t-por.duo i,[data-art="0"] .por.duo i,[data-art="0"] .lineup .arch.duo{background-image:none!important}
 .t-cfg .down{color:var(--dim);text-decoration:line-through}
@@ -341,7 +343,7 @@ const KB = E.KB;
 const duoName = (cid) => (D.BY_ID[cid] || {}).name || '';
 const artOn = () => document.documentElement.dataset.art !== '0';
 const faceOf = (cid) => (artOn() && D.BY_ID[cid] ? `background-image:url('assets/chars/${cid}-face.webp?r31')` : '');
-const teamLocked = (tm) => (tm.chars ? tm.chars.some((c) => c.alive) && tm.chars.every((c) => !c.alive || c.locked) : !!tm.locked);
+const teamLocked = (tm) => (tm.pick ? tm.pick.ready.every(Boolean) : tm.chars ? tm.chars.some((c) => c.alive) && tm.chars.every((c) => !c.alive || c.locked) : !!tm.locked);
 const $ = (s) => document.querySelector(s);
 // 从角色形象对照图里取一块区域做立绘（元素宽高比要和区域一致）
 function art(id, kind) {
@@ -403,8 +405,9 @@ function render() {
   const duoFmt = s.settings.format === 'duo';
   renderLineup(duoFmt ? 'duo' : 'classic');
   $('#stage').innerHTML = (s.stage ? `正式赛程 · 第 ${s.stage} 场` : '试玩 / 赛前准备') + (s.settings.locked ? '<span class="badge">成绩已锁定</span>' : '') + `<small>${duoFmt ? '2V2 组队 · ' : ''}卡池：${esc(poolName(s.settings.pool))} · 同时出牌 · 服务端统一计时与判分</small>`;
-  $('#iReady').nextElementSibling.textContent = duoFmt ? '阵容已锁定' : '配置已锁定';
-  if ($('#sReady').nextElementSibling) $('#sReady').nextElementSibling.textContent = duoFmt ? '阵容已锁定' : '配置已锁定';
+  // 2V2 的角色在每场开赛后选，没有赛前锁阵容这一项
+  $('#iReady').parentElement.hidden = duoFmt;
+  $('#sReady').parentElement.hidden = duoFmt;
   $('#sOnline').textContent = `${s.online}/${s.teams}`;
   $('#sReady').textContent = `${s.ready}/${s.teams}`;
   $('#sLive').textContent = live.length;
@@ -489,7 +492,8 @@ function ffWall(tm, round) {
 function ffState(v) {
   const f = { shields: {} };
   v.teams.forEach((tm, i) => {
-    f[SIDE[i]] = { hp: tm.server.hp, max: tm.server.max, down: tm.server.hp <= 0, status: (tm.status || []).map((z) => z.k), wall: ffWall(tm, v.round) };
+    const pk = v.phase === 'pick'; // 选角阶段还没有服务器血量
+    f[SIDE[i]] = { hp: pk ? 1 : tm.server.hp, max: pk ? 1 : tm.server.max, down: !pk && tm.server.hp <= 0, status: (tm.status || []).map((z) => z.k), wall: ffWall(tm, v.round) };
     tm.chars.forEach((ch, seat) => { if (ch.active && ch.active.length) f.shields[SIDE[i] + seat] = 1; });
   });
   return f;
@@ -522,6 +526,7 @@ function ffSrv(v) {
   FF.shown = v;
   v.teams.forEach((tm, i) => {
     const el = FF.el.querySelector(i ? '.fs.r' : '.fs:not(.r)');
+    if (v.phase === 'pick') return setHTML(el, `${esc(tm.name)} · 选择角色中`);
     const hp = tm.server.hp;
     el.classList.toggle('down', hp <= 0);
     setHTML(el, `${esc(tm.name)} · 服务器 <b>${hp <= 0 ? '宕机' : hp}</b>${hp <= 0 ? '' : '/' + tm.server.max}`);
@@ -562,6 +567,18 @@ async function ffPlay(room, v) {
     ffSrv(FF.v);
   }
 }
+// 开赛选角时场地中央的提示：揭晓前不公开双方选了谁，只给确认进度
+function ffPickTag(v) {
+  let el = FF.el.querySelector('.fpick');
+  if (v.phase !== 'pick') return el && el.remove();
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'fpick';
+    FF.el.appendChild(el);
+  }
+  const n = (tm) => (tm.pick ? tm.pick.ready.filter(Boolean).length : 0);
+  setHTML(el, `<b>双方选择角色中</b><span>揭晓前保密 · ${esc(v.teams[0].name)} ${n(v.teams[0])}/2 · ${esc(v.teams[1].name)} ${n(v.teams[1])}/2</span>`);
+}
 // 开局阵容亮相：双方队名和两名角色从两侧滑入，中间 VS，约 3 秒后淡出
 function ffIntro(v) {
   if (calm.matches) return;
@@ -589,6 +606,9 @@ function renderFocusField() {
   }
   FF.v = v;
   FF.stage.setCast(ffCast(v));
+  ffPickTag(v);
+  const fromPick = FF.room === r.id && FF.phase === 'pick' && v.phase !== 'pick';
+  FF.phase = v.phase;
   if (FF.room !== r.id) {
     // 刚聚焦到这一场：直接摆到当前状态，不回放已经打完的轮次；还在第 1 轮就来一段阵容亮相
     FF.room = r.id;
@@ -596,7 +616,15 @@ function renderFocusField() {
     FF.round = v.result ? v.result.round : 0;
     FF.stage.setField(ffState(v));
     ffSrv(v);
-    if (v.round <= 1 && !v.result && r.status !== 'ended' && FF.intro !== r.id) {
+    if (v.phase !== 'pick' && v.round <= 1 && !v.result && r.status !== 'ended' && FF.intro !== r.id) {
+      FF.intro = r.id;
+      ffIntro(v);
+    }
+  } else if (fromPick) {
+    // 选角结束：阵容揭晓
+    FF.stage.setField(ffState(v));
+    ffSrv(v);
+    if (FF.intro !== r.id) {
       FF.intro = r.id;
       ffIntro(v);
     }
@@ -688,7 +716,10 @@ function updateTile(el, r) {
     const side = el.querySelector(`.t-side[data-s="${i}"]`);
     side.querySelector('.t-name').textContent = tm.name;
     const por = side.querySelector('.t-por');
-    if (duo) {
+    if (duo && v.phase === 'pick') {
+      // 开赛选角：揭晓前不公开双方选了谁
+      if (por.dataset.c !== 'pick') { por.dataset.c = 'pick'; por.className = 't-por duo holo'; por.removeAttribute('style'); por.innerHTML = '<i class="pk"></i><i class="pk"></i>'; por.title = '选择角色中'; }
+    } else if (duo) {
       // 2V2：两名角色头像，本队服务器宕机时一起变灰
       const dn = tm.server && tm.server.hp <= 0;
       const key = tm.chars.map((c) => c.cid).join(',') + (dn ? '-x' : '') + (artOn() ? '' : '-n');
@@ -699,10 +730,10 @@ function updateTile(el, r) {
     }
     // 2V2：队员名后面跟算力格子（规则引擎下发 cp 时才显示）
     const cpOf = (c) => (typeof c.cp === 'number' ? `<span class="t-cp" title="算力 ${c.cp}">${Array.from({ length: (window.ArenaDuo && ArenaDuo.CP_MAX) || 5 }, (_, k) => `<i class="${k < c.cp ? 'on' : ''}"></i>`).join('')}</span>` : '');
-    setHTML(side.querySelector('.t-cfg'), duo ? tm.chars.map((c) => esc(duoName(c.cid)) + cpOf(c)).join(' + ') : cfgText(tm.cfg));
+    setHTML(side.querySelector('.t-cfg'), duo ? (v.phase === 'pick' ? '角色揭晓前保密' : tm.chars.map((c) => esc(duoName(c.cid)) + cpOf(c)).join(' + ')) : cfgText(tm.cfg));
     // 2V2：服务器血量（两名队员防线值之和），归零即宕机
     const srv = side.querySelector('.t-srv');
-    if (duo && tm.server) {
+    if (duo && tm.server && v.phase !== 'pick') {
       const S = tm.server;
       const dn = S.hp <= 0;
       srv.className = 't-srv' + (dn ? ' down' : S.hp * 3 <= S.max ? ' low' : '');
@@ -715,7 +746,8 @@ function updateTile(el, r) {
     if (!ended && r.status === 'live') {
       const alive = duo ? tm.chars.filter((c) => c.alive) : [];
       const n = duo ? ` ${alive.filter((c) => c.locked).length}/${alive.length}` : '';
-      const word = v.phase === 'result' ? (locked ? '✓ 已确认' : duo ? '确认中' + n : '查看结算') : v.phase === 'draft' ? (locked ? '✓ 已选定' : '选牌中') : v.phase === 'draw' ? (locked ? '✓ 已抽卡' : '抽卡中' + n) : locked ? '✓ 已锁定' : '思考中' + n;
+      const picked = tm.pick ? tm.pick.ready.filter(Boolean).length : 0;
+      const word = v.phase === 'pick' ? (locked ? '✓ 已确认阵容' : `选角中 ${picked}/2`) : v.phase === 'result' ? (locked ? '✓ 已确认' : duo ? '确认中' + n : '查看结算') : v.phase === 'draft' ? (locked ? '✓ 已选定' : '选牌中') : v.phase === 'draw' ? (locked ? '✓ 已抽卡' : '抽卡中' + n) : locked ? '✓ 已锁定' : '思考中' + n;
       lock = `<span class="chip ${locked ? 'lock' + (justLocked ? ' pop' : '') : 'think'}">${word}</span>`;
     }
     const act = duo ? [].concat(...tm.chars.map((c) => c.active)) : tm.active;
@@ -781,8 +813,9 @@ function bump(el, side, d) {
 function renderConfigs() {
   const s = snap;
   const box = $('#cfgs');
-  box.hidden = !s.configs;
-  if (!s.configs) return;
+  const duoHide = s.settings.format === 'duo'; // 2V2 的角色在每场开赛后选，没有可公示的阵容
+  box.hidden = !s.configs || duoHide;
+  if (!s.configs || duoHide) return;
   $('#cfgSub').textContent = `已锁定 ${s.ready}/${s.teams}`;
   const duoFmt = s.settings.format === 'duo';
   $('#cfgs h2').textContent = duoFmt ? '2V2 阵容公示' : '赛前配置公示';

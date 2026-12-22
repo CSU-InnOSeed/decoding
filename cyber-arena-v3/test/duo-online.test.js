@@ -134,7 +134,19 @@ const errAfter = (c, n, re, label) => c.until((x) => x.errors.length > n && re.t
 function mine(m, seat) {
   return (m.you === 0 || m.you === 1) && (m.you === seat || !m.room.seats[seat]);
 }
+function choose(c, seat, cid) {
+  c.send({ t: 'act', room: c.room.id, seq: c.view.seq, action: { kind: 'pick', seat, cid } });
+}
+async function confirmPicks(...clients) {
+  for (const c of clients) {
+    assert.equal(c.view.phase, 'pick');
+    const ids = D.normLineup(c.view.me.pick.cid);
+    for (const seat of [0, 1]) if (mine(c.last.match, seat) && !c.view.me.pick.ready[seat]) choose(c, seat, ids[seat]);
+  }
+  for (const c of clients) await c.until((x) => x.view.phase === 'attack', '四人确认后提前进入第 1 轮');
+}
 function decide(v, seat) {
+  if (v.phase === 'pick') return v.me.pick.ready[seat] ? null : { kind: 'pick', seat, cid: D.normLineup(v.me.pick.cid)[seat] };
   const ch = v.me.chars[seat];
   if (!ch || !ch.alive || ch.lock || v.phase === 'end') return null;
   if (v.phase === 'draw') {
@@ -197,7 +209,7 @@ test.after(async () => {
   fs.rmSync(DIR, { recursive: true, force: true });
 });
 
-test('2V2 座位与阵容：两台设备各认领一名队员；同队角色不重复；只能替自己或空着的位置选；锁定后不能改', async () => {
+test('2V2 大厅分配队员、观战和无席位置，旧版选角与锁阵容消息被拒绝', async () => {
   ADM = await admin();
   assert.equal(ADM.last.admin.settings.format, 'duo', '新活动默认 2V2 组队赛制');
   A1 = await team('蓝鲸队');
@@ -216,48 +228,22 @@ test('2V2 座位与阵容：两台设备各认领一名队员；同队角色不�
   assert.deepEqual(extra.last.lobby.seatNames, ['', '', '']);
   const fourth = await team('', A1.token, 2);
   assert.equal(fourth.last.lobby.seat, -1);
-  for (const c of [extra, fourth]) {
+  for (const c of [A1, A2, extra, fourth]) {
+    const n = c.errors.length;
     c.send({ t: 'lineup', seat: 0, cid: 'moon' });
-    await errAfter(c, 0, /上场队员/, '不能选角色');
+    await errAfter(c, n, /角色改为每场开赛后选择/, '大厅不能选角色');
     c.send({ t: 'lineupLock' });
-    await errAfter(c, 1, /上场队员/, '不能锁阵容');
+    await errAfter(c, n + 1, /角色改为每场开赛后选择/, '大厅不能锁阵容');
   }
   fourth.send({ t: 'seat', seat: 2 });
   await errAfter(fourth, 2, /观战席/, '不能挤占观战席');
   await fourth.close();
   await extra.close();
 
-  let n = A1.errors.length;
-  A1.send({ t: 'lineup', seat: 0, cid: 'fox' });
-  await A1.until((x) => x.last.lobby.team.lineup[0] === 'fox', 'A 选玄夜知狐');
-  A1.send({ t: 'lineup', seat: 1, cid: 'dragon' });
-  await errAfter(A1, n, /队友的设备/, '队友认领的位置由队友自己选');
-  n = A2.errors.length;
-  A2.send({ t: 'lineup', seat: 1, cid: 'fox' });
-  await errAfter(A2, n, /不能重复/, '同队不能选同一名角色');
-  A2.send({ t: 'lineup', seat: 1, cid: 'unknown-unit' });
-  await A2.until((x) => x.last.lobby.team.lineup[1] === '', '只接受角色编号，不接受模型名');
-  n = A2.errors.length;
-  A2.send({ t: 'lineupLock' });
-  await errAfter(A2, n, /都选好/, '没选齐不能锁定');
-  A2.send({ t: 'lineup', seat: 1, cid: 'dragon' });
-  await A1.until((x) => x.last.lobby.team.lineup[1] === 'dragon', '队友的选择同步到本机');
-  A2.send({ t: 'lineupLock' });
-  await A1.until((x) => x.last.lobby.team.lineupLocked, '锁定阵容');
-  n = A1.errors.length;
-  A1.send({ t: 'lineup', seat: 0, cid: 'crown' });
-  await errAfter(A1, n, /已锁定/, '锁定后不能改');
-  await ADM.until((x) => x.last.admin.audit.some((e) => e.ev === 'cfg.lock' && e.team === '蓝鲸队'), '锁定写入日志');
-  const row = ADM.last.admin.teams.find((t) => t.name === '蓝鲸队');
-  assert.deepEqual(row.lineup, ['fox', 'dragon']);
-  assert.deepEqual(row.seats, [true, true, false]);
-
-  // 赤狐队只有一台设备：两个位置都能选
+  await A1.until((x) => !x.last.lobby.seats[2], '观战设备离线');
+  assert.deepEqual(A1.last.lobby.team.lineup, ['', '']);
+  assert.ok(!('lineupLocked' in A1.last.lobby.team));
   B = await team('赤狐队');
-  B.send({ t: 'lineup', seat: 0, cid: 'star' });
-  B.send({ t: 'lineup', seat: 1, cid: 'sun' });
-  await B.until((x) => x.last.lobby.team.lineup.join() === 'star,sun', '一台设备替两个位置选角色');
-  assert.equal(B.last.lobby.team.lineupLocked, false);
 });
 
 test('2V2 试玩：双设备分别操控、单设备操控两人；意向只给队友；隐私视图；打满 3 轮且不计成绩', async () => {
@@ -268,12 +254,39 @@ test('2V2 试玩：双设备分别操控、单设备操控两人；意向只给�
   assert.equal(A1.view.fmt, 'duo');
   assert.equal(A1.room.fmt, 'duo');
   assert.equal(A1.view.rounds, 3, '试玩 3 轮');
-  assert.equal(A1.view.phase, 'attack');
+  assert.equal(A1.view.phase, 'pick');
+  assert.deepEqual(A1.view.me.pick, { cid: ['', ''], ready: [false, false] });
+  assert.deepEqual(B.view.op.pick, { ready: [false, false] });
+  const before = A1.errors.length;
+  choose(A1, 1, 'dragon');
+  await errAfter(A1, before, /队友的设备操作/, '不能替已就席的队友选角');
+  choose(A1, 0, 'tide');
+  await A2.until((x) => x.view.me.pick.cid[0] === 'tide', '队友看到选角');
+  await B.until((x) => x.view.op.pick.ready[0], '对手看到首次确认');
+  const from = B.all.length;
+  choose(A1, 0, 'fox');
+  await A2.until((x) => x.view.me.pick.cid[0] === 'fox', '换人只同步本队');
+  B.send({ t: 'ping' });
+  await B.until((x) => x.last.pong, '已收到此前的全部消息');
+  assert.ok(!B.all.slice(from).some((m) => m.t === 'match'), '换人未触发对手推送');
+  const prev = A2.errors.length;
+  choose(A2, 1, 'fox');
+  await errAfter(A2, prev, /同队不能重复/, '重复角色被拒');
+  choose(A2, 1, 'dragon');
+  await B.until((x) => x.view.op.pick.ready.every(Boolean), '对手看到两人都确认');
+  for (const m of B.all.filter((x) => x.t === 'match')) {
+    assert.doesNotMatch(JSON.stringify(m.view.op), /"cid"/);
+    assert.doesNotMatch(JSON.stringify(m), /"fox"|"tide"|"dragon"/);
+  }
+  choose(B, 0, 'star');
+  choose(B, 1, 'sun');
+  for (const c of [A1, A2, B]) await c.until((x) => x.view.phase === 'attack', '提前揭晓并发牌');
+  assert.deepEqual(B.errors, []);
   assert.deepEqual([A1.you, A2.you, B.you], [0, 1, 0]);
   assert.deepEqual(A1.room.seats, [true, true, false]);
   assert.deepEqual(B.room.seats, [true, false, false], '赤狐队的队员 B 没人认领，由同一台设备操控');
   assert.deepEqual(A1.view.me.chars.map((c) => c.cid), ['fox', 'dragon']);
-  assert.deepEqual(B.view.me.chars.map((c) => c.cid), ['star', 'sun'], '试玩用当前阵容（未锁定也可以）');
+  assert.deepEqual(B.view.me.chars.map((c) => c.cid), ['star', 'sun'], '一台设备选好两个位置');
   for (const c of [A1, A2, B]) assertPrivate(c.view);
   assert.deepEqual(A1.view.me.chars[1].def, A2.view.me.chars[1].def, '队友之间手牌互相可见，方便配合');
 
@@ -316,6 +329,11 @@ test('2V2 掉线与重启：队友掉线后本机接管空出的位置；服务�
   // 2V2 用单独的限时（一台设备可能要替两名队员出牌），经典赛制的限时不受影响
   assert.deepEqual(A1.room.timing, D.TIMING);
   assert.equal(ADM.last.admin.settings.timing.attack, E.TIMING.attack);
+  const pickLeft = A1.room.deadline - A1.room.now;
+  assert.ok(pickLeft > (D.TIMING.pick - 3) * 1000 && pickLeft <= D.TIMING.pick * 1000);
+  assert.deepEqual(A1.view.me.pick, { cid: ['fox', 'dragon'], ready: [false, false] });
+  assert.deepEqual(B.view.me.pick, { cid: ['star', 'sun'], ready: [false, false] });
+  await confirmPicks(A1, A2, B);
   const left = A1.room.deadline - A1.room.now;
   assert.ok(left > (D.TIMING.attack - 3) * 1000 && left <= D.TIMING.attack * 1000, '攻击阶段按 2V2 限时计时');
   // 队友 A2 掉线：位置空出，A1 可以接管队员 B（房间不暂停：本队仍有设备在线）
@@ -348,21 +366,13 @@ test('2V2 掉线与重启：队友掉线后本机接管空出的位置；服务�
   await B.until((x) => x.last.left, '回到大厅');
 });
 
-test('2V2 正式开赛：未锁定阵容按当前选择补齐锁定并记录；胜场奖励入榜；大屏与后台不泄露手牌；导出含赛制与阵容', async () => {
+test('2V2 正式开赛：开赛后选角超时补齐并记录；胜场奖励入榜；大屏与后台不泄露手牌；导出含赛制与阵容', async () => {
   for (const c of [A1, A2, B]) {
     c.onMatch = null;
     c.last.match = null;
   }
   const C = await team('青松队');
   const W = await team('白鸽队');
-  C.send({ t: 'lineup', seat: 0, cid: 'tide' });
-  C.send({ t: 'lineup', seat: 1, cid: 'crown' });
-  C.send({ t: 'lineupLock' });
-  await C.until((x) => x.last.lobby.team.lineupLocked, '青松队锁定');
-  const n = W.errors.length;
-  W.send({ t: 'queue', mode: 'formal' });
-  await errAfter(W, n, /角色阵容/, '未锁定阵容不能排正式比赛');
-
   const screen = new Client();
   await screen.opened;
   screen.send({ t: 'hello', role: 'screen' });
@@ -371,14 +381,24 @@ test('2V2 正式开赛：未锁定阵容按当前选择补齐锁定并记录；�
   ADM.send({ t: 'admin.plan', mode: 'formal' });
   const plan = await ADM.until((x) => x.last['admin.result'] && x.last['admin.result'].plan, '配对预览');
   assert.equal(plan.pairs.length, 2);
-  assert.deepEqual(plan.unlocked.sort(), ['白鸽队', '赤狐队'].sort());
+  assert.deepEqual(plan.unlocked, []);
   const all = [A1, A2, B, C, W];
   ADM.send({ t: 'admin.stage', mode: 'formal' });
   for (const c of all) await c.until((x) => x.view && x.view.mode === 'formal' && x.room.stage === 1, '正式开赛');
+  for (const c of all) assert.equal(c.view.phase, 'pick');
+  choose(C, 0, 'tide');
+  await C.until((x) => x.view.me.pick.ready[0], '青松队只确认第一个位置');
+  const cmd = roomCommands(ADM);
+  for (const room of new Set(all.map((c) => c.room.id))) await cmd('skip', { room });
+  for (const c of all) await c.until((x) => x.view.phase === 'attack', '选角超时补齐');
   assert.deepEqual(W.view.me.chars.map((c) => c.cid), D.DEFAULT_LINEUP, '空阵容按攻击担当 + 防御担当补齐');
-  assert.deepEqual(B.view.me.chars.map((c) => c.cid), ['star', 'sun'], '已选未锁定：按当前选择锁定');
+  assert.deepEqual(B.view.me.chars.map((c) => c.cid), ['star', 'sun'], '超时沿用上场角色');
   assert.equal(A1.view.rounds, 5);
-  await ADM.until((x) => x.last.admin.audit.some((e) => e.ev === 'cfg.default' && e.team === '白鸽队'), '默认补齐写入日志');
+  const audit = await ADM.until((x) => x.last.admin.audit.find((e) => e.ev === 'match.lineup' && e.room === C.room.id), '选角结果写入日志');
+  const side = audit.teams.indexOf('青松队');
+  assert.deepEqual(audit.timeouts[side], [1]);
+  assert.deepEqual(audit.timeouts[1 - side], [0, 1]);
+  assert.deepEqual(audit.lineups[side], D.normLineup(['tide', '']));
   await screen.until((x) => x.last.screen.rooms.filter((r) => r.view.fmt === 'duo').length === 2, '大屏显示两组 2V2');
 
   all.forEach((c) => autoplay(c));
@@ -389,7 +409,7 @@ test('2V2 正式开赛：未锁定阵容按当前选择补齐锁定并记录；�
     assert.equal(m.fmt, 'duo');
     if (m.win >= 0) assert.equal(m.total[m.win], m.base[m.win] + 3, '胜方获得一次胜场奖励');
   }
-  assert.ok(snap.teams.find((t) => t.name === '白鸽队').lineupDefaulted);
+  assert.ok(snap.teams.every((t) => !('lineupDefaulted' in t) && !('lineupLocked' in t)));
 
   // 大屏只含公开信息：没有任何手牌实例、意向和选择
   const own = new Set();
@@ -591,6 +611,7 @@ async function ruleRoom(t, name, funcs) {
     if (funcs) await cmd('settings', { settings: { funcs: previous } });
   }
   for (const c of [blue, red]) await c.until((x) => x.room && x.room.status === 'live', '正式开赛');
+  await confirmPicks(blue, red);
   return { adm, blue, red, screen, cmd, room: blue.room.id };
 }
 
@@ -927,6 +948,92 @@ test('观战记录随临时存档恢复，每队限 60 条，结算复核文件�
   assert.deepEqual(archive.summary.history[0].cp, [[[3, 0], [3, 0]], [[3, 0], [3, 0]]]);
 });
 
+test('正式房不要求锁阵容，等待中可取消，重新建房后按设置的选角限时自动揭晓', async (t) => {
+  const adm = await admin();
+  const blue = await team('建房蓝队');
+  const red = await team('建房红队');
+  t.after(async () => { for (const c of [adm, blue, red]) await c.close(); });
+  const cmd = roomCommands(adm);
+  await cmd('settings', { settings: { timingDuo: { pick: 5 } } });
+  const create = async () => {
+    blue.send({ t: 'room.create', mode: 'formal' });
+    return blue.until((x) => x.last.lobby.waitRoom, '创建正式房');
+  };
+  const cancelled = await create();
+  blue.send({ t: 'room.leave' });
+  await blue.until((x) => x.last.lobby.waitRoom === null, '房主取消后回到大厅');
+  red.send({ t: 'room.join', code: cancelled.code });
+  await errAfter(red, 0, /房间码不存在/, '取消后原房间不能加入');
+  const next = await create();
+  red.send({ t: 'room.join', code: next.code });
+  for (const c of [red, blue]) await c.until((x) => x.view?.phase === 'pick', '直接加入正式房并选角');
+  assert.equal(blue.room.timing.pick, 5);
+  assert.ok(blue.room.remaining > 0 && blue.room.remaining <= 5000);
+  choose(blue, 1, 'fox');
+  await blue.until((x) => x.view.me.pick.ready[1], '只确认一个位置');
+  await red.until((x) => x.view.phase === 'attack', '服务器到时自行补选', 8000);
+  assert.deepEqual(red.view.op.chars.map((ch) => ch.cid), D.normLineup(['', 'fox']));
+  await cmd('abort', { room: red.room.id });
+  await cmd('settings', { settings: { timingDuo: { pick: D.TIMING.pick } } });
+});
+
+test('正式随机匹配直接选角，观战席只读，选角重启后保留私有选择和双方进度', async (t) => {
+  const adm = await admin();
+  const blue = await team('选角蓝队');
+  const mate = await team('', blue.token);
+  const watcher = await team('', blue.token);
+  const red = await team('选角红队');
+  const screen = new Client();
+  const clients = [adm, blue, mate, watcher, red, screen];
+  t.after(async () => { for (const c of clients) await c.close(); });
+  await screen.opened;
+  screen.send({ t: 'hello', role: 'screen' });
+  await roomCommands(adm)('settings', { settings: { queues: { training: true, formal: true }, cfgPublic: true } });
+  for (const c of [blue, red]) c.send({ t: 'queue', mode: 'formal' });
+  for (const c of [blue, mate, watcher, red]) await c.until((x) => x.view?.phase === 'pick', '正式随机匹配进入选角');
+  assert.equal(blue.room.mode, 'formal');
+  assert.equal(watcher.you, 2);
+  choose(watcher, 0, 'tide');
+  await errAfter(watcher, 0, /观战席/, '不能替上场队员选角');
+  choose(blue, 0, 'tide');
+  await watcher.until((x) => x.view.me.pick.cid[0] === 'tide', '本队观战席可见选择');
+  await red.until((x) => x.view.op.pick.ready[0], '只公开确认进度');
+  const room = blue.room.id;
+  const live = await screen.until((x) => x.last.screen.rooms.find((r) => r.id === room && r.view.teams.some((tm) => tm.pick.ready[0])), '大屏同步选角进度');
+  assert.ok(screen.last.screen.configs.every((cfg) => !('lineup' in cfg)));
+  assert.equal(screen.last.screen.ready, screen.last.screen.teams);
+  assert.doesNotMatch(JSON.stringify(live), /"cid"|"tide"/);
+  const active = await adm.until((x) => x.last.admin.rooms.find((r) => r.id === room && r.pick?.includes(1)), '管理台确认进度');
+  assert.deepEqual(active.pick, active.names.map((name) => name === '选角蓝队' ? 1 : 0));
+  assert.deepEqual(active.chars, [[], []]);
+  choose(blue, 0, 'moon');
+  await mate.until((x) => x.view.me.pick.cid[0] === 'moon', '已确认后更换角色');
+  await stop();
+  await start();
+  const a = await team('', blue.token);
+  const b = await team('', red.token);
+  const monitor = await admin();
+  clients.push(a, b, monitor);
+  for (const c of [a, b]) await c.until((x) => x.room?.status === 'live', '选角阶段重启恢复');
+  assert.equal(a.room.id, room);
+  assert.equal(a.view.phase, 'pick');
+  assert.equal(a.view.seq, 1);
+  assert.deepEqual(a.view.me.pick, { cid: ['moon', ''], ready: [true, false] });
+  assert.deepEqual(b.view.op.pick, { ready: [true, false] });
+  for (const c of [red, b]) for (const m of c.all.filter((x) => x.t === 'match')) {
+    assert.doesNotMatch(JSON.stringify(m.view.op), /"cid"/);
+    assert.doesNotMatch(JSON.stringify(m), /"tide"|"moon"/);
+  }
+  await confirmPicks(a, b);
+  const lineup = D.normLineup(['moon', '']);
+  assert.deepEqual(b.view.op.chars.map((ch) => ch.cid), lineup);
+  await a.until((x) => x.last.lobby.team.lineup[0] === 'moon', '揭晓后写回上场阵容');
+  const log = await monitor.until((x) => x.last.admin.audit.find((e) => e.ev === 'match.lineup' && e.room === room), '完整阵容日志');
+  assert.deepEqual(log.timeouts, [[], []]);
+  assert.deepEqual(log.lineups[log.teams.indexOf('选角蓝队')], lineup);
+  await roomCommands(monitor)('abort', { room });
+});
+
 test('跨赛制队列隔离、分榜、独立正式额度与作废恢复', async (t) => {
   const adm = await admin();
   const cmd = roomCommands(adm);
@@ -947,10 +1054,7 @@ test('跨赛制队列隔离、分榜、独立正式额度与作废恢复', async
     c.send({ t: 'unqueue' });
     await c.until(x => !x.last.lobby.queue, '取消匹配');
     c.send({ t: 'cfgLock', cfg: { w: 0, r: 0, t: 0 } });
-    c.send({ t: 'lineup', seat: 0, cid: 'fox' });
-    c.send({ t: 'lineup', seat: 1, cid: 'dragon' });
-    c.send({ t: 'lineupLock' });
-    await c.until(x => x.last.lobby.team.lineupLocked && x.last.lobby.team.cfgLocked, '准备完成');
+    await c.until(x => x.last.lobby.team.cfgLocked, '1V1 准备完成');
   }
   a.send({ t: 'room.create', mode: 'training' });
   await a.until(x => x.last.lobby.waitRoom, '等待房间码');
@@ -974,6 +1078,7 @@ test('跨赛制队列隔离、分榜、独立正式额度与作废恢复', async
     }
     await a.until(x => x.room?.status === 'live', '开赛 ' + fmt);
     assert.equal(a.room.fmt, fmt);
+    if (fmt === 'duo') assert.equal(a.view.phase, 'pick');
     const room = rooms[fmt] = a.room.id;
     for (let i = 0; i < 32 && a.room.status === 'live'; i++) {
       const seq = a.view.seq;
