@@ -1,0 +1,82 @@
+/* 邀请赛 · 共用赛程与积分表 */
+.caCup{--cu:#50e6ce;--cg:#ffd283;--cm:#aac0d1;--cb:#294057;color:#eef6ff;font-size:14px;line-height:1.6;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.caCup *{box-sizing:border-box}
+.caCup .cuHero,.caCup .cuBox{border:1px solid var(--cb);background:#0b1722;border-radius:7px;padding:16px;min-width:0}
+.caCup .cuHero{position:relative;overflow:hidden;background:linear-gradient(110deg,#102e36 0%,#0d202d 60%,#121e2c);border-color:#286459;border-left:3px solid var(--cu);margin-bottom:14px}
+.caCup .cuHero:before{content:'';position:absolute;pointer-events:none;top:0;right:0;width:105px;height:95px;background:repeating-linear-gradient(125deg,transparent 0 7px,#44eacc0a 7px 9px);clip-path:polygon(0 0,100% 0,100% 100%)}
+.caCup h2,.caCup h3,.caCup p{margin:0}
+.caCup h2{font-size:clamp(19px,2vw,25px);line-height:1.4;margin:4px 0 6px}
+.caCup h3{font-size:16px;margin:0 0 8px;color:#d8e8f3}
+.caCup .cuTag{font-size:12px;letter-spacing:1.4px;color:var(--cu);font-weight:750}
+.caCup p,.caCup .cuMuted{font-size:13px;color:var(--cm)}
+.caCup .cuHot,.caCup .cuMine{color:var(--cu)}
+.caCup .cuGold{color:var(--cg)}
+.caCup .cuLine{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.caCup .cuSpace{justify-content:space-between}
+.caCup .cuActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 0}
+.caCup .cuActions .btn{min-height:36px;white-space:normal;width:auto;margin:0}
+.caCup .cuActions .primary{background:var(--cu);border:1px solid var(--cu);color:#06201d;font-weight:800}
+.caCup .cuActions .btn:disabled{opacity:.52;cursor:not-allowed}
+.caCup .cuActions input{max-width:100%;min-width:0;width:195px;min-height:40px;margin:0}
+.caCup .cuCode{color:var(--cg);letter-spacing:2px;font:700 21px/1.5 Consolas,monospace;user-select:all}
+.caCup .cuStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:14px 0}
+.caCup .cuStats div{border-left:1px solid #3c5a70;padding-left:12px;font-size:12px;color:var(--cm)}
+.caCup .cuStats b{font-size:23px;line-height:1.25;display:block;color:white}
+.caCup .cuGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:12px;margin-top:12px}
+.caCup .cuGrid .cuBox{padding:12px}
+.caCup .cuScroll{overflow:auto;max-width:100%}
+.caCup .cuTbl{border-collapse:collapse;width:100%;font-size:13px;line-height:1.5;min-width:0;margin:0;text-align:left;white-space:nowrap}
+.caCup .cuTbl th,.caCup .cuTbl td{padding:8px 6px;border-bottom:1px solid #203547;text-align:left;white-space:nowrap}
+.caCup .cuTbl th{font-size:12px;color:var(--cm);font-weight:500;background:#0b1722}
+.caCup .cuTbl tr.cuMine td{background:#12403d}
+.caCup .cuTbl tr.cuCut td{border-bottom:1px dashed #4abfab}
+.caCup .cuTbl tr:last-child td{border:0}
+.caCup .cuTbl tr.cuPrize td:first-child{color:var(--cg);font-weight:bold}
+.caCup .cuWarn{padding:9px 12px;margin-top:10px;border-left:2px solid #ffb756;background:#342719;color:#ffd795;font-size:13px}
+.caCup details{border:1px solid var(--cb);background:#09131e;padding:10px 12px;margin:12px 0;border-radius:5px}
+.caCup summary{cursor:pointer;color:#d8e8f3;font-weight:700}
+.caCup details[open]>summary{margin-bottom:10px}
+.caCup .cuGame{padding:11px 0;border-bottom:1px solid #243749}
+.caCup .cuGame:last-child{border:0}
+.caCup .cuGame b{font-size:14px}
+.caCup .cuGame small{font-size:12px;color:var(--cm)}
+.caCup .cuGame.cuMine{padding:10px;background:#103837}
+.caCup .cuGame .cuActions{margin-top:6px}
+.caCup .cuBadge{font-size:12px;font-weight:600;color:var(--cu);border:1px solid #245154;padding:2px 8px;border-radius:4px;background:#0e2c32}
+.caCup .cuProgress{height:4px;background:#293d4e;margin:12px 0 6px;border-radius:3px;overflow:hidden}
+.caCup .cuProgress span{display:block;height:100%;background:var(--cu)}
+.caCup .cuPodium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.caCup .cuPodium div{padding:12px;background:linear-gradient(160deg,#17334a,#122434);border-top:2px solid #9eb4d7;color:#bbcee8}
+.caCup .cuPodium div:first-child{border-color:#ffcb66;background:linear-gradient(160deg,#503c1d,#221f22);color:var(--cg)}
+.caCup .cuPodium div:last-child{border-color:#e7a081;color:#f8af86}
+.caCup .cuPodium b{display:block;color:white;font-size:17px}
+.caCup+.teamPrep{margin-top:14px}
+#cuBoard{overflow:auto;min-height:0;flex:1}
+#cuBoard .cuBox{padding:8px}
+#cuBoard .cuGrid{grid-template-columns:1fr}
+#cuBoard[hidden]{display:none!important}
+@media(max-width:660px){
+ .caCup .cuHero,.caCup .cuBox{padding:12px}
+ .caCup .cuStats{grid-template-columns:1fr 1fr;gap:11px}
+ .caCup .cuActions input{flex:1 1 140px;width:100%}
+ .caCup .cuActions .btn{flex:1 0 auto;max-width:100%}
+ .caCup .cuTbl th,.caCup .cuTbl td{padding:7px 4px}
+ .caCup .cuPodium div{padding:8px;font-size:12px}
+ .caCup .cuPodium b{font-size:14px}
+}
+
+.caCup .cuPairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(4,auto);grid-auto-flow:column;gap:4px 20px}
+#cuBoard .cuPairs{display:block}
+body.cuAwards main>aside>.panel:last-child{display:none}
+.cuAwards .cuRankCols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3vw;margin-bottom:12px}
+.cuAwards .cuPodium{gap:1.5vw;margin:1vh 0 2vh}
+.cuAwards .cuPodium div{font-size:clamp(14px,1.75vh,28px);padding:1vh 1.2vw}
+.cuAwards .cuPodium b{font-size:clamp(18px,2.9vh,50px)}
+.cuAwards .cuTbl,.cuAwards .cuTbl th{font-size:clamp(13px,1.86vh,36px)}
+.cuAwards .cuTbl td,.cuAwards .cuTbl th{padding:.75vh .6vw}
+.cuAwards .cuTbl td:nth-child(2){white-space:normal;max-width:16vw}
+.cuAwards .caCup p{font-size:clamp(12px,1.5vh,24px)}
+@media(max-width:800px){
+ .caCup .cuPairs,.cuAwards .cuRankCols{display:block}
+ .cuAwards .cuTbl td:nth-child(2){max-width:36vw}
+}

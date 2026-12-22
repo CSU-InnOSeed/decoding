@@ -88,7 +88,7 @@
   // 能不能操作这名队员：自己的席位；或者自己是上场队员、这一路没人坐（队友掉线时代打）。观战席只看不操作
   function canAct(seat) {
     if (isLocal()) return true;
-    if (S.solo) return (seat === 0 || seat === 1) && S.you === seat;
+    if (S.solo || S.cup) return (seat === 0 || seat === 1) && S.you === seat;
     if (S.you === seat) return true;
     return (S.you === 0 || S.you === 1) && !S.seats[seat];
   }
@@ -291,6 +291,7 @@
       C.view = null;
       C.room = { mode: 'ai', status: 'live' };
       S.solo = false;
+      S.cup = false;
       S.you = -1;
       S.seats = [false, false, false];
       S.notes = [];
@@ -379,9 +380,11 @@
     const seats = (m.room && m.room.seats) || [];
     S.seats = [0, 1, 2].map((i) => !!seats[i]);
     S.solo = !!m.room?.solo;
+    S.cup = !!m.room?.cup;
+    if (S.cup && !live) doc.querySelectorAll('.sq-lureveal').forEach(el=>el.remove());
     if (A.saveSeat && !S.solo && m.room.fmt !== 'classic') A.saveSeat(S.you);
     // 同一局里队友的位置空出来了（他的设备掉线，或者管理员让出了位置）：上场队员可以代打，观战席可以顶替上场
-    if (live && sameMatch && !S.solo) {
+    if (live && sameMatch && !S.solo && !m.room.cup) {
       const freed = [0, 1].filter((i) => i !== S.you && i !== wasYou && was[i] && !S.seats[i]);
       if (freed.length) A.toast(`队员 ${freed.map((i) => 'AB'[i]).join('、')} 的位置空出来了，${S.you === 2 ? '你可以顶替上场' : '你可以代为操作 Ta 的角色'}`);
     }
@@ -1361,7 +1364,7 @@
       dots.push(`<span class="dot ${z ? (z.win === 'me' ? 'win' : z.win === 'op' ? 'loss' : 'tie') : ''}">${z ? (z.win === 'me' ? '胜' : z.win === 'op' ? '负' : '平') : r}</span>`);
     }
     const clock = C.src === 'net' && v.phase !== 'end' ? '<div class="clock" id="clock"><b>0:00</b><span class="bar"><i></i></span></div>' : `<span class="sq-free">${v.phase === 'end' ? '本场结束' : '人机练习 · 不限时'}</span>`;
-    return `<header class="sq-hud">${side('me')}<div class="sq-center"><div class="sq-round">${C.room && C.room.ko ? esc(C.room.ko) + ' · ' : ''}ROUND ${Math.min(v.round, v.rounds)} / ${v.rounds}</div><button class="sq-logbtn" data-sq="log" aria-haspopup="dialog">出牌记录</button><div class="sq-phase">${esc(D.PHASE_NAMES[v.phase] || '')}</div>${clock}<div class="dots">${dots.join('')}</div></div>${side('op')}</header>`;
+    return `<header class="sq-hud">${side('me')}<div class="sq-center"><div class="sq-round">${C.room?.cup ? esc(C.room.cup.label) + ' · ' + esc(C.room.id) + ' · ' : C.room && C.room.ko ? esc(C.room.ko) + ' · ' : ''}ROUND ${Math.min(v.round, v.rounds)} / ${v.rounds}</div><button class="sq-logbtn" data-sq="log" aria-haspopup="dialog">出牌记录</button><div class="sq-phase">${esc(D.PHASE_NAMES[v.phase] || '')}</div>${clock}<div class="dots">${dots.join('')}</div></div>${side('op')}</header>`;
   }
   function noticeHtml() {
     const C = A.C;
@@ -1369,6 +1372,7 @@
     if (isLocal()) return '';
     if (C.net.status === 'replaced') return '<div class="notice alert">此账号已在另一页面登录。如需在此继续，请刷新本页。</div>';
     if (C.net.status !== 'online') return '<div class="notice alert">与服务器的连接中断，正在自动重连；重连后恢复同一状态和剩余时间。</div>';
+    if (r.cup && r.status === 'paused') return `<div class="notice gold">${esc(r.id)} · ${r.pausedBy === 'referee' ? '重连已超时，等待主持人处理。' : ['admin','cup'].includes(r.pausedBy) ? '主持人已暂停比赛。' : '上场席位未齐，等待重连或由观战员顶替。'}</div>`;
     if (r.solo && r.status === 'paused' && r.pausedBy !== 'admin') return '<div class="notice gold">有玩家断线，等待原账号重连。超时后本场结束，不计分。</div>';
     if (r.solo && r.status === 'aborted') return `<div class="notice alert">${esc(r.reason || '本场已结束')} <button class="btn small" data-act="leave">返回大厅</button></div>`;
     if (r.status === 'paused') return `<div class="notice gold">${r.pausedBy === 'admin' ? '主持人已暂停对局，请稍候。' : r.pausedBy === 'restart' ? '服务器刚重启，等双方重新连线后继续。' : '有队伍掉线，对局暂停，等待重新连线（超过宽限时间自动继续）。'}</div>`;
@@ -1603,9 +1607,10 @@
     const title = f.win === 'me' ? '胜利 · VICTORY' : f.win === 'op' ? '失利 · DEFEAT' : '平局 · DRAW';
     const both = f.hp[0] <= 0 && f.hp[1] <= 0; // 同一轮双方服务器一起宕机
     const by = { down: f.win === 'me' ? '对手服务器宕机' : '己方服务器宕机', hp: `打满 ${v.rounds} 轮，比服务器剩余血量`, score: both ? '双方服务器同时宕机，比积分' : '服务器剩余血量相同，比积分', tie: both ? '双方服务器同时宕机，积分也相同' : '服务器剩余血量和积分都相同' }[f.by] || '';
-    const note = isLocal() ? '人机练习 · 不计成绩' : A.C.room && A.C.room.ko ? `淘汰赛 · ${A.C.room.ko} · 胜者晋级，不计入积分榜` : v.mode === 'formal' ? `正式比赛 · 胜方 +3 已计入排行` : A.C.room?.invited ? '好友房 · 不计成绩' : S.solo ? '随机匹配 · 不计成绩' : '试玩 · 不计成绩';
+    const event = !isLocal() && A.C.room?.cup;
+    const note = event ? event.label + ' · ' + (event.ko ? (f.win === 'tie' ? '平局，等待主持人安排重赛' : event.label === '半决赛' && f.win === 'op' ? '请留在大厅参加季军赛' : '返回大厅查看赛程') : '小组积分 +' + (f.win === 'me' ? 3 : f.win === 'op' ? 0 : 1)) : isLocal() ? '人机练习 · 不计成绩' : A.C.room && A.C.room.ko ? `淘汰赛 · ${A.C.room.ko} · 胜者晋级，不计入积分榜` : v.mode === 'formal' ? `正式比赛 · 胜方 +3 已计入排行` : A.C.room?.invited ? '好友房 · 不计成绩' : S.solo ? '随机匹配 · 不计成绩' : '试玩 · 不计成绩';
     const acts = isLocal() ? `${btn('再来一局', 'again', true)}<button class="btn" data-act="home">返回首页</button>` : '<button class="btn primary" data-act="leave">返回大厅</button>';
-    return `<div class="sq-final ${cls}"><h2>${title}</h2><p class="sub" style="margin:0">${esc(f.win === 'tie' ? by : `判定：${by}`)} · ${esc(note)}</p><div class="stats"><div><b>${sign(f.total[0])} : ${sign(f.total[1])}</b><span>总积分（含胜场奖励 ${f.bonus[0] || f.bonus[1] ? '+3' : '0'}）</span></div><div><b>${f.hp[0]} : ${f.hp[1]}</b><span>服务器剩余血量</span></div><div><b>${f.dmg[0]} : ${f.dmg[1]}</b><span>造成伤害</span></div><div><b>${f.defOk[0]} : ${f.defOk[1]}</b><span>成功防御</span></div><div><b>${f.cured[0]} : ${f.cured[1]}</b><span>清除持续效果</span></div></div><div class="actions" style="justify-content:center">${acts}</div></div>`;
+    return `<div class="sq-final ${cls}"><h2>${title}</h2><p class="sub" style="margin:0">${esc(f.win === 'tie' ? by : `判定：${by}`)} · ${esc(note)}</p><div class="stats"><div><b>${(event ? f.base : f.total).map(n=>sign(n)).join(' : ')}</b><span>${event ? '战斗基础分' : '总积分（含胜场奖励 ' + (f.bonus[0] || f.bonus[1] ? '+3' : '0') + '）'}</span></div><div><b>${f.hp[0]} : ${f.hp[1]}</b><span>服务器剩余血量</span></div><div><b>${f.dmg[0]} : ${f.dmg[1]}</b><span>造成伤害</span></div><div><b>${f.defOk[0]} : ${f.defOk[1]}</b><span>成功防御</span></div><div><b>${f.cured[0]} : ${f.cured[1]}</b><span>清除持续效果</span></div></div><div class="actions" style="justify-content:center">${acts}</div></div>`;
   }
   function dockHtml(v) {
     if (isWatch()) return watchDock(v);
@@ -1963,7 +1968,7 @@
     const canWatch = !seats[2] && other(0) && other(1);
     const seatBtns = [0, 1].map((i) => (L.seat === i ? '' : btn(`我来当队员 ${SEAT[i]}`, 'lseat:' + i, false, seats[i], 'small ghost'))).join('') + (L.seat === 2 ? '' : btn('我去观战席', 'lseat:2', false, !canWatch, 'small ghost')) + (L.seat >= 0 ? btn('不占座位', 'lseat:-1', false, false, 'small ghost') : '');
     const me = L.seat === 2 ? '本设备：<b>观战席</b>' : player ? `本设备：<b>队员 ${SEAT[L.seat]}</b>` : '本设备没有占座位';
-    return `<h3>2V2 组队</h3><div class="sq-seatbar">${me}${seatBtns}</div><div class="sq-seatmap"><span>队员 A：<b>${holder(0)}</b></span><span>队员 B：<b>${holder(1)}</b></span><span>观战席：<b>${holder(2)}</b></span></div><div class="sq-pickhint"><b>角色在每场比赛开赛后选</b><span>开赛后先进入「选择角色」：双方同时选，揭晓前互相看不到；都确认或倒计时结束就揭晓阵容，进入第 1 轮。每个位置会先填上这名队员上一场用过的角色，可以直接确认，也可以换。</span></div><p class="sub">每队 2–3 人。两人时两人都上场，各自操控一名角色、各有一手牌，共同守护本队服务器（血量是两人防线值之和）；三人时第三人进观战席：只看不操作，看到的和上场队员一样（对手手牌、未揭晓的出牌都看不到），可以记录牌情，队友实时可见；对局中有队员掉线，观战员可以顶替上场。观战席要等队员 A、B 都有人坐下后才开放。只用一台设备也能同时操控两人。</p>`;
+    return `<h3>2V2 组队</h3><div class="sq-seatbar">${me}${seatBtns}</div><div class="sq-seatmap"><span>队员 A：<b>${holder(0)}</b></span><span>队员 B：<b>${holder(1)}</b></span><span>观战席：<b>${holder(2)}</b></span></div><div class="sq-pickhint"><b>角色在每场比赛开赛后选</b><span>开赛后先进入「选择角色」：双方同时选，揭晓前互相看不到；都确认或倒计时结束就揭晓阵容，进入第 1 轮。每个位置会先填上这名队员上一场用过的角色，可以直接确认，也可以换。</span></div><p class="sub">每队 2–3 人。两人时两人都上场，各自操控一名角色、各有一手牌，共同守护本队服务器（血量是两人防线值之和）；三人时第三人进观战席：只看不操作，看到的和上场队员一样（对手手牌、未揭晓的出牌都看不到），可以记录牌情，队友实时可见；对局中有队员掉线，观战员可以顶替上场。观战席要等队员 A、B 都有人坐下后才开放。${L.cup?.joined?'邀请赛中每人只能操作自己的角色。':'只用一台设备也能同时操控两人。'}</p>`;
   }
   function homePanel(solo = false) {
     const label = solo ? '1V1 单人' : '2V2 组队';
@@ -2034,7 +2039,7 @@
     const left = mine.filter((i) => !p.ready[i] && !S.pickSent[i]);
     const opDone = !!(v.op.pick && v.op.pick.ready && v.op.pick.ready.every(Boolean));
     const tip = S.solo ? (!live ? '本场已结束' : C.room.status === 'paused' ? '对局暂停，恢复后继续选角。' : left.length ? `你是队员 ${SEAT[S.you]}，请选择自己的角色并确认出战。` : !p.ready[1 - S.you] ? '已确认，等待队友选角…' : opDone ? '双方已确认，马上揭晓阵容…' : '本队已确认，等待对手选角…') : watch ? '观战席只看不操作：等两名队员选好角色。' : !mine.length ? '本设备没有可以选的位置，只能查看。' : left.length ? `请为队员 ${left.map((i) => SEAT[i]).join('、')} 选择角色，并点「确认出战」。` : opDone ? '双方都已确认，马上揭晓阵容…' : '本队已确认，等待对手确认（倒计时结束也会直接揭晓）。';
-    const kind = C.room?.invited ? '好友房 · 每人一名角色' : S.solo ? '随机匹配 · 每人一名角色' : C.room && C.room.ko ? esc(C.room.ko) : v.mode === 'formal' ? '正式赛' : '试玩';
+    const kind = C.room?.invited ? '好友房 · 每人一名角色' : S.solo ? '随机匹配 · 每人一名角色' : C.room?.cup ? esc(C.room.cup.label)+' · '+esc(C.room.id) : C.room && C.room.ko ? esc(C.room.ko) : v.mode === 'formal' ? '正式赛' : '试玩';
     A.app.innerHTML = `<div class="sq-game sq-pick${watch ? ' watch' : ''}">${noticeHtml()}<header class="sq-pickhead"><div><p class="kicker">${kind} · ${v.rounds} 轮 · 开赛选角</p><h2>选择出战角色</h2><p class="sub">双方同时选，揭晓前互相看不到。四名队员都确认，或倒计时结束，就揭晓阵容、进入第 1 轮；没确认的位置按当前填着的角色出战。这一阶段里随时可以换人。</p></div><div class="sq-pickclock"><small>剩余时间</small><div class="clock" id="clock"><b>0:00</b><span class="bar"><i></i></span></div></div></header>${pickClaim()}<p class="sq-picktip ${left.length && !watch ? 'todo' : ''}" role="status">${tip}</p><div class="sq-pickvs"><section class="sq-pickside me" aria-label="本队"><h3><small>${C.room?.invited ? '本队' : '蓝方 · 本队'}</small>${esc(v.me.name)}</h3><div class="sq-picks">${pickSlot(v, 0)}${pickSlot(v, 1)}</div></section><div class="sq-vs" aria-hidden="true">VS</div><section class="sq-pickside op" aria-label="对手"><h3><small>${C.room?.invited ? '对手' : '红方 · 对手'}</small>${esc(v.op.name)}</h3><div class="sq-picks">${opSlot(v, 0)}${opSlot(v, 1)}</div></section></div></div>`;
     A.updateClock();
     mirrorClock();

@@ -512,7 +512,7 @@ dialog{width:100%;max-width:100%;max-height:100%;height:100%;margin:0;border:0}.
 }
 </style><link rel="stylesheet" href="squad.css"><!-- 3D 角色层（avatar3d.js）用的模块映射：three.js 放在本站 vendor/ 下，不连外部 CDN -->
 <script type="importmap">{ "imports": { "three": "./vendor/three/build/three.module.min.js" } }</script>
-</head><body><div class="shell"><header class="top"><div class="brand"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 2.8v5.6c0 4.6-3.1 7.6-7 9-3.9-1.4-7-4.4-7-9V5.8z"/><path d="M12 8.5l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z"/></svg></span><div><div class="wordmark">CYBER ARENA</div><div class="tagl">云盾社 · 网络攻防卡牌 · <span id="brandMode">离线练习</span></div></div></div><div class="topbuttons"><button class="btn ghost small" id="rulesBtn">图鉴与规则</button><button class="btn ghost small" id="soundBtn" aria-pressed="true">音效 开</button><button class="btn ghost small" id="fxBtn" aria-pressed="true">特效 开</button><button class="btn ghost small" id="resetBtn">新对局</button></div></header><main id="app"></main><footer class="footer"><span id="netState">离线人机模式</span> · 所有攻击均为虚构的游戏状态 · 角色立绘：抖音号 Mao920_YH_02「AI 娘形象对照图」（网友同人创作，与各模型公司无关）</footer></div>
+<link rel="stylesheet" href="cup.css"></head><body><div class="shell"><header class="top"><div class="brand"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 2.8v5.6c0 4.6-3.1 7.6-7 9-3.9-1.4-7-4.4-7-9V5.8z"/><path d="M12 8.5l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z"/></svg></span><div><div class="wordmark">CYBER ARENA</div><div class="tagl">云盾社 · 网络攻防卡牌 · <span id="brandMode">离线练习</span></div></div></div><div class="topbuttons"><button class="btn ghost small" id="rulesBtn">图鉴与规则</button><button class="btn ghost small" id="soundBtn" aria-pressed="true">音效 开</button><button class="btn ghost small" id="fxBtn" aria-pressed="true">特效 开</button><button class="btn ghost small" id="resetBtn">新对局</button></div></header><main id="app"></main><footer class="footer"><span id="netState">离线人机模式</span> · 所有攻击均为虚构的游戏状态 · 角色立绘：抖音号 Mao920_YH_02「AI 娘形象对照图」（网友同人创作，与各模型公司无关）</footer></div>
 <dialog id="rules" aria-labelledby="codexTitle"><div class="dhead"><div class="drow"><h2 id="codexTitle">图鉴与规则</h2><button class="btn small" id="closeRules">关闭</button></div>
 <label class="voice-setting">角色语音音量<input type="range" id="voiceVolume" min="0" max="100" step="1" value="100"><output for="voiceVolume" id="voiceLevel">100%</output></label>
 <div class="tabs" id="codexTabs" role="tablist"></div></div><div class="dbody" id="ruleContent"></div></dialog>
@@ -527,6 +527,7 @@ dialog{width:100%;max-width:100%;max-height:100%;height:100%;margin:0;border:0}.
 <script src="voice-data.js"></script>
 <script src="arena-voice.js"></script>
 <script src="squad.js"></script>
+<script src="cup.js"></script>
 <script>
 /* 3D 角色：2V2 的选角和对战场地把角色换成按原画由 AI 生成的 3D 模型（avatar3d.js），模型加载好之前先显示原画立牌。
    要浏览器支持 WebGL2、不是本地文件打开。地址加 ?2d 只关掉 3D 角色，加 ?nogl 连舞台一起退回 CSS 立牌；
@@ -1359,6 +1360,7 @@ function onServer(m) {
       if (m.settings.format === 'duo') saveSeat(m.seat);
       if (m.now) C.net.offset = m.now - Date.now();
       if (C.mode === 'lobby' || C.mode === 'connecting') { C.mode = 'lobby'; render(); }
+      else if (C.mode === 'game' && C.room?.cup && C.room.status === 'ended' && m.cup?.phase === 'published') goLobby();
       else if (C.mode === 'game') headerButtons();
       if (C.friendInvite && C.mode === 'lobby') tryFriendInvite(m);
       else if (C.invite && C.mode === 'lobby') joinInvite(m);
@@ -1872,7 +1874,7 @@ function renderAcctLogin(a) {
       : `<h3 style="margin-top:14px">创建队伍</h3><div class="login"><label for="teamName">队伍名称<input id="teamName" maxlength="16" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="例如：第 3 小队"></label>${a.needCode ? '<label for="eventCode">活动口令<input id="eventCode" maxlength="20" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="现场公布的口令"></label>' : ''}${btn('创建队伍 · 进入大厅', 'login', true)}</div>`;
     const join = `<h3 style="margin-top:14px">加入队友的队伍</h3><div class="login"><label for="credInput">队伍邀请码<input id="credInput" maxlength="8" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="6 位字母数字" style="text-transform:uppercase"></label>${btn('加入队伍', 'credLogin')}</div><p class="sub" style="margin-top:10px">每队 2–3 人，最多 ${ac.max || 3} 个账号：两人时两人都上场，各操控一名角色；三人时第三人进观战席，看双方每轮出牌、算力和服务器状态，记录牌情给队友。个人随机匹配无需建队，每人只控制自己的角色。</p>`;
     const quick = `<div class="soloStart">${a.needCode ? '<label>活动口令<input id="soloCode" maxlength="20" autocomplete="off" placeholder="现场公布的口令"></label>' : ''}<div class="quickPlay">${friendEntry(a.soloEnabled)}${soloButton(a.soloEnabled)}</div></div>`;
-    body = who + quick + create + join;
+    body = who + Cup.entry(null) + '<section id="cu-create">' + create + join + '</section>' + quick;
   }
   const first = ac.user || C.friendInvite;
   app.innerHTML = `${first ? '' : heroHtml()}<div class="panel${first ? ' playFirst' : ''}"><h2>加入对战</h2>${invite}${body}<div class="sep"></div><div class="actions" style="justify-content:flex-start;margin-top:0">${btn('离线人机练习', 'home')}</div></div>${first ? heroHtml() : ''}`;
@@ -1882,7 +1884,8 @@ function renderAcctLogin(a) {
 // 大厅里的队员账号、邀请码和退出按钮（账号模式）
 function acctRows(L) {
   const T = L.team, ac = L.acct, mem = T.members || [];
-  const names = mem.map((x) => `${esc(x.nickname)}${x.cls ? `（${esc(x.cls)}）` : ''}`).join('、') || '—';
+  const lead = ac.user?.username === mem[0]?.username;
+  const names = mem.map((x,i) => `${esc(x.nickname)}${!i?' · 队长':lead?btn('转交队长','cupCaptain:'+i,false,false,'small ghost'):''}${x.cls ? `（${esc(x.cls)}）` : ''}`).join('、') || '—';
   const code = mem.length < (ac.max || 2) ? `<div class="credrow">邀请码 <b>${esc(T.cred)}</b> · 发给队友，队友用自己的${esc(ac.label)}账号登录后输入即可加入</div>` : '';
   return `<div class="credrow">队员账号：${names}${ac.user ? ` · 当前登录：${esc(ac.user.nickname)}` : ''}</div>${code}<div class="credrow">${btn('退出队伍', 'teamLeave', false, !!(L.queue || L.waitRoom), 'small ghost')} ${btn('切换账号', 'acctSwitch', false, false, 'small ghost')}</div>`;
 }
@@ -2009,7 +2012,11 @@ function renderLobby() {
   const blocked = !!(L.queue || L.waitRoom);
   const label = duo ? '2V2' : '1V1';
   const back = L.acct?.home ? new URL(L.acct.home, location.href) : null;
-  app.innerHTML = `${note}<div class="lobby">
+  if (L.cup?.joined && L.cup.phase !== 'published') {
+    app.innerHTML = note + Cup.waiting(L, Squad.lobbyPanel(L));
+    return;
+  }
+  app.innerHTML = `${note}${L.acct ? Cup.entry(L) : ''}<div class="lobby">
     <section class="panel">
       <p class="kicker">01 / ${esc(T.name)} · ${esc(P.name)}</p>
       <h2>匹配对战</h2>
@@ -2094,7 +2101,7 @@ function updateQueueTime() {
   const s = Math.max(0, Math.floor((Date.now() + C.net.offset - q.since) / 1000));
   el.textContent = `${Math.floor(s / 60)}:${pad(s % 60)}`;
 }
-setInterval(() => { updateClock(); updateQueueTime(); }, 200);
+setInterval(() => { Cup.clock(C.net.offset); updateClock(); updateQueueTime(); }, 200);
 window.addEventListener('scroll', () => { const b = document.getElementById('statusBar'); if (b) b.classList.toggle('stuck', window.scrollY > 80); }, { passive: true });
 
 /* ================= 交互 ================= */
@@ -2140,6 +2147,7 @@ function goLobby() {
 }
 function click(actName) {
   const [g, id] = actName.split(':');
+  if (g.startsWith('cup')) return Cup.playerAction(g,id,C.mode === 'lobby' ? C.net.lobby : null,m=>Net.send(m),toast);
   switch (g) {
     case 'a': case 'd': case 't': toggle(g, id); break;
     case 'autoDraft': autoDraft(); break;
@@ -2253,6 +2261,7 @@ app.addEventListener('keydown', (e) => {
   if (e.target.id === 'credInput') click('credLogin');
   if (e.target.id === 'acctUser') { const pw = document.getElementById('acctPass'); if (pw) pw.focus(); }
   if (e.target.id === 'acctPass') click('acctLogin');
+  if (e.target.id === 'cupCode') click('cupJoin');
   if (e.target.id === 'joinCode') click('roomJoin');
   if (e.target.id === 'friendCode') click('friendJoin');
   if (e.target.id === 'soloCode') click(document.getElementById('friendCode')?.value ? 'friendJoin' : 'soloJoin');

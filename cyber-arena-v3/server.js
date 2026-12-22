@@ -79,6 +79,7 @@ const db = {
   rooms: {},
   matches: [],
   ko: null,
+  cup: null,
   trainingCount: 0,
   stage: 0,
   seq: 0,
@@ -133,7 +134,7 @@ function load() {
       room.status = 'paused';
       room.pausedBy = 'restart';
       room.remaining = Math.max(5000, (room.deadline || 0) - (db.savedAt || now));
-      room.graceUntil = now + db.settings.graceSec * 1000;
+      room.graceUntil = now + (room.cup ? 60 : db.settings.graceSec) * 1000;
     }
   }
 }
@@ -243,7 +244,7 @@ const phaseMs = (phase, fmt) => Math.max(5, Number(timingOf(fmt)[phase]) || (fmt
 
 /* ================= 战绩与排名（第八章） ================= */
 // 无 fmt 的历史成绩来自经典赛制。
-const countsForBoard = (m, fmt) => !m.void && !m.ko && (m.fmt || 'classic') === fmt;
+const countsForBoard = (m, fmt) => !m.void && !m.cup && !m.ko && (m.fmt || 'classic') === fmt;
 function met(a, b, fmt = db.settings.format) {
   return db.matches.filter((m) => countsForBoard(m, fmt) && m.teams.includes(a) && m.teams.includes(b)).length;
 }
@@ -315,7 +316,7 @@ function personalBusy(t) {
     (soloLive(r) && r.solo.some((side) => side.some(member))));
 }
 function busy(t) {
-  return inTeamRoom(t) || personalBusy(t);
+  return inTeamRoom(t) || personalBusy(t) || cup.reserved(t?.id);
 }
 
 /* 2V2 座位按连接分配。只有上场队员能代打空位，观战员须先换到空位。 */
@@ -384,6 +385,7 @@ function lobbyFor(t, b, c) {
     now: Date.now(),
     team: selfInfo(t, b),
     ko: koFor(t.id),
+    cup: cup.snapshot('team', t, c),
     seat: c ? battleSeat(t, c, fmt) : -1,
     ...battleSeats(t, fmt),
     queue: queueOf(t.id),
@@ -408,6 +410,7 @@ function roomInfo(room, side) {
     status: room.status,
     stage: room.stage,
     ko: room.ko ? room.ko.label : '',
+    cup: room.cup,
     manual: !!room.manual,
     matchNo: (room.matchNos && room.matchNos[side]) || 0,
     deadline: room.deadline,
@@ -674,6 +677,7 @@ function joinSolo(c, m) {
   const invite = m.t === 'friend.create' || m.t === 'friend.join';
   if (!acceptsSolo()) return reject(invite ? '当前未开放好友房' : '当前未开放个人随机匹配');
   const home = teamOfUid(c.acct.uid);
+  if (home && cup.reserved(home.id)) return reject('本队已报名邀请赛，请留在赛事大厅');
   if (home && (inTeamRoom(home) || queueOf(home.id))) return reject('你的队伍已在房间或匹配中，请先返回大厅');
   if (!home && db.settings.eventCode) {
     const key = ipKey(c.ip);
@@ -784,7 +788,7 @@ function startRoom(room, t0) {
   const teams = room.solo
     ? room.teams.map((id, i) => ({ id, name: (i ? '星河队' : '极光队') + ' · ' + room.id.slice(-4), lineup: ['', ''] }))
     : room.teams.map((id) => db.teams[id]);
-  if (room.mode === 'formal' && !room.ko) room.matchNos = teams.map(t => formalPlayed(t.id, room.fmt) + 1);
+  if (room.mode === 'formal' && !room.ko && !room.cup) room.matchNos = teams.map(t => formalPlayed(t.id, room.fmt) + 1);
   room.state = D.create({
     id: room.id, mode: room.mode, pool: db.settings.pool, pick: true, funcs: db.settings.funcs,
     seed: crypto.randomBytes(4).readUInt32LE(0) || 1,
@@ -832,9 +836,16 @@ function endRoom(room) {
   const summary = { id: room.id, mode: room.mode, fmt: room.fmt || 'classic', stage: room.stage, matchNos: room.matchNos, teams: room.teams.slice(), names: s.teams.map((t) => t.name), cfgs: s.teams.map((t) => t.cfg), final: s.final, history: s.history, started: room.startedAt, ended: room.endedAt, void: false, note: '', rematchOf: room.rematchOf || '' };
   if (room.manual) summary.manual = true;
   if (room.ko) summary.ko = room.ko;
+  if (room.cup) {
+    // 战斗成绩只展示基础分，邀请赛的 3/1/0 小组积分由赛程独立汇总。
+    summary.cup = room.cup;
+    s.final.bonus = [0, 0];
+    s.final.total = s.final.base.slice();
+  }
   if (room.mode === 'formal') db.matches.push(summary);
   else db.trainingCount++;
   if (room.ko) finishKnockoutRoom(room);
+  if (room.cup) cup.settle(room);
   fs.writeFile(path.join(DATA_DIR, 'matches', room.id + '.json'), JSON.stringify({ summary, state: s, notes: room.notes }), () => {}); // 种子、完整候选与操作记录，供复核
   audit('match.end', { room: room.id, mode: room.mode, names: summary.names, total: s.final.total, win: s.final.win });
   markLobby();
@@ -844,12 +855,20 @@ function pause(room, by) {
   room.status = 'paused';
   room.pausedBy = by;
   room.remaining = Math.max(0, room.deadline - Date.now());
+  if (room.cup) markLobby();
   audit('pause', { room: room.id, by });
   pushRoom(room);
   save();
 }
 function resume(room, by) {
   if (room.status !== 'paused') return;
+  if (room.cup && db.cup?.hold) return;
+  if (room.cup && !cup.allHere(room)) {
+    room.pausedBy = 'disconnect';
+    room.graceUntil = Date.now() + 60000;
+    pushRoom(room);
+    return save();
+  }
   if (room.solo && !allSoloHere(room)) {
     room.pausedBy = 'disconnect';
     room.graceUntil = Date.now() + db.settings.graceSec * 1000;
@@ -860,6 +879,7 @@ function resume(room, by) {
   room.deadline = Date.now() + Math.max(room.remaining, 5000);
   room.pausedBy = '';
   room.graceUntil = 0;
+  if (room.cup) markLobby();
   audit('resume', { room: room.id, by });
   pushRoom(room);
   save();
@@ -870,6 +890,7 @@ function abort(room, reason) {
   room.reason = reason;
   room.deadline = 0;
   if (room.ko) finishKnockoutRoom(room);
+  if (room.cup) cup.settle(room);
   audit('abort', { room: room.id, reason });
   if (!room.state) {
     if (room.friends) {
@@ -1366,7 +1387,8 @@ async function adminHello(c, m) {
 /** 进入队伍：认领座位，发欢迎和大厅；有进行中的对局就恢复 */
 function enterTeam(c, m, team) {
   // 只在认证成功后、同一队内接回旧连接。先移除旧连接，避免它的关闭事件误触发掉线暂停。
-  const old = c.dev && [...conns].find((o) => o !== c && o.role === 'team' && o.teamId === team.id && o.dev === c.dev);
+  const old = [...conns].find(o => o !== c && o.role === 'team' && o.teamId === team.id &&
+    ((c.dev && o.dev === c.dev) || (cup.reserved(team.id) && c.acct && o.acct?.uid === c.acct.uid)));
   c.role = 'team';
   c.teamId = team.id;
   if (old) {
@@ -1387,7 +1409,10 @@ function enterTeam(c, m, team) {
   send(c, lobbyFor(team, null, c));
   const room = db.rooms[team.room];
   if (room) {
-    if (room.status === 'paused' && ['disconnect', 'restart'].includes(room.pausedBy) && room.teams.every(online)) resume(room, 'reconnect');
+    if (room.cup) {
+      cup.checkSeats(room);
+      if (['live', 'paused'].includes(room.status)) pushRoom(room);
+    } else if (room.status === 'paused' && ['disconnect', 'restart'].includes(room.pausedBy) && room.teams.every(online)) resume(room, 'reconnect');
     else if (room.state) pushRoom(room); // 通知对手：已重新连线
   }
   markLobby();
@@ -1425,9 +1450,11 @@ async function acctHello(c, m) {
   }
   if (c.role === 'team') {
     // 同一台设备重新登录（切换账号等）：先离开原来的队伍
+    const previous = db.teams[c.teamId];
     c.role = '';
     c.teamId = '';
     c.seat = -1;
+    cup.checkSeats(db.rooms[previous?.room]);
     markLobby();
   }
   if (adm) {
@@ -1455,6 +1482,7 @@ async function acctHello(c, m) {
     const cred = String(m.cred).trim().toUpperCase();
     const t = Object.values(db.teams).find((x) => x.cred === cred) || null;
     if (!t) return failed('邀请码无效，请核对后重试');
+    if (cup.reserved(t.id)) return send(c, info('本队已报名邀请赛，名单已锁定'));
     if ((t.members || []).length >= ACCT_MAX) return send(c, info('这支队伍已满，每队最多三个账号'));
     addMember(t, v.user);
     audit('team.join', { team: t.name, user: v.user.username });
@@ -1515,6 +1543,26 @@ function onTeam(c, m) {
   if (!team) return;
   const room = db.rooms[team.room];
   const fmt = selectedFormat(team);
+  if (m.t === 'cup.join' || m.t === 'cup.leave') {
+    const key = 'cup:' + team.id;
+    if (m.t === 'cup.join' && joinFails.left(key)) return send(c, { t: 'error', msg: lockMsg(joinFails.left(key)) });
+    const err = cup.register(team, c, m);
+    if (err?.includes('邀请码无效')) joinFails.hit(key);
+    return send(c, err ? { t: 'error', msg: err } : { t: 'toast', msg: m.t === 'cup.join' ? '全队已成功报名' : '已取消报名' });
+  }
+  if (cup.reserved(team.id) && ['teamLeave','team.captain','format','queue','room.create','room.join'].includes(m.t)) {
+    return send(c, { t: 'error', msg: '本队已报名邀请赛，请留在赛事大厅' });
+  }
+  if (m.t === 'team.captain') {
+    const index = team.members?.findIndex(member => member.username === m.username);
+    if (!ACCOUNT_API || team.members?.[0]?.uid !== c.acct?.uid || !(index > 0) || busy(team) || queueOf(team.id)) {
+      return send(c, { t: 'error', msg: '只能由空闲队伍的队长转交给现有队员' });
+    }
+    team.members.unshift(team.members.splice(index, 1)[0]);
+    audit('team.captain', { team: team.id, user: m.username });
+    markLobby();
+    return save();
+  }
   if (fmt === 'classic' && ['seat', 'act', 'queue', 'unqueue', 'room.create', 'room.join', 'room.leave'].includes(m.t)) {
     if (m.t === 'seat' || pilot(team) !== c) return send(c, { t: 'error', msg: '1V1 仅由一台设备操控两个角色' });
   }
@@ -1562,6 +1610,9 @@ function onTeam(c, m) {
       return send(c, { t: 'error', msg: '网站、风险与战术牌组由系统统一配置，不支持手动设置' });
     case 'seat': {
       const want = m.seat;
+      if (room?.cup && ['live','paused'].includes(room.status) && playerSeat(c.seat) && want !== c.seat) {
+        return send(c, { t: 'error', msg: '邀请赛对局中上场席位已锁定，换人请联系主持人' });
+      }
       if (!canSeat(c, team, want)) return send(c, { t: 'error', msg: want === 2 ? '队员 A、B 都已上场且观战席空闲时才能认领观战席' : '这个位置无效或已由队友的设备认领' });
       const sub = c.seat === 2 && playerSeat(want) && room?.state?.fmt === 'duo' && ['live', 'paused'].includes(room.status);
       c.seat = want;
@@ -1570,6 +1621,7 @@ function onTeam(c, m) {
         for (const o of conns) if (o.role === 'team' && o.teamId === team.id) send(o, { t: 'toast', msg });
       }
       markLobby();
+      cup.checkSeats(room);
       if (room?.state) pushSide(room, room.teams.indexOf(team.id));
       return;
     }
@@ -1660,6 +1712,7 @@ function playAction(c, m, room, side) {
   if (room.status !== 'live') return send(c, { t: 'error', msg: '对局已结束' });
   const team = room.solo ? room.state.teams[side] : db.teams[c.teamId];
   a.seq = Number(m.seq);
+  if (room.cup && a.seat !== c.seat) return send(c, { t: 'error', msg: '邀请赛只能操作自己的角色' });
   if (room.solo && (!soloOwn(c, room) || side !== c.soloSide || a.seat !== c.seat)) return send(c, { t: 'error', msg: '每人只能操作自己的角色' });
   if (duo && !room.solo && (!playerSeat(a.seat) || (room.fmt !== 'classic' && !canSeat(c, team, a.seat)))) return a.kind === 'aim' ? undefined : send(c, { t: 'error', msg: '这名队员由队友的设备操作' });
   const r = EN(room.state).act(room.state, side, a);
@@ -1693,6 +1746,16 @@ function onAdmin(c, m) {
   const st = db.settings;
   const room = m.room ? db.rooms[m.room] : null;
   const reply = (o) => send(c, Object.assign({ t: 'admin.result' }, o));
+  if (m.t.startsWith('admin.cup')) return reply(cup.admin(m));
+  if (db.cup && m.t === 'admin.koCreate') return reply({ err: '请先归档邀请赛' });
+  if (db.cup && db.cup.phase !== 'published' &&
+      (m.t === 'admin.revoke' || (m.t === 'admin.settings' && (m.settings?.closed || m.settings?.locked)))) {
+    return reply({ err: '邀请赛尚未结束，请勿关闭选手入口或锁分' });
+  }
+  if (m.t === 'admin.renameTeam' && cup.reserved(m.team)) return reply({ err: '邀请赛名单已锁定' });
+  if (room?.cup && m.t === 'admin.resume' && (db.cup?.hold || !cup.allHere(room))) {
+    return reply({ err: '请先恢复邀请赛并确认双方上场席位' });
+  }
   switch (m.t) {
     case 'admin.settings': {
       const p = m.settings || {};
@@ -1872,12 +1935,15 @@ function onAdmin(c, m) {
       if (room) resume(room, 'admin');
       return reply({ ok: true });
     case 'admin.pauseAll':
+      cup.hold(true);
       Object.values(db.rooms).forEach((r) => pause(r, 'admin'));
       return reply({ ok: true, msg: '已暂停全部进行中的对局' });
     case 'admin.resumeAll':
+      cup.hold(false);
       Object.values(db.rooms).forEach((r) => r.pausedBy === 'admin' && resume(r, 'admin'));
       return reply({ ok: true, msg: '已恢复全部由后台暂停的对局' });
     case 'admin.abort':
+      if (room?.cup && !String(m.reason || '').trim()) return reply({ err: '请填写中止邀请赛对局的原因' });
       if (room) abort(room, String(m.reason || '管理员终止').slice(0, 60));
       return reply({ ok: true });
     case 'admin.unlockCfg':
@@ -1949,6 +2015,7 @@ function onAdmin(c, m) {
       // 作废这场正式成绩，同样两队、同一场次立即重赛（两队都要在线、都不在房间里）
       const x = db.matches.find((mm) => mm.id === m.match);
       if (!x) return reply({ err: '对局不存在' });
+      if (x.cup) return reply({ err: '邀请赛成绩请在邀请赛页面复核' });
       if (x.ko) return reply({ err: '淘汰赛成绩请到「淘汰赛」页处理' });
       const teams = x.teams.map((id) => db.teams[id]);
       if (teams.some((t) => !t)) return reply({ err: '有队伍已被删除，不能重赛' });
@@ -1970,6 +2037,7 @@ function onAdmin(c, m) {
       // 分数修正：只改积分、不改胜负，写明原因和操作人；要撤销就再加一条相反的修正
       const x = db.matches.find((mm) => mm.id === m.match);
       if (!x) return reply({ err: '对局不存在' });
+      if (x.cup) return reply({ err: '邀请赛成绩请在邀请赛页面复核' });
       if (x.ko) return reply({ err: '淘汰赛成绩请到「淘汰赛」页处理' });
       const side = m.side === 1 ? 1 : 0;
       const delta = Math.trunc(Number(m.delta)) || 0;
@@ -1999,9 +2067,10 @@ function onAdmin(c, m) {
       if (!n) return reply({ err: '这个位置现在没有设备占用' });
       audit('admin.freeSeat', { team: t.name, seat: seat === 2 ? '观战席' : 'AB'[seat] });
       const r = db.rooms[t.room];
+      cup.checkSeats(r);
       if (r && r.state) pushRoom(r);
       markLobby();
-      return reply({ ok: true, msg: seat === 2 ? `已让出「${t.name}」观战席` : `已让出「${t.name}」队员 ${'AB'[seat]} 的位置，队友可以代为操作` });
+      return reply({ ok: true, msg: seat === 2 ? `已让出「${t.name}」观战席` : `已让出「${t.name}」队员 ${'AB'[seat]} 的位置，${r?.cup ? '请由登记队员认领空席' : '队友可以代为操作'}` });
     }
     case 'admin.renameTeam': {
       const t = db.teams[m.team];
@@ -2090,6 +2159,7 @@ function onAdmin(c, m) {
     case 'admin.void': {
       const x = db.matches.find((mm) => mm.id === m.match);
       if (!x) return reply({ err: '对局不存在' });
+      if (x.cup) return reply({ err: '邀请赛成绩请在邀请赛页面复核' });
       if (x.ko) return reply({ err: '淘汰赛成绩请到「淘汰赛」页处理' });
       x.void = !!m.void;
       x.note = String(m.note || '').slice(0, 80);
@@ -2140,6 +2210,7 @@ function onMessage(c, raw) {
 function onClose(c) {
   conns.delete(c);
   if (c.role === 'solo') return disconnectSolo(c);
+  if (c.role === 'team' && c.teamId) cup.checkSeats(db.rooms[db.teams[c.teamId]?.room]);
   if (c.role === 'team' && c.teamId && online(c.teamId)) {
     // 队友的设备还在线：座位空出来了，刷新大厅和对局里的座位状态
     const t = db.teams[c.teamId];
@@ -2167,10 +2238,12 @@ function screenSnapshot() {
   const teams = Object.values(db.teams);
   // 公开赛程：进行中的对局 + 本场次已结束的对局（及 5 分钟内结束的其他对局）
   const focus = db.ctl.mode === 'focus' ? db.ctl.room : '';
-  const shown = (r) => r.state && ((r.id === focus && r.status !== 'aborted') || ['live', 'paused'].includes(r.status) || (r.status === 'ended' && ((r.mode === 'formal' && r.stage && r.stage === db.stage) || now - (r.endedAt || 0) < 300000)));
+  const inCup = db.cup && db.cup.phase !== 'signup';
+  const shown = (r) => (!inCup || r.id === focus || (r.cup?.id === db.cup.id && r.cup.round === db.cup.index)) && r.state && ((r.id === focus && r.status !== 'aborted') || ['live', 'paused'].includes(r.status) || (r.status === 'ended' && ((r.mode === 'formal' && r.stage && r.stage === db.stage) || now - (r.endedAt || 0) < 300000)));
   return {
     t: 'screen',
     ko: koSnapshot(),
+    cup: cup.snapshot('screen'),
     now,
     stage: db.stage,
     settings: publicSettings(),
@@ -2180,10 +2253,10 @@ function screenSnapshot() {
     rooms: Object.values(db.rooms)
       .filter(shown)
       .sort((x, y) => (x.status === 'ended') - (y.status === 'ended') || (y.mode === 'formal') - (x.mode === 'formal') || y.stage - x.stage || x.created - y.created)
-      .map((r) => ({ id: r.id, mode: r.mode, status: r.status, stage: r.stage, ko: r.ko ? r.ko.label : '', manual: !!r.manual, deadline: r.deadline, remaining: r.status === 'paused' ? r.remaining : Math.max(0, r.deadline - now), pausedBy: r.pausedBy || '', view: EN(r.state).publicView(r.state) })),
+      .map((r) => ({ id: r.id, mode: r.mode, status: r.status, stage: r.stage, cup: r.cup, ko: r.ko ? r.ko.label : '', manual: !!r.manual, deadline: r.deadline, remaining: r.status === 'paused' ? r.remaining : Math.max(0, r.deadline - now), pausedBy: r.pausedBy || '', view: EN(r.state).publicView(r.state) })),
     board: st.boardPublic ? board().map((r) => ({ rank: r.rank, name: r.name, played: r.played, wins: r.wins, draws: r.draws, losses: r.losses, base: r.base, bonus: r.bonus, total: r.total, avg: r.avg, defOk: r.defOk })) : [],
     configs: null, // 每场开局盲选，不公示历史阵容
-    recent: db.matches.filter((m) => !m.void).slice(-8).reverse().map((m) => ({ stage: m.stage, ko: m.ko ? m.ko.label : '', manual: !!m.manual, names: m.names, total: m.final.total.map((v, i) => v + adjOf(m, i)), win: m.final.win })),
+    recent: db.matches.filter((m) => !m.void && (!inCup || m.cup?.id === db.cup.id)).slice(-8).reverse().map((m) => ({ stage: m.stage, cup: m.cup, ko: m.ko ? m.ko.label : '', manual: !!m.manual, names: m.names, total: m.final.total.map((v, i) => v + adjOf(m, i)), win: m.final.win })),
     entry: entries(),
     ctl: db.ctl,
     notice: pubNotice(),
@@ -2205,6 +2278,7 @@ function adminSnapshot() {
   return {
     t: 'admin',
     ko: koSnapshot(true),
+    cup: cup.snapshot('admin'),
     now: Date.now(),
     version: VERSION,
     stage: db.stage,
@@ -2219,7 +2293,7 @@ function adminSnapshot() {
       return { id: t.id, name: t.name, cred: t.cred, members: ACCOUNT_API ? memberRows(t) : membersOf(t), online: online(t.id), cfg: t.cfg, cfgLocked: t.cfgLocked, cfgDefaulted: !!t.cfgDefaulted, seats: seatsOf(t), room: r ? { mode: r.mode, status: r.status, code: r.code } : null, byes: t.byes || 0, tbyes: t.tbyes || 0, played: formalPlayed(t.id), queue: queueOf(t.id) };
     }),
     rooms: Object.values(db.rooms).map((r) => ({
-      id: r.id, code: r.invited ? '' : r.code, mode: r.mode, status: r.status, stage: r.stage, ko: r.ko ? r.ko.label : '', manual: !!r.manual, pausedBy: r.pausedBy, reason: r.reason,
+      id: r.id, code: r.invited ? '' : r.code, mode: r.mode, status: r.status, stage: r.stage, cup: r.cup, ko: r.ko ? r.ko.label : '', manual: !!r.manual, pausedBy: r.pausedBy, reason: r.reason,
       remaining: r.status === 'paused' ? r.remaining : Math.max(0, r.deadline - Date.now()),
       solo: !!r.solo, invited: !!r.invited,
       names: r.friends ? ['等待选位', r.friends.length + ' / 4 人'] : r.solo ? r.state.teams.map((t) => t.name) : r.teams.map((id) => (id && db.teams[id] ? db.teams[id].name : '（等待加入）')),
@@ -2235,7 +2309,7 @@ function adminSnapshot() {
     })),
     soloQueued: soloQueue.size,
     queues: { training: queues.training.map((q) => db.teams[q.id] && db.teams[q.id].name), formal: queues.formal.map((q) => db.teams[q.id] && db.teams[q.id].name) },
-    matches: db.matches.map((m) => ({ id: m.id, fmt: m.fmt || 'classic', stage: m.stage, ko: m.ko ? m.ko.label : '', manual: !!m.manual, teams: m.teams, names: m.names, base: m.final.base, bonus: m.final.bonus, total: m.final.total, win: m.final.win, ended: m.ended, void: m.void, note: m.note, adj: [adjOf(m, 0), adjOf(m, 1)], adjList: Array.isArray(m.adj) ? m.adj : [], rematchOf: m.rematchOf || '', online: m.teams.map((id) => !!db.teams[id] && online(id)), busy: m.teams.map((id) => !!db.teams[id] && busy(db.teams[id])) })),
+    matches: db.matches.map((m) => ({ id: m.id, fmt: m.fmt || 'classic', stage: m.stage, cup: m.cup, ko: m.ko ? m.ko.label : '', manual: !!m.manual, teams: m.teams, names: m.names, base: m.final.base, bonus: m.final.bonus, total: m.final.total, win: m.final.win, ended: m.ended, void: m.void, note: m.note, adj: [adjOf(m, 0), adjOf(m, 1)], adjList: Array.isArray(m.adj) ? m.adj : [], rematchOf: m.rematchOf || '', online: m.teams.map((id) => !!db.teams[id] && online(id)), busy: m.teams.map((id) => !!db.teams[id] && busy(db.teams[id])) })),
     board: boards[db.settings.format],
     boards,
     entry: entries(),
@@ -2298,15 +2372,24 @@ setInterval(() => {
   const now = Date.now();
   for (const room of Object.values(db.rooms)) {
     if (room.friends) { expireFriends(room, now); continue; }
+    if (room.cup && db.cup?.hold) continue;
+    if (room.cup && room.status === 'live') cup.checkSeats(room);
     if (room.status === 'live' && room.state && now >= room.deadline) advance(room);
     else if (room.status === 'paused' && ['disconnect', 'restart'].includes(room.pausedBy) && room.graceUntil && now >= room.graceUntil) {
       audit('grace.expired', { room: room.id });
-      if (room.solo && !allSoloHere(room)) abort(room, '有玩家未在重连时间内返回，本场不计分');
+      if (room.cup) {
+        room.pausedBy = 'referee';
+        room.graceUntil = 0;
+        pushRoom(room);
+        markLobby();
+        save();
+      } else if (room.solo && !allSoloHere(room)) abort(room, '有玩家未在重连时间内返回，本场不计分');
       else resume(room, 'grace');
     } else if (room.status === 'waiting' && !online(room.teams[0]) && now - room.created > 180000) abort(room, '房主离线');
   }
   tryMatch('training');
   tryMatch('formal');
+  cup.tick(now);
 }, 250);
 
 /* ================= WebSocket（RFC 6455 最小实现） ================= */
@@ -2436,14 +2519,15 @@ function csv(rows) {
 function exportData(kind) {
   const boards = Object.fromEntries(FORMATS.map(fmt => [fmt, board(fmt)]));
   const b = boards[db.settings.format];
+  if (kind === 'cup.csv' || kind === 'cup-games.csv') return csv(cup.exportRows(kind === 'cup-games.csv'));
   if (kind === 'board.csv') return csv([['排名', '队伍', '有效场次', '胜', '平', '负', '基础积分', '胜场奖励', '总积分', '场均总积分', '成功防御', '分数修正（已计入总积分）', '赛制'], ...FORMATS.flatMap(fmt => boards[fmt].map((r) => [r.rank, r.name, r.played, r.wins, r.draws, r.losses, r.base, r.bonus, r.total, r.avg, r.defOk, r.adj, fmt === 'duo' ? '2V2' : '1V1']))]);
   if (kind === 'matches.csv') {
     return csv([
       ['场次批次', '对局ID', '蓝方', '红方', '蓝方基础', '红方基础', '蓝方奖励', '红方奖励', '蓝方总分', '红方总分', '胜者', '结束时间', '作废', '备注', '赛制', '蓝方阵容', '红方阵容', '蓝方修正', '红方修正', '修正说明', '重赛自'],
-      ...db.matches.map((m) => [m.ko ? '淘汰赛 · ' + m.ko.label : m.manual ? '手动对阵' : m.stage || '随机匹配', m.id, m.names[0], m.names[1], m.final.base[0], m.final.base[1], m.final.bonus[0], m.final.bonus[1], m.final.total[0], m.final.total[1], m.final.win < 0 ? '平局' : m.names[m.final.win], new Date(m.ended).toLocaleString('zh-CN'), m.void ? '是' : '', m.note, m.fmt === 'duo' ? '2V2 组队' : m.cfgs?.[0]?.chars ? '1V1 单人' : '经典 1V1', ...[0, 1].map((i) => (m.cfgs && m.cfgs[i] && m.cfgs[i].chars ? m.cfgs[i].chars.map(D.charName).join(' + ') : '')), adjOf(m, 0), adjOf(m, 1), (m.adj || []).map((a) => `${m.names[a.side]} ${a.delta > 0 ? '+' : ''}${a.delta}：${a.reason}${a.by ? `（${a.by}）` : ''}`).join('；'), m.rematchOf || '']),
+      ...db.matches.map((m) => [m.cup ? '邀请赛 · ' + m.cup.label : m.ko ? '淘汰赛 · ' + m.ko.label : m.manual ? '手动对阵' : m.stage || '随机匹配', m.id, m.names[0], m.names[1], m.final.base[0], m.final.base[1], m.final.bonus[0], m.final.bonus[1], m.final.total[0], m.final.total[1], m.final.win < 0 ? '平局' : m.names[m.final.win], new Date(m.ended).toLocaleString('zh-CN'), m.void ? '是' : '', m.note, m.fmt === 'duo' ? '2V2 组队' : m.cfgs?.[0]?.chars ? '1V1 单人' : '经典 1V1', ...[0, 1].map((i) => (m.cfgs && m.cfgs[i] && m.cfgs[i].chars ? m.cfgs[i].chars.map(D.charName).join(' + ') : '')), adjOf(m, 0), adjOf(m, 1), (m.adj || []).map((a) => `${m.names[a.side]} ${a.delta > 0 ? '+' : ''}${a.delta}：${a.reason}${a.by ? `（${a.by}）` : ''}`).join('；'), m.rematchOf || '']),
     ]);
   }
-  return JSON.stringify({ exportedAt: new Date().toISOString(), version: VERSION, settings: Object.assign({}, db.settings, { adminKey: undefined }), teams: Object.values(db.teams).map((t) => ({ id: t.id, name: t.name, cfg: t.cfg, cfgLocked: t.cfgLocked, cfgDefaulted: !!t.cfgDefaulted, lineup: teamLineup(t, selectedFormat(t)), byes: t.byes || 0 })), matches: db.matches, ko: db.ko, board: b, boards, trainingCount: db.trainingCount }, null, 2);
+  return JSON.stringify({ exportedAt: new Date().toISOString(), version: VERSION, settings: Object.assign({}, db.settings, { adminKey: undefined }), teams: Object.values(db.teams).map((t) => ({ id: t.id, name: t.name, cfg: t.cfg, cfgLocked: t.cfgLocked, cfgDefaulted: !!t.cfgDefaulted, lineup: teamLineup(t, selectedFormat(t)), byes: t.byes || 0 })), matches: db.matches, ko: db.ko, cup: db.cup, cupHistory: db.cupHistory, board: b, boards, trainingCount: db.trainingCount }, null, 2);
 }
 
 const server = http.createServer((req, res) => {
@@ -2465,7 +2549,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, Object.assign({ 'Content-Type': 'application/json' }, HEADERS));
     return res.end(JSON.stringify({ ok: true, version: VERSION, teams: Object.keys(db.teams).length, online: onlineTeams(), soloOnline: soloOnline(), soloQueued: soloQueue.size, friendWaiting: Object.values(db.rooms).filter((r) => r.friends).length }));
   }
-  const exp = p.match(/^\/api\/export\/(board\.csv|matches\.csv|data\.json)$/);
+  const exp = p.match(/^\/api\/export\/(board\.csv|matches\.csv|cup\.csv|cup-games\.csv|data\.json)$/);
   if (exp) {
     const who = peerInfo(req);
     const key = ipKey(who.ip);
@@ -2524,6 +2608,10 @@ const server = http.createServer((req, res) => {
 });
 server.on('upgrade', onUpgrade);
 
+const cup = require('./tournament-service')({
+  db, accounts: !!ACCOUNT_API, occupants, inTeamRoom, personalBusy, queueOf, newCred, hex, safeEq, audit,
+  createRoom, startRoom, abort, pause, resume, markLobby, flush,
+});
 load();
 server.listen(PORT, HOST, () => {
   const all = Object.values(os.networkInterfaces()).flat().filter((a) => a && a.family === 'IPv4' && !a.internal).map((a) => a.address);

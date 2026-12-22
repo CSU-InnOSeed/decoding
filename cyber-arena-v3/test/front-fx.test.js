@@ -82,7 +82,8 @@ test('观战席：只能看不能出牌；上场队员能操作自己和队友�
   const src = read('squad.js');
   const m = src.match(/ {2}function canAct\(seat\) \{[\s\S]*?\n {2}\}/);
   assert.ok(m, '找不到 canAct');
-  const make = (you, seats, local = false) => new Function('S', 'isLocal', `${m[0]}\nreturn canAct;`)({ you, seats }, () => local);
+  const make = (you, seats, local = false, cup = false) => new Function('S', 'isLocal', `${m[0]}\nreturn canAct;`)({ you, seats, cup }, () => local);
+  assert.equal(make(0, [true, false, false], false, true)(1), false, '邀请赛不能代打队友空位');
   assert.equal(make(2, [true, false, true])(1), false, '观战席不能代打空位（要先顶替上场）');
   assert.equal(make(2, [true, true, true])(0), false);
   assert.equal(make(-1, [false, false, false])(0), false, '没占座位只能看');

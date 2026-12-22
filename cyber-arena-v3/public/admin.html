@@ -133,7 +133,7 @@ input[type=text],input[type=password],input[type=number],select,textarea{font-si
 .row .btn{flex:1 1 auto}
 .scroll>table{min-width:640px}.scroll th,.scroll td:first-child{white-space:nowrap}
 }
-</style></head><body>
+</style><link rel="stylesheet" href="cup.css"></head><body>
 <div class="shell">
 <header class="top">
   <div class="brand"><div class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 2.8v5.6c0 4.6-3.1 7.6-7 9-3.9-1.4-7-4.4-7-9V5.8z"/><path d="M12 8.5l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z"/></svg></div><div><div class="wordmark">CYBER ARENA 后台</div><div class="eyebrow">云盾社 · 网络攻防卡牌 · 赛事控制台</div></div></div>
@@ -162,6 +162,7 @@ input[type=text],input[type=password],input[type=number],select,textarea{font-si
 <div id="app" hidden>
   <nav class="tabs" id="tabs" role="tablist">
     <button data-act="tab:stage" type="button">赛程控制</button>
+    <button data-act="tab:cup" type="button">邀请赛</button>
     <button data-act="tab:ko" type="button">淘汰赛</button>
     <button data-act="tab:screen" type="button">大屏与公告</button>
     <button data-act="tab:rooms" type="button">对局房间<span class="n" id="nRooms">0</span></button>
@@ -172,7 +173,9 @@ input[type=text],input[type=password],input[type=number],select,textarea{font-si
     <button data-act="tab:audit" type="button">异常日志<span class="n" id="nAnom">0</span></button>
   </nav>
 
+  <section data-tab="cup" hidden><div id="cupPanel"></div></section>
   <section data-tab="stage">
+    <div class="row" style="margin-bottom:14px"><button class="btn primary" data-act="tab:cup" type="button">邀请赛 · 一键开赛</button><span class="muted">2V2 · 随机分 8 组 · 前二晋级 · 全员排名</span></div>
     <div class="row" style="margin:0 0 14px"><button class="btn warn" data-act="pauseAll" type="button">全场统一暂停</button><button class="btn" data-act="resumeAll" type="button">恢复后台暂停的对局</button><span class="muted" style="font-size:12px">全场故障时统一暂停；掉线只暂停受影响的房间，超过宽限时间自动恢复计时。</span></div>
     <div class="grid">
       <div class="panel">
@@ -312,6 +315,7 @@ input[type=text],input[type=password],input[type=number],select,textarea{font-si
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <dialog class="pick" id="pickDlg"><form method="dialog"><h2 id="pickTitle" style="margin:0 0 6px"></h2><p class="sub" id="pickNote"></p><select id="pickSel" aria-label="选择队伍"></select><div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" value="cancel" type="submit">取消</button><button class="btn primary" value="ok" type="submit">确定</button></div></form></dialog>
 <script src="kb.js"></script>
+<script src="cup.js"></script>
 <script src="engine.js"></script>
 <script src="duo.js"></script>
 <script>
@@ -334,7 +338,7 @@ const A = { key: sessionStorage.getItem('ca.admin') || '', snap: null, offset: 0
 const ANOM = new Set(['reject', 'timeout', 'disconnect', 'pause', 'grace.expired', 'cfg.default', 'admin.denied', 'admin.locked', 'login.locked', 'error', 'abort', 'void']);
 const PHASE = E.PHASE_NAMES;
 const STATUS = { waiting: '等待加入', live: '进行中', paused: '暂停', ended: '已结束', aborted: '已终止' };
-const PAUSED_BY = { admin: '后台暂停', disconnect: '掉线暂停', restart: '重启恢复' };
+const PAUSED_BY = { cup:'邀请赛暂停', referee:'待裁定', admin: '后台暂停', disconnect: '掉线暂停', restart: '重启恢复' };
 
 const btn = (label, act, cls = '', dis = false) => `<button class="btn small ${cls}" data-act="${act}" type="button" ${dis ? 'disabled' : ''}>${label}</button>`;
 const sw = (key, on, title, note) => `<div class="toggle"><div>${title}${note ? `<small>${note}</small>` : ''}</div><button class="switch" role="switch" aria-checked="${!!on}" aria-label="${esc(title)}" data-act="toggle:${key}" type="button"></button></div>`;
@@ -460,6 +464,12 @@ function render() {
   $('#nAnom').textContent = s.audit.filter((e) => ANOM.has(e.ev)).length;
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.act === 'tab:' + A.tab));
   document.querySelectorAll('[data-tab]').forEach((sec) => (sec.hidden = sec.dataset.tab !== A.tab));
+  if (A.tab === 'cup') {
+    const panel=$('#cupPanel');
+    const opened=[...panel.querySelectorAll('details[open]')].map(d=>d.id);
+    setHTML(panel,Cup.admin(s));
+    for (const id of opened) if (document.getElementById(id)) document.getElementById(id).open=true;
+  }
   renderStage();
   renderSingle();
   renderPlan();
@@ -531,7 +541,7 @@ function renderPlan() {
   const select = (i, side) => teamSelect('pair', p.ids, i, teams, side);
   const rows = p.pairs.map((x, i) => {
     const [a, b] = p.ids.slice(i * 2, i * 2 + 2);
-    const repeat = A.snap.matches.filter((m) => !m.void && !m.ko && m.teams.includes(a) && m.teams.includes(b)).length;
+    const repeat = A.snap.matches.filter((m) => !m.void && !m.cup && !m.ko && m.teams.includes(a) && m.teams.includes(b)).length;
     return `<tr><td class="num">${i + 1}</td><td>${select(2 * i, '蓝方')}</td><td class="muted">对</td><td>${select(2 * i + 1, '红方')}</td><td>${repeat ? `<span class="chip warn">已交手 ${repeat} 次</span>` : '<span class="chip ok">新对手</span>'}</td></tr>`;
   }).join('');
   setHTML(box, `<div class="row" style="margin:0;justify-content:space-between"><h2>${formal ? `第 ${p.next} 场配对预览` : '试玩配对预览'}</h2>${btn('关闭预览', 'closePlan')}</div>
@@ -625,7 +635,7 @@ function renderRooms() {
     const status = r.status === 'paused' ? `<span class="chip warn">${PAUSED_BY[r.pausedBy] || '暂停'}</span>` : r.status === 'live' ? '<span class="chip ok">进行中</span>' : r.status === 'aborted' ? `<span class="chip bad" title="${esc(r.reason)}">已终止</span>` : `<span class="chip muted">${STATUS[r.status] || r.status}</span>`;
     const seated = !r.solo && r.fmt === 'duo' && (r.seats || []).some((x) => x && x.some(Boolean));
     const ops = (r.status === 'live' ? btn('暂停', 'pause:' + r.id, 'warn') : '') + (r.status === 'paused' ? btn('恢复', 'resume:' + r.id, 'primary') : '') + (active ? ' ' + btn('+30 秒', 'extend:' + r.id) : '') + (r.status === 'live' ? ' ' + btn('跳过阶段', 'skip:' + r.id) : '') + (active && seated ? ' ' + btn('让出位置', 'freeSeat:' + r.id) : '') + (active || r.status === 'ended' ? ' ' + btn(A.snap.ctl && A.snap.ctl.mode === 'focus' && A.snap.ctl.room === r.id ? '大屏中' : '上大屏', 'focus:' + r.id) : '') + (active || r.status === 'waiting' ? ' ' + btn('终止', 'abort:' + r.id, 'danger') : '');
-    return `<tr><td class="mono">${esc(r.id)}${r.code ? `<br><span class="muted">房间码 ${esc(r.code)}</span>` : ''}</td><td>${r.invited ? '好友房' : r.solo ? '个人随机匹配' : r.ko ? '淘汰赛 · ' + esc(r.ko) : r.manual ? (r.mode === 'formal' ? '正式' : '试玩') + ' · 手动对阵' : r.mode === 'formal' ? `正式${r.stage ? ` · 第 ${r.stage} 场` : ' · 随机'}` : '试玩'}</td><td><span class="dot ${r.online[0] ? 'on' : ''}"></span>${esc(r.names[0])}${charsLine(r, 0)}</td><td><span class="dot ${r.online[1] ? 'on' : ''}"></span>${esc(r.names[1])}${charsLine(r, 1)}</td><td>${r.round ? `R${r.round} · ${(r.pick || r.chars ? D.PHASE_NAMES : PHASE)[r.phase] || r.phase}` : '—'}${r.fmt === 'duo' ? ' <span class="chip muted">2V2</span>' : ' <span class="chip muted">1V1</span>'}</td><td class="num">${r.score.length ? `${sign(r.score[0])} : ${sign(r.score[1])}` : '—'}</td><td class="num">${r.wins.length ? `${r.wins[0]} : ${r.wins[1]}` : '—'}</td><td>${active ? r.locked.map((x) => (x ? '<span class="chip ok">✓</span>' : '<span class="chip muted">…</span>')).join(' ') : ''}</td><td class="num" data-left="${r.status === 'live' ? r.remaining : ''}">${r.status === 'paused' ? fmt(r.remaining) : '—'}</td><td>${status}</td><td style="white-space:nowrap">${ops}</td></tr>`;
+    return `<tr><td class="mono">${esc(r.id)}${r.code ? `<br><span class="muted">房间码 ${esc(r.code)}</span>` : ''}</td><td>${r.invited ? '好友房' : r.solo ? '个人随机匹配' : r.cup ? '邀请赛 · ' + esc(r.cup.label) : r.ko ? '淘汰赛 · ' + esc(r.ko) : r.manual ? (r.mode === 'formal' ? '正式' : '试玩') + ' · 手动对阵' : r.mode === 'formal' ? `正式${r.stage ? ` · 第 ${r.stage} 场` : ' · 随机'}` : '试玩'}</td><td><span class="dot ${r.online[0] ? 'on' : ''}"></span>${esc(r.names[0])}${charsLine(r, 0)}</td><td><span class="dot ${r.online[1] ? 'on' : ''}"></span>${esc(r.names[1])}${charsLine(r, 1)}</td><td>${r.round ? `R${r.round} · ${(r.pick || r.chars ? D.PHASE_NAMES : PHASE)[r.phase] || r.phase}` : '—'}${r.fmt === 'duo' ? ' <span class="chip muted">2V2</span>' : ' <span class="chip muted">1V1</span>'}</td><td class="num">${r.score.length ? `${sign(r.score[0])} : ${sign(r.score[1])}` : '—'}</td><td class="num">${r.wins.length ? `${r.wins[0]} : ${r.wins[1]}` : '—'}</td><td>${active ? r.locked.map((x) => (x ? '<span class="chip ok">✓</span>' : '<span class="chip muted">…</span>')).join(' ') : ''}</td><td class="num" data-left="${r.status === 'live' ? r.remaining : ''}">${r.status === 'paused' ? fmt(r.remaining) : '—'}</td><td>${status}</td><td style="white-space:nowrap">${ops}</td></tr>`;
   }).join('')}</tbody></table>`);
 }
 
@@ -696,7 +706,7 @@ function renderScreenCtl() {
 function renderMatches() {
   const s = A.snap;
   if (!s.matches.length) return setHTML($('#matchesTable'), '<p class="sub">暂无正式对局。</p>');
-  setHTML($('#matchesTable'), `<table><thead><tr><th>场次</th><th>对局</th><th>蓝方</th><th>红方</th><th class="num">基础</th><th class="num">奖励</th><th class="num">总积分</th><th>胜者</th><th>结束</th><th>备注</th><th></th></tr></thead><tbody>${s.matches.slice().reverse().map((m) => `<tr class="${m.void ? 'void' : ''}"><td>${m.ko ? '淘汰赛 · ' + esc(m.ko) : m.manual ? '手动' : m.stage ? `第 ${m.stage} 场` : '随机'}</td><td class="mono">${esc(m.id)}</td><td>${esc(m.names[0])}</td><td>${esc(m.names[1])}</td><td class="num">${sign(m.base[0])} : ${sign(m.base[1])}</td><td class="num">${m.bonus[0]} : ${m.bonus[1]}</td><td class="num" title="${esc(adjTip(m))}"><b>${sign(m.total[0] + (m.adj ? m.adj[0] : 0))} : ${sign(m.total[1] + (m.adj ? m.adj[1] : 0))}</b>${m.adj && (m.adj[0] || m.adj[1]) ? `<br><span class="gold" style="font-size:11px">含修正 ${sign(m.adj[0])} : ${sign(m.adj[1])}</span>` : ''}</td><td>${m.win < 0 ? '平局' : esc(m.names[m.win])}</td><td class="muted">${new Date(m.ended).toLocaleTimeString('zh-CN', { hour12: false })}</td><td>${esc(m.note)}${m.rematchOf ? `<br><span class="muted" style="font-size:11px">重赛自 ${esc(m.rematchOf)}</span>` : ''}</td><td style="white-space:nowrap">${m.ko ? btn('查看淘汰赛', 'tab:ko') : `${btn(m.void ? '恢复有效' : '作废', 'void:' + m.id, m.void ? '' : 'danger')} ${btn('修正', 'adjust:' + m.id, '', !!m.void)} ${btn('重赛', 'rematch:' + m.id, '', !(m.online || []).every(Boolean) || (m.busy || []).some(Boolean))}`}</td></tr>`).join('')}</tbody></table>`);
+  setHTML($('#matchesTable'), `<table><thead><tr><th>场次</th><th>对局</th><th>蓝方</th><th>红方</th><th class="num">基础</th><th class="num">奖励</th><th class="num">总积分</th><th>胜者</th><th>结束</th><th>备注</th><th></th></tr></thead><tbody>${s.matches.slice().reverse().map((m) => `<tr class="${m.void ? 'void' : ''}"><td>${m.cup ? '邀请赛 · ' + esc(m.cup.label) : m.ko ? '淘汰赛 · ' + esc(m.ko) : m.manual ? '手动' : m.stage ? `第 ${m.stage} 场` : '随机'}</td><td class="mono">${esc(m.id)}</td><td>${esc(m.names[0])}</td><td>${esc(m.names[1])}</td><td class="num">${sign(m.base[0])} : ${sign(m.base[1])}</td><td class="num">${m.bonus[0]} : ${m.bonus[1]}</td><td class="num" title="${esc(adjTip(m))}"><b>${sign(m.total[0] + (m.adj ? m.adj[0] : 0))} : ${sign(m.total[1] + (m.adj ? m.adj[1] : 0))}</b>${m.adj && (m.adj[0] || m.adj[1]) ? `<br><span class="gold" style="font-size:11px">含修正 ${sign(m.adj[0])} : ${sign(m.adj[1])}</span>` : ''}</td><td>${m.win < 0 ? '平局' : esc(m.names[m.win])}</td><td class="muted">${new Date(m.ended).toLocaleTimeString('zh-CN', { hour12: false })}</td><td>${esc(m.note)}${m.rematchOf ? `<br><span class="muted" style="font-size:11px">重赛自 ${esc(m.rematchOf)}</span>` : ''}</td><td style="white-space:nowrap">${m.cup ? (m.cup.id === s.cup?.id ? btn('查看邀请赛', 'tab:cup') : '已归档') : m.ko ? btn('查看淘汰赛', 'tab:ko') : `${btn(m.void ? '恢复有效' : '作废', 'void:' + m.id, m.void ? '' : 'danger')} ${btn('修正', 'adjust:' + m.id, '', !!m.void)} ${btn('重赛', 'rematch:' + m.id, '', !(m.online || []).every(Boolean) || (m.busy || []).some(Boolean))}`}</td></tr>`).join('')}</tbody></table>`);
 }
 
 function renderBoard() {
@@ -771,6 +781,7 @@ function renderAudit() {
 const fmt = (ms) => { const s = Math.ceil(Math.max(0, ms) / 1000); return `${Math.floor(s / 60)}:${pad(s % 60)}`; };
 function tick() {
   if (!A.snap) return;
+  Cup.clock(A.offset);
   const since = Date.now() + A.offset - A.snap.now;
   document.querySelectorAll('[data-left]').forEach((td) => { if (td.dataset.left !== '') td.textContent = fmt(Number(td.dataset.left) - since); });
 }
@@ -796,6 +807,7 @@ document.addEventListener('click', (e) => {
   if (!b || b.disabled) return;
   const [act, arg] = b.dataset.act.split(/:(.*)/s);
   const s = A.snap;
+  if (act.startsWith('cup')) return Cup.adminAction(act,arg,s.cup,send,toast);
   switch (act) {
     case 'tab': A.tab = arg; history.replaceState(null, '', '#' + arg); render(); break;
     case 'toggle': toggle(arg); break;
@@ -1035,6 +1047,6 @@ function toast(msg, err) {
   setTimeout(() => el.remove(), err ? 6000 : 3500);
 }
 
-A.tab = ['stage', 'ko', 'screen', 'rooms', 'teams', 'matches', 'board', 'settings', 'audit'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'stage';
+A.tab = ['stage', 'cup', 'ko', 'screen', 'rooms', 'teams', 'matches', 'board', 'settings', 'audit'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'stage';
 connect();
 </script></body></html>

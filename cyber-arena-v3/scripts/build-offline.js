@@ -42,6 +42,8 @@ const ART_AT = '/* public/stage3d.js';
 if (out.split(ART_AT).length !== 2) throw new Error('找不到内联后的 stage3d.js');
 out = out.replace(ART_AT, () => `window.SQUAD_ART = ${JSON.stringify(squadArt)};\n${ART_AT}`);
 
+inline('<script src="cup.js"></script>', path.join(root, 'public', 'cup.js'), 'public/cup.js');
+out = out.replace('<link rel="stylesheet" href="cup.css">', () => '<style>' + fs.readFileSync(path.join(root,'public','cup.css'),'utf8') + '</style>');
 const CSS = '<link rel="stylesheet" href="squad.css">';
 if (out.split(CSS).length !== 2) throw new Error(`public/index.html 中应恰好有一处 ${CSS}`);
 // 卡面底图、稀有度边框、抽卡光柱：样式表里的 url(assets/ui/…) 换成 data URI

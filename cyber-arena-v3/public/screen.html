@@ -277,7 +277,7 @@ body.m-bracket main{grid-template-columns:minmax(0,1fr)}body.m-bracket main>asid
 @media(max-width:1100px){body{overflow:auto;font-size:15px}.wrap{height:auto;min-height:100vh}main{grid-template-columns:1fr}.left{overflow:visible}.stats{gap:1em}.stat:nth-child(n+3){display:none}.panel.grow{min-height:24em}.lineup{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:640px){.top{flex-wrap:wrap}.stat .now{font-size:1.5em}.t-body{grid-template-columns:1fr 1fr}.t-mid{grid-column:1/-1;order:-1}.t-side.red{grid-template-columns:3.3em minmax(0,1fr);text-align:left;border-right-width:1px;border-left:2px solid var(--red)}.t-side.red .t-por{grid-column:1}.t-side.red>div{grid-column:2}.t-side.red .t-chips{justify-content:flex-start}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}
-</style></head><body><div class="wrap">
+</style><link rel="stylesheet" href="cup.css"></head><body><div class="wrap">
 <header class="top">
   <div class="brand"><div class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 2.8v5.6c0 4.6-3.1 7.6-7 9-3.9-1.4-7-4.4-7-9V5.8z"/><path d="M12 8.5l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z"/></svg></div><div><div class="wordmark">CYBER ARENA</div><div class="tagl">云盾社 · 网络攻防卡牌 · 现场大屏</div></div></div>
   <div class="stage" id="stage">连接中…<small>&nbsp;</small></div>
@@ -305,7 +305,7 @@ body.m-bracket main{grid-template-columns:minmax(0,1fr)}body.m-bracket main>asid
 
   </section>
   <aside class="col">
-    <section class="panel grow"><div class="sechead"><h2>排行榜</h2><span class="muted" id="rankBy"></span></div><div class="bhead"><span>#</span><span>队伍</span><span>场</span><span>胜-平-负</span><span id="totHead">总积分</span></div><div class="blist" id="board"></div></section>
+    <section class="panel grow"><div class="sechead"><h2>排行榜</h2><span class="muted" id="rankBy"></span></div><div class="bhead"><span>#</span><span>队伍</span><span>场</span><span>胜-平-负</span><span id="totHead">总积分</span></div><div class="blist" id="board"></div><div id="cuBoard" hidden></div></section>
     <section class="panel"><div class="sechead"><h2>最近结果</h2><span class="muted">正式比赛</span></div><div class="recent" id="recent"></div></section>
   </aside>
 </main>
@@ -314,6 +314,7 @@ body.m-bracket main{grid-template-columns:minmax(0,1fr)}body.m-bracket main>asid
 <div class="banner" id="banner" hidden><div><b></b><span></span></div></div>
 <div class="cd" id="cd" hidden><div><p id="cdTitle">距离开赛</p><b id="cdTime">--:--</b><small id="cdSub"></small><div class="cdn" id="cdNotice"></div></div></div>
 <script src="kb.js"></script>
+<script src="cup.js"></script>
 <script src="engine.js"></script>
 <script src="duo.js"></script>
 <script src="stage3d.js"></script>
@@ -408,7 +409,8 @@ function render() {
   // 2V2 的角色在每场开赛后选，没有赛前锁阵容这一项
   $('#iReady').parentElement.hidden = true;
   $('#sReady').parentElement.hidden = true;
-  $('#sOnline').textContent = `${s.online}/${s.teams}`;
+  $('#sOnline').textContent = s.cup ? s.cup.count : `${s.online}/${s.teams}`;
+  $('#sOnline').nextElementSibling.textContent = !s.cup ? '在线队伍' : s.cup.phase==='signup' ? '已报名队伍' : '参赛队伍';
   $('#sReady').textContent = `${s.ready}/${s.teams}`;
   $('#sLive').textContent = live.length;
   if (lastStage !== null && s.stage > lastStage) banner(`第 ${s.stage} 场 · 开赛`, '统一发牌 · 统一计时 · 同时出牌');
@@ -417,7 +419,9 @@ function render() {
   lastLocked = s.settings.locked;
   // 大屏遥控（后台设置）：只看排行榜、聚焦一场、倒计时；聚焦的房间不在了就回到自动
   const ctl = s.ctl || { mode: 'auto' };
-  document.body.classList.toggle('m-board', ctl.mode === 'board');
+  const awards = s.cup?.phase === 'published' && !(ctl.mode === 'focus' && s.rooms.some(r=>r.id===ctl.room));
+  document.body.classList.toggle('m-board', ctl.mode === 'board' || awards);
+  document.body.classList.toggle('cuAwards', awards);
   document.body.classList.toggle('m-focus', ctl.mode === 'focus' && s.rooms.some((r) => r.id === ctl.room));
   $('#cd').hidden = ctl.mode !== 'countdown';
   if (ctl.mode === 'countdown') $('#cdTitle').textContent = ctl.title || '距离开赛';
@@ -447,7 +451,7 @@ function renderRooms() {
   const training = rooms.filter((r) => r.mode === 'training' && r.status !== 'ended').length;
   const ended = rooms.filter((r) => r.status === 'ended').length;
   $('#schedSub').textContent = rooms.length ? [formal && `正式 ${formal} 组`, training && `试玩 ${training} 组`, ended && `已结束 ${ended} 组`].filter(Boolean).join(' · ') : '';
-  $('#schedTitle').textContent = s.stage ? `赛程 · 第 ${s.stage} 场` : '赛程 · 对局';
+  $('#schedTitle').textContent = s.cup ? s.cup.title : s.stage ? `赛程 · 第 ${s.stage} 场` : '赛程 · 对局';
   $('#idle').hidden = rooms.length > 0;
   box.hidden = !rooms.length;
   box.classList.toggle('dense', rooms.length > 6);
@@ -458,7 +462,8 @@ function renderRooms() {
   setHTML($('#entry'), `${esc(entry)}${s.entry && s.entry.length > 1 ? `<small>其他地址：${s.entry.slice(1).map(esc).join('　')}</small>` : ''}`);
   $('#iOnline').textContent = `${s.online}/${s.teams}`;
   $('#iReady').textContent = `${s.ready}/${s.teams}`;
-  $('#iStage').textContent = s.stage;
+  $('#iStage').textContent = s.cup ? s.cup.count : s.stage;
+  $('#iStage').nextElementSibling.textContent = s.cup ? '本届报名队伍' : '已进行正式场次';
   const seen = new Set();
   rooms.forEach((r, i) => {
     seen.add('room-' + r.id);
@@ -705,7 +710,7 @@ function updateTile(el, r) {
   el.classList.toggle('paused', r.status === 'paused');
   el.classList.toggle('ended', ended);
   el._r = r;
-  el.querySelector('.t-tag').textContent = (r.ko ? `淘汰赛 · ${r.ko}` : r.manual ? (r.mode === 'formal' ? '正式 · 手动对阵' : '试玩 · 手动对阵') : r.mode === 'formal' ? (r.stage ? `正式 · 第 ${r.stage} 场` : '正式 · 随机匹配') : '试玩 · 不计分') + (v.pool && v.pool !== snap.settings.pool ? ' · ' + poolName(v.pool) : '');
+  el.querySelector('.t-tag').textContent = (r.cup ? `邀请赛 · ${r.cup.label}` : r.ko ? `淘汰赛 · ${r.ko}` : r.manual ? (r.mode === 'formal' ? '正式 · 手动对阵' : '试玩 · 手动对阵') : r.mode === 'formal' ? (r.stage ? `正式 · 第 ${r.stage} 场` : '正式 · 随机匹配') : '试玩 · 不计分') + (v.pool && v.pool !== snap.settings.pool ? ' · ' + poolName(v.pool) : '');
   el.querySelector('.t-round').textContent = ended ? `${v.rounds} 轮已打满` : `第 ${v.round}/${v.rounds} 轮`;
   const ph = el.querySelector('.t-phase');
   const duo = v.fmt === 'duo';
@@ -785,7 +790,7 @@ function updateTile(el, r) {
     const f = v.final;
     const who = f.win < 0 ? '本场平局' : `<span><svg class="crown" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 10H5z"/></svg>${esc(v.teams[f.win].name)} 胜</span>`;
     const how = duo && f.hp ? (f.by === 'down' ? `${esc(v.teams[1 - f.win].name)} 服务器宕机` : f.hp[0] <= 0 && f.hp[1] <= 0 ? '双方服务器同时宕机' : `服务器剩余 ${f.hp[0]} : ${f.hp[1]}`) + ' · ' : '';
-    const detail = f.scored ? `总积分 ${sign(f.total[0])} : ${sign(f.total[1])} <small>（${how}基础 ${sign(f.base[0])} : ${sign(f.base[1])}，胜场奖励 +3）</small>` : `<small>${how}试玩不计分 · 胜轮 ${f.wins[0]} : ${f.wins[1]}</small>`;
+    const detail = r.cup ? `<small>${how}战斗基础分 ${sign(f.base[0])} : ${sign(f.base[1])}</small>` : f.scored ? `总积分 ${sign(f.total[0])} : ${sign(f.total[1])} <small>（${how}基础 ${sign(f.base[0])} : ${sign(f.base[1])}，胜场奖励 +3）</small>` : `<small>${how}试玩不计分 · 胜轮 ${f.wins[0]} : ${f.wins[1]}</small>`;
     setHTML(fin, `${who}<span>${detail}</span>`);
     if (fin.hidden && p && !calm.matches) fin.classList.add('new');
     fin.hidden = false;
@@ -811,6 +816,23 @@ function bump(el, side, d) {
 
 function renderBoard() {
   const s = snap;
+  const cu=$('#cuBoard');
+  cu.hidden=!s.cup;
+  $('#board').hidden=!!s.cup;
+  $('.bhead').style.display=s.cup?'none':'';
+  $('#rankBy').previousElementSibling.textContent=s.cup?'邀请赛':'排行榜';
+  if (s.cup) {
+    $('#rankBy').textContent=s.cup.title;
+    $('#stage').textContent=s.cup.name+' · '+s.cup.title;
+    const stage=s.cup.id+'-'+s.cup.phase+'-'+s.cup.index;
+    setHTML(cu,Cup.screen(s.cup));
+    if (cu.dataset.stage!==stage) {
+      cu.dataset.stage=stage;
+      cu.scrollTop=0;
+      $('#left').scrollTop=0;
+    }
+    return;
+  }
   const avg = s.settings.rankBy === 'avg';
   $('#rankBy').textContent = (s.settings.format === 'duo' ? '2V2 · ' : '1V1 · ') + (avg ? '按场均总积分' : '按累计总积分');
   $('#totHead').textContent = avg ? '场均' : '总积分';
@@ -842,12 +864,13 @@ function renderRecent() {
   const s = snap;
   setHTML($('#recent'), s.recent.length ? s.recent.map((m) => {
     const w = (i) => (m.win === i ? 'w' : m.win < 0 ? '' : 'l');
-    return `<div class="rec"><span class="st">${m.ko ? esc(m.ko) : m.manual ? '手动' : m.stage ? `第 ${m.stage} 场` : '随机'}</span><span class="n r ${w(0)}">${esc(m.names[0])}</span><span class="s">${sign(m.total[0])} : ${sign(m.total[1])}</span><span class="n ${w(1)}">${esc(m.names[1])}</span></div>`;
+    return `<div class="rec"><span class="st">${m.cup ? esc(m.cup.label) : m.ko ? esc(m.ko) : m.manual ? '手动' : m.stage ? `第 ${m.stage} 场` : '随机'}</span><span class="n r ${w(0)}">${esc(m.names[0])}</span><span class="s">${sign(m.total[0])} : ${sign(m.total[1])}</span><span class="n ${w(1)}">${esc(m.names[1])}</span></div>`;
   }).join('') : '<div class="empty">暂无</div>');
 }
 
 /* ---------- 计时与横幅 ---------- */
 function tick() {
+  Cup.clock(offset);
   const now = Date.now() + offset;
   const d = new Date(now);
   $('#now').textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
@@ -898,7 +921,7 @@ function autoScroll(el) {
   const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
   el.scrollTo({ top: atEnd ? 0 : el.scrollTop + el.clientHeight * 0.8, behavior: calm.matches ? 'auto' : 'smooth' });
 }
-setInterval(() => { autoScroll($('#board')); autoScroll($('#left')); }, 7000);
+setInterval(() => { autoScroll($('#cuBoard')); autoScroll($('#board')); autoScroll($('#left')); }, 7000);
 setInterval(tick, 200);
 function toggleFs() {
   if (document.fullscreenElement) document.exitFullscreen();
