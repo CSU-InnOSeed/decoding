@@ -115,7 +115,7 @@ test('大厅只组队、占席位：不选角色、不锁阵容；观战席要�
   assert.match(lobby, /角色在每场比赛开赛后选/);
   assert.doesNotMatch(src, /t: 'lineup'|t: 'lineupLock'/, '前端不再发大厅选角 / 锁阵容消息');
   const index = read('index.html');
-  assert.match(index, /const ready = duo \|\| T\.cfgLocked;/, '2V2 的正式比赛不要求先锁阵容');
+  assert.doesNotMatch(index, /cfgLock|赛前配置/);
   assert.doesNotMatch(index, /请先锁定左侧 2V2 阵容/);
 });
 

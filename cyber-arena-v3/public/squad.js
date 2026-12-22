@@ -379,7 +379,7 @@
     const seats = (m.room && m.room.seats) || [];
     S.seats = [0, 1, 2].map((i) => !!seats[i]);
     S.solo = !!m.room?.solo;
-    if (A.saveSeat && !S.solo) A.saveSeat(S.you);
+    if (A.saveSeat && !S.solo && m.room.fmt !== 'classic') A.saveSeat(S.you);
     // 同一局里队友的位置空出来了（他的设备掉线，或者管理员让出了位置）：上场队员可以代打，观战席可以顶替上场
     if (live && sameMatch && !S.solo) {
       const freed = [0, 1].filter((i) => i !== S.you && i !== wasYou && was[i] && !S.seats[i]);
@@ -1418,7 +1418,7 @@
       .map((ch) => {
         const i = ch.seat;
         const on = i === S.seat;
-        const owner = isLocal() ? '本机操控' : S.you === i ? '本设备' : S.seats[i] ? seatName(i) || '队友设备' : S.solo ? '等待重连' : '空位 · 本设备代操作';
+        const owner = isLocal() ? '本机操控' : A.C.room?.fmt === 'classic' ? (S.you === 0 ? '本设备' : '另一台设备') : S.you === i ? '本设备' : S.seats[i] ? seatName(i) || '队友设备' : '空位 · 本设备代操作';
         const st = seatStatus(v, ch);
         return `<button class="sq-seat ${on ? 'on' : ''} ${ch.alive ? '' : 'dead'}" role="tab" aria-selected="${on}" data-sq="seat:${i}">${face(ch.cid)}<span><small>队员 ${SEAT[i]} · ${owner}</small><b>${esc(R(ch.cid).name)}</b><span class="st ${st[1]}">${esc(st[0])}</span>${cpHtml(ch, 'tab')}</span></button>`;
       })
@@ -1668,7 +1668,7 @@
     const intel = (v.me.intel || []).filter((z) => z.round === v.round);
     const intelHtml = intel.length && v.phase !== 'end' ? `<div class="panel"><h3>情报侦察 · 第 ${v.round} 轮</h3>${v.op.chars.map((o) => { const ks = intel.filter((z) => z.seat === o.seat).map((z) => `<span class="chip def">${esc(nameOf(z.k))}</span>`); return ks.length ? `<p style="margin:4px 0">${isLocal() ? '陪练' : '对手'} ${SEAT[o.seat]} · ${esc(R(o.cid).name)}：${ks.join(' ')}</p>` : ''; }).join('')}<p class="sub" style="margin:6px 0 0">月律奏者每轮查看对手手里随机 2 张防御牌，挑它防不住的攻击打。</p></div>` : '';
     const log = v.log.slice(-8).reverse();
-    return `<div>${S.focus ? explainCard(S.focus, v) : tipHtml(v)}</div>${intelHtml}<div class="panel"><h3>战报</h3>${log.length ? `<ul class="sq-log">${log.map((e) => `<li>${esc(e.txt)}</li>`).join('')}</ul>` : '<p class="empty">暂无</p>'}</div><details class="panel"><summary>2V2 规则速览</summary><ol class="sq-rules"><li><b>组队</b>：每队 2–3 人。两名队员上场，各操控一名角色、各有一手牌，共同守护本队服务器；服务器血量是两人防线值之和。三人组队时第三人进观战席：只看不操作，看到的和上场队员一样，可以记录牌情给队友。</li><li><b>抽卡</b>：从第 2 轮起，每轮先保底补牌，再翻开 3 张候选牌三选一（SSR / SR / R）；每类手牌最多 ${D.HAND_MAX} 张。</li><li><b>攻击</b>：每人每轮最多出一张攻击牌，选对手一名队员作为突破口，伤害打在对方服务器上；两人从同一路突破为集火，第二击 +${D.FOCUS}。</li><li><b>防御</b>：攻击揭晓后部署，守住自己或队友那一路；完全防御 +1，部分缓解伤害 −1。Web 应用防火墙立在服务器前，两路都护住、持续两轮。</li><li><b>持续效果</b>：勒索软件、供应链投毒、DDoS 完整命中后留在服务器上，之后每轮扣血；部署对口的防御牌即可清除。</li><li><b>胜负</b>：服务器宕机直接判负；打满 ${v.rounds} 轮比服务器剩余血量，再比积分。造成的伤害记给攻击方；正式比赛胜方再 +3。</li></ol></details>`;
+    return `<div>${S.focus ? explainCard(S.focus, v) : tipHtml(v)}</div>${intelHtml}<div class="panel"><h3>战报</h3>${log.length ? `<ul class="sq-log">${log.map((e) => `<li>${esc(e.txt)}</li>`).join('')}</ul>` : '<p class="empty">暂无</p>'}</div><details class="panel"><summary>对战规则速览</summary><ol class="sq-rules"><li><b>组队</b>：每队 2–3 人。两名队员上场，各操控一名角色、各有一手牌，共同守护本队服务器；服务器血量是两人防线值之和。三人组队时第三人进观战席：只看不操作，看到的和上场队员一样，可以记录牌情给队友。</li><li><b>抽卡</b>：从第 2 轮起，每轮先保底补牌，再翻开 3 张候选牌三选一（SSR / SR / R）；每类手牌最多 ${D.HAND_MAX} 张。</li><li><b>攻击</b>：每人每轮最多出一张攻击牌，选对手一名队员作为突破口，伤害打在对方服务器上；两人从同一路突破为集火，第二击 +${D.FOCUS}。</li><li><b>防御</b>：攻击揭晓后部署，守住自己或队友那一路；完全防御 +1，部分缓解伤害 −1。Web 应用防火墙立在服务器前，两路都护住、持续两轮。</li><li><b>持续效果</b>：勒索软件、供应链投毒、DDoS 完整命中后留在服务器上，之后每轮扣血；部署对口的防御牌即可清除。</li><li><b>胜负</b>：服务器宕机直接判负；打满 ${v.rounds} 轮比服务器剩余血量，再比积分。造成的伤害记给攻击方；正式比赛胜方再 +3。</li></ol></details>`;
   }
 
 
@@ -1800,6 +1800,7 @@
     if (S.solo) return '';
     const room = A.C.room;
     if (isLocal() || S.you !== -1 || !room || !['live', 'paused'].includes(room.status) || v.phase === 'end') return '';
+    if (room.fmt === 'classic') return '<p class="notice">当前为 1V1 旁观状态，另一台设备操控两个角色。</p>';
     const free = [0, 1].filter((i) => !S.seats[i] && v.me.chars[i] && v.me.chars[i].alive);
     const watch = !S.seats[2] && S.seats[0] && S.seats[1];
     const btns = free.map((i) => btn(`我来当队员 ${SEAT[i]}`, 'takeover:' + i, true)).join('') + (watch ? btn('去观战席', 'takeover:2', false, false, 'ghost') : '');
@@ -1949,9 +1950,10 @@
     const me = L.seat === 2 ? '本设备：<b>观战席</b>' : player ? `本设备：<b>队员 ${SEAT[L.seat]}</b>` : '本设备没有占座位';
     return `<h3>2V2 组队</h3><div class="sq-seatbar">${me}${seatBtns}</div><div class="sq-seatmap"><span>队员 A：<b>${holder(0)}</b></span><span>队员 B：<b>${holder(1)}</b></span><span>观战席：<b>${holder(2)}</b></span></div><div class="sq-pickhint"><b>角色在每场比赛开赛后选</b><span>开赛后先进入「选择角色」：双方同时选，揭晓前互相看不到；都确认或倒计时结束就揭晓阵容，进入第 1 轮。每个位置会先填上这名队员上一场用过的角色，可以直接确认，也可以换。</span></div><p class="sub">每队 2–3 人。两人时两人都上场，各自操控一名角色、各有一手牌，共同守护本队服务器（血量是两人防线值之和）；三人时第三人进观战席：只看不操作，看到的和上场队员一样（对手手牌、未揭晓的出牌都看不到），可以记录牌情，队友实时可见；对局中有队员掉线，观战员可以顶替上场。观战席要等队员 A、B 都有人坐下后才开放。只用一台设备也能同时操控两人。</p>`;
   }
-  function homePanel() {
+  function homePanel(solo = false) {
+    const label = solo ? '1V1 单人' : '2V2 组队';
     const lu = homeLineup();
-    return `<div class="panel sq-home"><div><p class="kicker">2V2 · 组队攻防</p><h2>2V2 组队人机练习</h2><p class="sub">你一人操控两名队员，对阵随机组合的两名陪练：5 轮、不限时、不计分。先熟悉抽卡、选突破口、集火、防火墙和持续效果，守住本队服务器，再去联机组队。点角色卡可以在 3D 选人界面里更换。</p><div class="actions" style="justify-content:flex-start">${btn('开始 2V2 练习', 'duoStart', true)}</div></div><div class="sq-lineup">${slotHtml(0, lu[0], { act: 'hpick', mine: true, who: '点击更换', can: true })}${slotHtml(1, lu[1], { act: 'hpick', mine: true, who: '点击更换', can: true })}</div></div>`;
+    return `<div class="panel sq-home"><div><p class="kicker">${label} · 保卫服务器</p><h2>${label}人机练习</h2><p class="sub">你一人操控两名队员，对阵随机组合的两名陪练：5 轮、不限时、不计分。先熟悉抽卡、选突破口、集火、防火墙和持续效果，守住本队服务器，再去联机组队。点角色卡可以在 3D 选人界面里更换。</p><div class="actions" style="justify-content:flex-start">${btn('开始 ' + label + '练习', 'duoStart', true)}</div></div><div class="sq-lineup">${slotHtml(0, lu[0], { act: 'hpick', mine: true, who: '点击更换', can: true })}${slotHtml(1, lu[1], { act: 'hpick', mine: true, who: '点击更换', can: true })}</div></div>`;
   }
 
   /* ================= 开赛选角（「选择角色」阶段） ================= */
@@ -1980,7 +1982,7 @@
     const cid = sent || p.cid[i];
     const ready = !sent && !!p.ready[i];
     const can = canAct(i) && (!S.solo || A.C.room?.status === 'live');
-    const who = S.you === i ? (S.solo ? '我' : '本设备') : S.seats[i] ? esc(seatName(i) || '队友设备') : S.solo ? '等待重连' : can ? '空位 · 本设备代选' : '空位';
+    const who = S.you === i ? (S.solo ? '我' : '本设备') : S.seats[i] ? esc(seatName(i) || '队友设备') : S.solo ? '等待重连' : can ? (A.C.room?.fmt === 'classic' ? '本设备' : '空位 · 本设备代选') : '空位';
     const chip = sent ? '<i class="pc wait">提交中…</i>' : ready ? '<i class="pc ok">已确认</i>' : cid ? '<i class="pc">上一场的角色 · 未确认</i>' : '<i class="pc">未选择</i>';
     let acts = '';
     if (can) {
@@ -1998,7 +2000,7 @@
   }
   // 观战席、没有席位的设备：选角阶段也能坐到空着的位置上，替这名队员选
   function pickClaim() {
-    if (S.solo) return '';
+    if (S.solo || A.C.room?.fmt === 'classic') return '';
     const room = A.C.room;
     if (isLocal() || S.you === 0 || S.you === 1 || !room || !['live', 'paused'].includes(room.status)) return '';
     const free = [0, 1].filter((i) => !S.seats[i]);

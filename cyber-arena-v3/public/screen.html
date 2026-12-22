@@ -302,7 +302,7 @@ body.m-bracket main{grid-template-columns:minmax(0,1fr)}body.m-bracket main>asid
       <div class="istats"><div><b id="iOnline">—</b><span>在线队伍</span></div><div><b id="iReady">—</b><span>配置已锁定</span></div><div><b id="iStage">—</b><span>已进行正式场次</span></div></div>
     </div>
     <section class="panel bracket" id="bracket" hidden><div class="sechead"><h2>淘汰赛 · 对阵图</h2><span class="muted" id="bkSub"></span></div><div class="bk" id="bk"><svg class="bkl" id="bkl" aria-hidden="true"></svg><div class="bkc" id="bkc"></div></div></section>
-    <section class="panel" id="cfgs" hidden><div class="sechead"><h2>赛前配置公示</h2><span class="muted" id="cfgSub"></span></div><div class="cfggrid" id="cfgGrid"></div></section>
+
   </section>
   <aside class="col">
     <section class="panel grow"><div class="sechead"><h2>排行榜</h2><span class="muted" id="rankBy"></span></div><div class="bhead"><span>#</span><span>队伍</span><span>场</span><span>胜-平-负</span><span id="totHead">总积分</span></div><div class="blist" id="board"></div></section>
@@ -403,11 +403,11 @@ function render() {
   const s = snap;
   const live = s.rooms.filter((r) => r.status !== 'ended');
   const duoFmt = s.settings.format === 'duo';
-  renderLineup(duoFmt ? 'duo' : 'classic');
-  $('#stage').innerHTML = (s.stage ? `正式赛程 · 第 ${s.stage} 场` : '试玩 / 赛前准备') + (s.settings.locked ? '<span class="badge">成绩已锁定</span>' : '') + `<small>${duoFmt ? '2V2 组队 · ' : ''}卡池：${esc(poolName(s.settings.pool))} · 同时出牌 · 服务端统一计时与判分</small>`;
+  renderLineup('duo');
+  $('#stage').innerHTML = (s.stage ? `正式赛程 · 第 ${s.stage} 场` : '试玩 / 赛前准备') + (s.settings.locked ? '<span class="badge">成绩已锁定</span>' : '') + `<small>${duoFmt ? '2V2 组队 · ' : '1V1 单人 · '}卡池：${esc(poolName(s.settings.pool))} · 同时出牌 · 服务端统一计时与判分</small>`;
   // 2V2 的角色在每场开赛后选，没有赛前锁阵容这一项
-  $('#iReady').parentElement.hidden = duoFmt;
-  $('#sReady').parentElement.hidden = duoFmt;
+  $('#iReady').parentElement.hidden = true;
+  $('#sReady').parentElement.hidden = true;
   $('#sOnline').textContent = `${s.online}/${s.teams}`;
   $('#sReady').textContent = `${s.ready}/${s.teams}`;
   $('#sLive').textContent = live.length;
@@ -433,7 +433,6 @@ function render() {
   renderRooms();
   renderFocusField();
   renderBracket();
-  renderConfigs();
   renderBoard();
   renderRecent();
   tick();
@@ -808,19 +807,6 @@ function bump(el, side, d) {
   f.textContent = sign(d);
   el.parentElement.appendChild(f);
   setTimeout(() => f.remove(), 1700);
-}
-
-function renderConfigs() {
-  const s = snap;
-  const box = $('#cfgs');
-  const duoHide = s.settings.format === 'duo'; // 2V2 的角色在每场开赛后选，没有可公示的阵容
-  box.hidden = !s.configs || duoHide;
-  if (!s.configs || duoHide) return;
-  $('#cfgSub').textContent = `已锁定 ${s.ready}/${s.teams}`;
-  const duoFmt = s.settings.format === 'duo';
-  $('#cfgs h2').textContent = duoFmt ? '2V2 阵容公示' : '赛前配置公示';
-  if (duoFmt) return setHTML($('#cfgGrid'), s.configs.map((c) => { const lu = c.lineup || []; return `<div class="cfg ${c.locked ? '' : 'pending'}">${c.locked ? `<span class="por duo holo">${lu.map((cid) => `<i style="${faceOf(cid)}"></i>`).join('')}</span>` : ''}<b>${esc(c.name)}</b>${c.locked ? lu.map((cid, k) => `<span>队员 ${'AB'[k]} · ${esc(duoName(cid))}</span>`).join('') : '<span>尚未锁定阵容</span>'}</div>`; }).join(''));
-  setHTML($('#cfgGrid'), s.configs.map((c) => `<div class="cfg ${c.locked ? '' : 'pending'}">${c.locked ? `<span class="por spr holo" style="${art(castOf(c.cfg), 'bust')}"></span>` : ''}<b>${esc(c.name)}</b>${c.locked ? `<span>${esc(E.WEBSITES[c.cfg.w].name)}</span><span class="${c.cfg.r ? 'risk' : ''}">${esc(E.RISKS[c.cfg.r].name)}</span><span>${esc(E.TACTICS[c.cfg.t].name)}</span>` : '<span>尚未锁定配置</span>'}</div>`).join(''));
 }
 
 function renderBoard() {

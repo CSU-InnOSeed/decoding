@@ -139,7 +139,7 @@ input[type=text],input[type=password],input[type=number],select,textarea{font-si
   <div class="brand"><div class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 2.8v5.6c0 4.6-3.1 7.6-7 9-3.9-1.4-7-4.4-7-9V5.8z"/><path d="M12 8.5l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z"/></svg></div><div><div class="wordmark">CYBER ARENA 后台</div><div class="eyebrow">云盾社 · 网络攻防卡牌 · 赛事控制台</div></div></div>
   <div class="counters" id="counters" hidden>
     <div><b id="cOnline">—</b><span>在线 / 队伍</span></div>
-    <div><b id="cReady">—</b><span>配置已锁定</span></div>
+    <div><b id="cReady">—</b><span>在线队伍</span></div>
     <div><b id="cLive">—</b><span>进行中对局</span></div>
     <div><b id="cStage">—</b><span>正式场次</span></div>
     <div><b id="cTrain">—</b><span>已完成试玩局</span></div>
@@ -177,15 +177,15 @@ input[type=text],input[type=password],input[type=number],select,textarea{font-si
     <div class="grid">
       <div class="panel">
         <div class="eyebrow">第 1 步 · 自主试玩</div><h2>试玩 / 训练</h2>
-        <p class="sub" id="trainNote">统一使用校园教务系统 · 稳健配置 · 均衡型，2 轮，不计分、不继承手牌或状态。</p>
+        <p class="sub" id="trainNote">1V1 单人操控双角色，3 轮，不计分、不继承手牌或状态。</p>
         <div id="trainToggles"></div>
         <div class="row"><button class="btn" data-act="plan:training" type="button">预览试玩配对</button><button class="btn primary" data-act="stage:training" type="button">试玩一键配对</button></div>
         <div class="row"><button class="btn danger" data-act="endTraining" type="button">结束试玩并清空训练房间</button></div>
         <div id="trainQueue" class="sub" style="margin-top:10px"></div>
       </div>
       <div class="panel">
-        <div class="eyebrow">第 2 步 · 赛前准备</div><h2 id="cfgTitle">配置锁定与公示</h2>
-        <p class="sub" id="cfgNote">各队在大厅选择网站、公开风险和战术牌组并一次锁定。超时未确认的队伍，在正式开赛时按默认配置锁定并记入日志。</p>
+        <div class="eyebrow">第 2 步 · 赛前准备</div><h2 id="cfgTitle">单人双角色</h2>
+        <p class="sub" id="cfgNote">每场开局选角，揭晓前对手不可见。</p>
         <div id="cfgStatus"></div>
         <div id="cfgToggles"></div>
       </div>
@@ -261,32 +261,27 @@ input[type=text],input[type=password],input[type=number],select,textarea{font-si
   </section>
 
   <section data-tab="board" hidden>
-    <div class="panel"><h2>排行榜</h2><select id="boardFormat" aria-label="排行榜赛制"><option value="">跟随主持人赛制</option><option value="classic">1V1 经典</option><option value="duo">2V2 组队</option></select><p class="sub" id="boardSub"></p><div class="scroll" id="boardTable"></div></div>
+    <div class="panel"><h2>排行榜</h2><select id="boardFormat" aria-label="排行榜赛制"><option value="">跟随主持人赛制</option><option value="classic">1V1 单人</option><option value="duo">2V2 组队</option></select><p class="sub" id="boardSub"></p><div class="scroll" id="boardTable"></div></div>
   </section>
 
   <section data-tab="settings" hidden>
     <div class="panel">
       <h2>比赛设置</h2>
       <p class="sub" id="adminWho" hidden></p>
-      <p class="sub">保存后，新进入的阶段按设置计时。经典赛制默认选牌 50 秒、攻击 20 秒、防御 20 秒、结算 30 秒、锦囊 60 秒。2V2 每场开赛先选角 45 秒，默认攻击 40 秒、防御 35 秒、结算 25 秒，从第 2 轮起增加抽卡 20 秒。</p>
+      <p class="sub">修改后点「保存设置」生效。1V1 与 2V2 共用抽卡、攻击、防御和结算计时。调整时长对新进入的阶段生效。</p>
       <form id="setForm" class="form">
         <label class="f">每队正式场次（每种赛制独立计算）<input type="number" name="maxFormal" min="1" max="10"></label>
         <label class="f">排名方式<select name="rankBy"><option value="total">累计总积分（等场次）</option><option value="avg">场均总积分（场次不等）</option></select></label>
         <label class="f">掉线宽限（秒）<input type="number" name="graceSec" min="10" max="600"></label>
-        <label class="f">主持人开赛、大屏榜单与默认赛制<select name="format"><option value="duo">2V2 组队（两人上场，可加一人观战）</option><option value="classic">经典 1V1（每队一手牌）</option></select></label>
+        <label class="f">主持人开赛、大屏榜单与默认赛制<select name="format"><option value="duo">2V2 组队（两人上场，可加一人观战）</option><option value="classic">1V1 单人（每人操控两名角色）</option></select></label>
         <label class="f">卡池（之后新开的对局生效）<select name="pool" id="poolSelect"></select></label>
         <label class="f">活动口令（自助注册时需要，留空不需要）<input type="text" name="eventCode" maxlength="20" autocomplete="off"></label>
-        <label class="f">选牌 / 补牌（秒）<input type="number" name="t_draft" min="5" max="600"></label>
-        <label class="f">攻击选择（秒）<input type="number" name="t_attack" min="5" max="600"></label>
-        <label class="f">限时防御（秒）<input type="number" name="t_defense" min="5" max="600"></label>
-        <label class="f">攻防结算（秒）<input type="number" name="t_result" min="5" max="600"></label>
-        <label class="f">锦囊（秒）<input type="number" name="t_trick" min="5" max="600"></label>
-        <label class="f wide">防御牌显示完全防御 / 部分缓解（仅 2V2，保存后立即生效）
+        <label class="f wide">防御牌显示完全防御 / 部分缓解（两种赛制通用，保存后立即生效）
           <select name="defHint"><option value="auto">自动（正式赛隐藏，试玩显示）</option><option value="show">始终显示</option><option value="hide">始终隐藏</option></select>
           <span>自动模式下，带「审慎研判」的队伍在正式赛也能看到提示。赛后始终显示。攻击牌提示不受影响。</span>
         </label>
         <div id="funcRules" class="wide">
-          <label class="toggle"><b>功能牌（仅 2V2）</b><span class="row" style="margin:0">启用功能牌<input class="switch" role="switch" type="checkbox" name="funcOn" aria-label="启用功能牌"></span></label>
+          <label class="toggle"><b>功能牌（两种赛制通用）</b><span class="row" style="margin:0">启用功能牌<input class="switch" role="switch" type="checkbox" name="funcOn" aria-label="启用功能牌"></span></label>
           <p class="sub">保存后对新开的对局生效，进行中的对局沿用开局时的设置。权重 0 表示不发这张。</p>
           <div class="row">
             <label>每轮每人补<input type="number" name="funcPer" min="0" max="3" required>张</label>
@@ -340,7 +335,7 @@ const ANOM = new Set(['reject', 'timeout', 'disconnect', 'pause', 'grace.expired
 const PHASE = E.PHASE_NAMES;
 const STATUS = { waiting: '等待加入', live: '进行中', paused: '暂停', ended: '已结束', aborted: '已终止' };
 const PAUSED_BY = { admin: '后台暂停', disconnect: '掉线暂停', restart: '重启恢复' };
-const cfgLine = (c) => `${esc(E.WEBSITES[c.w].name)} · <span class="${c.r ? 'gold' : ''}">${esc(E.RISKS[c.r].name)}</span> · ${esc(E.TACTICS[c.t].name)}`;
+
 const btn = (label, act, cls = '', dis = false) => `<button class="btn small ${cls}" data-act="${act}" type="button" ${dis ? 'disabled' : ''}>${label}</button>`;
 const sw = (key, on, title, note) => `<div class="toggle"><div>${title}${note ? `<small>${note}</small>` : ''}</div><button class="switch" role="switch" aria-checked="${!!on}" aria-label="${esc(title)}" data-act="toggle:${key}" type="button"></button></div>`;
 
@@ -454,8 +449,8 @@ function render() {
   $('#adminWho').hidden = !s.acct;
   $('#adminWho').textContent = roles.length ? `谁能进管理台：${s.acct}的${roles.join('、')}账号，登录卡牌就直接进入（服务器的环境变量 ADMIN_ROLES 决定）；管理口令始终可用，作应急入口。` : `谁能进管理台：只能用管理口令（环境变量 ADMIN_ROLES 为空）。`;
   $('#cOnline').textContent = `${teams.filter((t) => t.online).length}/${teams.length}`;
-  $('#cReady').textContent = `${teams.filter(isDuo() ? bothSeated : (t) => t.cfgLocked).length}/${teams.length}`;
-  $('#cReady').nextElementSibling.textContent = isDuo() ? '双人就席' : '配置已锁定';
+  $('#cReady').textContent = `${teams.filter(isDuo() ? bothSeated : (t) => t.online).length}/${teams.length}`;
+  $('#cReady').nextElementSibling.textContent = isDuo() ? '双人就席' : '在线队伍';
   $('#cLive').textContent = live.length;
   $('#cStage').textContent = s.stage;
   $('#cTrain').textContent = s.trainingCount;
@@ -487,17 +482,16 @@ function renderStage() {
   setHTML($('#trainToggles'), sw('queues.training', st.queues.training, solo ? '开放试玩匹配和好友房' : '开放试玩随机匹配', solo ? '包括两种赛制的整队试玩匹配、2V2 四人单排和 2–4 人好友房。好友房空位由电脑补齐' : '按队伍匹配，不计分'));
   setHTML($('#trainQueue'), `${solo ? `个人排队 ${s.soloQueued || 0} / 4 人 · ` : ''}整队试玩排队 ${s.queues.training.length ? s.queues.training.map(esc).join('、') : '无'} · 进行中的试玩房 ${s.rooms.filter((r) => r.mode === 'training' && ['live', 'paused'].includes(r.status)).length}`);
   const duo = st.format === 'duo';
-  $('#trainNote').textContent = solo ? '个人单排无需建队，满 4 人后随机分成两队，每人操作一名角色。共 3 轮，不计分。下方的一键配对仍使用现有队伍。' : duo ? '2V2 每场开赛后选角，试玩 3 轮，不计分、不继承手牌或状态。' : '统一使用校园教务系统 · 稳健配置 · 均衡型，2 轮，不计分、不继承手牌或状态。';
-  $('#cfgTitle').textContent = duo ? '组队与选角' : '配置锁定与公示';
+  $('#trainNote').textContent = solo ? '个人单排无需建队，满 4 人后随机分成两队，每人操作一名角色。共 3 轮，不计分。下方的一键配对仍使用现有队伍。' : duo ? '2V2 每场开赛后选角，试玩 3 轮，不计分、不继承手牌或状态。' : '1V1 单人操控双角色，开赛后选角，3 轮，不计分、不继承手牌或状态。';
+  $('#cfgTitle').textContent = duo ? '组队与选角' : '单人双角色';
   if (duo) {
     $('#cfgNote').textContent = `大厅只组队和就席。每场开赛后，双方有 ${st.timingDuo.pick} 秒同时选角，只能看到对方的确认进度。揭晓前可以换人，同队角色不能重复。`;
     setHTML($('#cfgStatus'), '<div class="notice">四人确认或倒计时结束后统一揭晓。超时沿用上场角色，空位自动补齐并记入日志。好友房和个人随机匹配每人只操作自己的角色。整队对战可代选空位。</div>');
     setHTML($('#cfgToggles'), '');
   } else {
-    $('#cfgNote').textContent = '各队在大厅选择网站、公开风险和战术牌组并一次锁定。超时未确认的队伍，在正式开赛时按默认配置锁定并记入日志。';
-    const unlocked = teams.filter((t) => !t.cfgLocked);
-    setHTML($('#cfgStatus'), `<div class="notice ${unlocked.length ? 'alert' : ''}">赛前配置已锁定 ${teams.length - unlocked.length}/${teams.length} 支${unlocked.length ? `；未锁定：${unlocked.map((t) => esc(t.name)).join('、')}` : `，全部就绪，可以统一公开配置。`}</div>`);
-    setHTML($('#cfgToggles'), sw('cfgPublic', st.cfgPublic, '大屏公示全部队伍配置', '建议全部队伍锁定后再打开，未锁定的队伍在大屏显示为「尚未锁定」'));
+    $('#cfgNote').textContent = '1V1 每方由一人选择并操控两名角色。每场开局重新选角，揭晓前对手不可见。';
+    setHTML($('#cfgStatus'), '');
+    setHTML($('#cfgToggles'), '');
   }
   $('#nextStage').textContent = `正式场次 · 下一场为第 ${s.stage + 1} 场`;
   setHTML($('#formalToggles'), sw('queues.formal', st.queues.formal, '开放正式随机匹配', '自由匹配模式；按统一赛程开赛时可以关闭') + `<div class="toggle"><div>每队正式场次<small>在「设置」中修改</small></div><b>${st.maxFormal}</b></div><div class="toggle"><div>卡池<small>在「设置」中切换，只影响之后新开的对局</small></div><b>${esc((E.POOLS[st.pool] || E.POOLS.extended).name)}</b></div>`);
@@ -544,7 +538,7 @@ function renderPlan() {
     <p class="sub">选择队伍可互换位置，包括轮空位。${p.edited ? '已手动调整，将按下表开赛。' : '未调整时，开赛会按当时在线且空闲的队伍重新配对。'}</p>
     ${p.pairs.length ? `<div class="scroll"><table><thead><tr><th class="num">序号</th><th>蓝方</th><th></th><th>红方</th><th>对手</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="notice alert">在线且空闲的队伍不足 2 支，无法配对。</div>'}
     ${p.bye ? `<div class="notice row">本场轮空 ${select(p.ids.length - 1, '轮空队伍')}（不计分）</div>` : ''}
-    ${!isDuo() && p.unlocked.length ? `<div class="notice alert">尚未锁定配置：${p.unlocked.map(esc).join('、')}。开赛时将自动补齐并锁定，记入日志。</div>` : ''}
+
     ${p.waiting.length ? `<p class="sub">不参与本次配对：${p.waiting.map((w) => `${esc(w.name)}（${w.why}）`).join('、')}</p>` : ''}
     <div class="row">${btn(formal ? `确认开赛：第 ${p.next} 场` : '确认试玩配对', 'stage:' + p.mode, 'primary', !p.pairs.length)}</div>`);
 }
@@ -631,7 +625,7 @@ function renderRooms() {
     const status = r.status === 'paused' ? `<span class="chip warn">${PAUSED_BY[r.pausedBy] || '暂停'}</span>` : r.status === 'live' ? '<span class="chip ok">进行中</span>' : r.status === 'aborted' ? `<span class="chip bad" title="${esc(r.reason)}">已终止</span>` : `<span class="chip muted">${STATUS[r.status] || r.status}</span>`;
     const seated = !r.solo && r.fmt === 'duo' && (r.seats || []).some((x) => x && x.some(Boolean));
     const ops = (r.status === 'live' ? btn('暂停', 'pause:' + r.id, 'warn') : '') + (r.status === 'paused' ? btn('恢复', 'resume:' + r.id, 'primary') : '') + (active ? ' ' + btn('+30 秒', 'extend:' + r.id) : '') + (r.status === 'live' ? ' ' + btn('跳过阶段', 'skip:' + r.id) : '') + (active && seated ? ' ' + btn('让出位置', 'freeSeat:' + r.id) : '') + (active || r.status === 'ended' ? ' ' + btn(A.snap.ctl && A.snap.ctl.mode === 'focus' && A.snap.ctl.room === r.id ? '大屏中' : '上大屏', 'focus:' + r.id) : '') + (active || r.status === 'waiting' ? ' ' + btn('终止', 'abort:' + r.id, 'danger') : '');
-    return `<tr><td class="mono">${esc(r.id)}${r.code ? `<br><span class="muted">房间码 ${esc(r.code)}</span>` : ''}</td><td>${r.invited ? '好友房' : r.solo ? '个人随机匹配' : r.ko ? '淘汰赛 · ' + esc(r.ko) : r.manual ? (r.mode === 'formal' ? '正式' : '试玩') + ' · 手动对阵' : r.mode === 'formal' ? `正式${r.stage ? ` · 第 ${r.stage} 场` : ' · 随机'}` : '试玩'}</td><td><span class="dot ${r.online[0] ? 'on' : ''}"></span>${esc(r.names[0])}${charsLine(r, 0)}</td><td><span class="dot ${r.online[1] ? 'on' : ''}"></span>${esc(r.names[1])}${charsLine(r, 1)}</td><td>${r.round ? `R${r.round} · ${(r.fmt === 'duo' ? D.PHASE_NAMES : PHASE)[r.phase] || r.phase}` : '—'}${r.fmt === 'duo' ? ' <span class="chip muted">2V2</span>' : ''}</td><td class="num">${r.score.length ? `${sign(r.score[0])} : ${sign(r.score[1])}` : '—'}</td><td class="num">${r.wins.length ? `${r.wins[0]} : ${r.wins[1]}` : '—'}</td><td>${active ? r.locked.map((x) => (x ? '<span class="chip ok">✓</span>' : '<span class="chip muted">…</span>')).join(' ') : ''}</td><td class="num" data-left="${r.status === 'live' ? r.remaining : ''}">${r.status === 'paused' ? fmt(r.remaining) : '—'}</td><td>${status}</td><td style="white-space:nowrap">${ops}</td></tr>`;
+    return `<tr><td class="mono">${esc(r.id)}${r.code ? `<br><span class="muted">房间码 ${esc(r.code)}</span>` : ''}</td><td>${r.invited ? '好友房' : r.solo ? '个人随机匹配' : r.ko ? '淘汰赛 · ' + esc(r.ko) : r.manual ? (r.mode === 'formal' ? '正式' : '试玩') + ' · 手动对阵' : r.mode === 'formal' ? `正式${r.stage ? ` · 第 ${r.stage} 场` : ' · 随机'}` : '试玩'}</td><td><span class="dot ${r.online[0] ? 'on' : ''}"></span>${esc(r.names[0])}${charsLine(r, 0)}</td><td><span class="dot ${r.online[1] ? 'on' : ''}"></span>${esc(r.names[1])}${charsLine(r, 1)}</td><td>${r.round ? `R${r.round} · ${(r.pick || r.chars ? D.PHASE_NAMES : PHASE)[r.phase] || r.phase}` : '—'}${r.fmt === 'duo' ? ' <span class="chip muted">2V2</span>' : ' <span class="chip muted">1V1</span>'}</td><td class="num">${r.score.length ? `${sign(r.score[0])} : ${sign(r.score[1])}` : '—'}</td><td class="num">${r.wins.length ? `${r.wins[0]} : ${r.wins[1]}` : '—'}</td><td>${active ? r.locked.map((x) => (x ? '<span class="chip ok">✓</span>' : '<span class="chip muted">…</span>')).join(' ') : ''}</td><td class="num" data-left="${r.status === 'live' ? r.remaining : ''}">${r.status === 'paused' ? fmt(r.remaining) : '—'}</td><td>${status}</td><td style="white-space:nowrap">${ops}</td></tr>`;
   }).join('')}</tbody></table>`);
 }
 
@@ -673,10 +667,10 @@ function renderTeams() {
   if (!s.teams.length) return setHTML($('#teamsTable'), '<p class="sub">还没有队伍。可以在左侧批量创建，或让各队在选手端自助注册。</p>');
   const teams = s.teams.slice().sort((a, b) => b.online - a.online || a.name.localeCompare(b.name, 'zh'));
   const acct = !!s.acct;
-  setHTML($('#teamsTable'), `<table><thead><tr><th>队伍</th>${acct ? '<th>队员（账号 · 位置）</th>' : ''}<th>${A.snap && A.snap.acct ? '邀请码' : '凭据'}</th><th>${isDuo() ? '2V2 席位' : '配置'}</th><th class="num">正式场次</th><th class="num">轮空</th><th>当前</th><th>操作</th></tr></thead><tbody>${teams.map((t) => {
+  setHTML($('#teamsTable'), `<table><thead><tr><th>队伍</th>${acct ? '<th>队员（账号 · 位置）</th>' : ''}<th>${A.snap && A.snap.acct ? '邀请码' : '凭据'}</th><th>${isDuo() ? '2V2 席位' : '操作方式'}</th><th class="num">正式场次</th><th class="num">轮空</th><th>当前</th><th>操作</th></tr></thead><tbody>${teams.map((t) => {
     const now = t.room ? `${t.room.mode === 'formal' ? '正式' : '试玩'} · ${STATUS[t.room.status] || t.room.status}${t.room.code ? ` · 房间码 ${esc(t.room.code)}` : ''}` : t.queue ? `排队中（${t.queue.mode === 'formal' ? '正式' : '试玩'}）` : '大厅';
-    const lock = t.cfgLocked ? (t.cfgDefaulted ? '<span class="chip warn">默认锁定</span>' : '<span class="chip ok">已锁定</span>') : '<span class="chip muted">未锁定</span>';
-    return `<tr><td class="tn"><span class="dot ${t.online ? 'on' : ''}"></span>${esc(t.name)}${!acct && t.members && t.members.length ? `<br><span style="font-size:11.5px;color:var(--muted)">${t.members.map((x) => esc(x.nickname) + (x.cls ? '·' + esc(x.cls) : '')).join('、')}</span>` : ''}</td>${acct ? `<td>${membersCell(t)}</td>` : ''}<td class="cred">${esc(t.cred)}</td><td>${isDuo() ? seatsCell(t) : `${lock}<br><span style="font-size:11.5px">${cfgLine(t.cfg)}</span>`}</td><td class="num">${t.played}/${s.settings.maxFormal}</td><td class="num nw">${t.byes}<span class="muted"> / 试玩 ${t.tbyes}</span></td><td class="nw">${now}</td><td><div class="acts">${!isDuo() && t.cfgLocked ? btn('解锁配置', 'unlock:' + t.id) : ''}${btn('改名', 'rename:' + t.id)}${btn(acct ? '重置邀请码' : '重置凭据', 'resetCred:' + t.id)}${acct ? btn('解散', 'disband:' + t.id, 'danger', inRoom(t)) : btn('删除', 'remove:' + t.id, 'danger', t.played > 0 || inRoom(t))}</div></td></tr>`;
+
+    return `<tr><td class="tn"><span class="dot ${t.online ? 'on' : ''}"></span>${esc(t.name)}${!acct && t.members && t.members.length ? `<br><span style="font-size:11.5px;color:var(--muted)">${t.members.map((x) => esc(x.nickname) + (x.cls ? '·' + esc(x.cls) : '')).join('、')}</span>` : ''}</td>${acct ? `<td>${membersCell(t)}</td>` : ''}<td class="cred">${esc(t.cred)}</td><td>${isDuo() ? seatsCell(t) : '单人双角色'}</td><td class="num">${t.played}/${s.settings.maxFormal}</td><td class="num nw">${t.byes}<span class="muted"> / 试玩 ${t.tbyes}</span></td><td class="nw">${now}</td><td><div class="acts">${btn('改名', 'rename:' + t.id)}${btn(acct ? '重置邀请码' : '重置凭据', 'resetCred:' + t.id)}${acct ? btn('解散', 'disband:' + t.id, 'danger', inRoom(t)) : btn('删除', 'remove:' + t.id, 'danger', t.played > 0 || inRoom(t))}</div></td></tr>`;
   }).join('')}</tbody></table>`);
 }
 
@@ -760,7 +754,6 @@ function renderSettings(force) {
   renderFuncs(f, st.funcs);
   f.format.value = st.format || 'classic'; // 新版服务器总会给出赛制；没有这个字段的是旧版服务器，只有经典赛制
   if (document.activeElement !== f.eventCode) f.eventCode.value = st.eventCode || '';
-  for (const k of Object.keys(E.TIMING)) f['t_' + k].value = st.timing[k];
   for (const k of DUO_PHASES) f['d_' + k].value = (st.timingDuo || {})[k] || '';
   $('#formState').textContent = '';
 }
@@ -860,7 +853,7 @@ document.addEventListener('click', (e) => {
         break;
       }
       const free = s.teams.filter((t) => t.online && !(t.room && ['waiting', 'live', 'paused'].includes(t.room.status))).length;
-      if (confirm(formal ? `开启第 ${s.stage + 1} 场正式比赛？将为当前在线且空闲的 ${free} 支队伍并行开房${isDuo() ? '，开赛后选角' : '（未锁定配置的队伍按默认配置锁定）'}。` : `为当前在线且空闲的 ${free} 支队伍一键配对试玩？`)) send({ t: 'admin.stage', mode: arg });
+      if (confirm(formal ? `开启第 ${s.stage + 1} 场正式比赛？将为当前在线且空闲的 ${free} 支队伍并行开房，开赛后选角。` : `为当前在线且空闲的 ${free} 支队伍一键配对试玩？`)) send({ t: 'admin.stage', mode: arg });
       break;
     }
     case 'endTraining': if (confirm('结束全部试玩房间并关闭试玩匹配？训练数据不计入成绩。')) send({ t: 'admin.endTraining' }); break;
@@ -871,7 +864,7 @@ document.addEventListener('click', (e) => {
       if (reason !== null) send({ t: 'admin.abort', room: arg, reason });
       break;
     }
-    case 'unlock': { const t = s.teams.find((x) => x.id === arg); if (t && confirm(`解锁「${t.name}」的配置？该队可以重新选择并锁定（写入日志）。`)) send({ t: 'admin.unlockCfg', team: arg }); break; }
+
     case 'remove': { const t = s.teams.find((x) => x.id === arg); if (t && confirm(`删除队伍「${t.name}」？只能删除没有任何正式对局记录的队伍。`)) send({ t: 'admin.removeTeam', team: arg }); break; }
     case 'screen': send({ t: 'admin.screen', mode: arg }); break;
     case 'focus': send({ t: 'admin.screen', mode: 'focus', room: arg }); break;
@@ -999,11 +992,9 @@ $('#setForm').addEventListener('input', () => { A.dirty = true; $('#formState').
 $('#setForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const f = e.target;
-  const timing = {};
-  for (const k of Object.keys(E.TIMING)) timing[k] = Number(f['t_' + k].value);
   const timingDuo = {};
   for (const k of DUO_PHASES) timingDuo[k] = Number(f['d_' + k].value);
-  setting({ maxFormal: Number(f.maxFormal.value), rankBy: f.rankBy.value, graceSec: Number(f.graceSec.value), eventCode: f.eventCode.value, pool: f.pool.value, format: f.format.value, defHint: f.defHint.value, funcs: readFuncs(f), timing, timingDuo });
+  setting({ maxFormal: Number(f.maxFormal.value), rankBy: f.rankBy.value, graceSec: Number(f.graceSec.value), eventCode: f.eventCode.value, pool: f.pool.value, format: f.format.value, defHint: f.defHint.value, funcs: readFuncs(f), timingDuo });
   A.dirty = false;
   $('#formState').textContent = '已提交';
 });

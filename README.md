@@ -10,7 +10,7 @@
 ## 下载（网络攻防卡牌）
 
 - 在线入口：<https://decoding.nanocamp.club/card/>。这是答题系统网站上的 2V2 入口，用答题系统的账号和密码登录，不用下载。
-- [当前源码 v3.4.0](cyber-arena-v3/) 支持 1V1 和 2V2，两个赛制分别排名。2V2 可个人单排，满 4 人随机分队，也可创建 2–4 人好友房，自由选位，空位由电脑补齐。
+- [当前源码](cyber-arena-v3/) 支持 1V1 和 2V2。两种赛制每场开局选角，共用对战规则，分别排队、计分和排名。1V1 每人操作两名角色。2V2 可个人单排，满 4 人随机分队，也可创建 2–4 人好友房，自由选位，空位由电脑补齐。
 - 最新独立发布包 **v3.3.1**（不含以上更新）见 [Releases · v3.3.1](https://github.com/CSU-InnOSeed/decoding/releases/tag/v3.3.1)
   - `cyber-arena-v3.3.1.zip`：完整发布包，含 8 个 3D 角色模型。解压后运行 `cd cyber-arena && npm start`（需要 Node.js 18 及以上，无需 `npm install`）。挂到答题系统下、用它的账号登录的部署方法见 README 的「外网联机 · 方式三」。
   - `cyber-arena-offline.html`：离线单文件版，双击打开即可人机练习 2V2，不需要服务器；不含 3D 模型，角色显示为全息立牌。

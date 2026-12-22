@@ -509,7 +509,7 @@ dialog{width:100%;max-width:100%;max-height:100%;height:100%;margin:0;border:0}.
 }
 </style><link rel="stylesheet" href="squad.css"><!-- 3D 角色层（avatar3d.js）用的模块映射：three.js 放在本站 vendor/ 下，不连外部 CDN -->
 <script type="importmap">{ "imports": { "three": "./vendor/three/build/three.module.min.js" } }</script>
-</head><body><div class="shell"><header class="top"><div class="brand"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 2.8v5.6c0 4.6-3.1 7.6-7 9-3.9-1.4-7-4.4-7-9V5.8z"/><path d="M12 8.5l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z"/></svg></span><div><div class="wordmark">CYBER ARENA</div><div class="tagl">云盾社 · 网络攻防卡牌 · <span id="brandMode">离线练习</span></div></div></div><div class="topbuttons"><button class="btn ghost small" id="rulesBtn">图鉴与规则</button><button class="btn ghost small" id="soundBtn" aria-pressed="true">音效 开</button><button class="btn ghost small" id="fxBtn" aria-pressed="true">特效 开</button><button class="btn ghost small" id="resumeBtn">示例残局</button><button class="btn ghost small" id="resetBtn">新对局</button></div></header><main id="app"></main><footer class="footer"><span id="netState">离线人机模式</span> · 所有攻击均为虚构的游戏状态 · 角色立绘：抖音号 Mao920_YH_02「AI 娘形象对照图」（网友同人创作，与各模型公司无关）</footer></div>
+</head><body><div class="shell"><header class="top"><div class="brand"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 2.8v5.6c0 4.6-3.1 7.6-7 9-3.9-1.4-7-4.4-7-9V5.8z"/><path d="M12 8.5l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z"/></svg></span><div><div class="wordmark">CYBER ARENA</div><div class="tagl">云盾社 · 网络攻防卡牌 · <span id="brandMode">离线练习</span></div></div></div><div class="topbuttons"><button class="btn ghost small" id="rulesBtn">图鉴与规则</button><button class="btn ghost small" id="soundBtn" aria-pressed="true">音效 开</button><button class="btn ghost small" id="fxBtn" aria-pressed="true">特效 开</button><button class="btn ghost small" id="resetBtn">新对局</button></div></header><main id="app"></main><footer class="footer"><span id="netState">离线人机模式</span> · 所有攻击均为虚构的游戏状态 · 角色立绘：抖音号 Mao920_YH_02「AI 娘形象对照图」（网友同人创作，与各模型公司无关）</footer></div>
 <dialog id="rules" aria-labelledby="codexTitle"><div class="dhead"><div class="drow"><h2 id="codexTitle">图鉴与规则</h2><button class="btn small" id="closeRules">关闭</button></div><div class="tabs" id="codexTabs" role="tablist"></div></div><div class="dbody" id="ruleContent"></div></dialog>
 <div class="phasebar" id="phasebar" aria-hidden="true"></div>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
@@ -650,7 +650,6 @@ const Acct = {
 };
 const seen = new Set();
 const once = (k) => (seen.has(k) ? false : (seen.add(k), true));
-const aiT0 = store.get('ca.aiT', 0);
 
 const C = {
   mode: 'connecting',
@@ -665,7 +664,7 @@ const C = {
   room: null,
   local: null,
   shown: { me: null, op: null },
-  ui: { sel: { a: [], d: [], t: [] }, atk: '', def: '', trick: '', target: '', focus: '', pending: 0, fx: store.get('ca.fx', true), sound: store.get('ca.sound', true), homeCfg: E.normCfg(store.get('ca.homeCfg', null)), homePool: E.POOLS[store.get('ca.pool', '')] ? store.get('ca.pool', '') : 'extended', aiT: [0, 1, 2].includes(aiT0) ? aiT0 : 0, codex: 'rule' },
+  ui: { sel: { a: [], d: [], t: [] }, atk: '', def: '', trick: '', target: '', focus: '', pending: 0, fx: store.get('ca.fx', true), sound: store.get('ca.sound', true), homePool: E.POOLS[store.get('ca.pool', '')] ? store.get('ca.pool', '') : 'extended', codex: 'rule' },
 };
 
 /* ================= 立绘与图标 ================= */
@@ -1350,7 +1349,7 @@ function onServer(m) {
     case 'lobby':
       if (C.net.lobby?.settings.format !== m.settings.format) C.ui.readFormat = null;
       C.net.lobby = m;
-      saveSeat(m.seat);
+      if (m.settings.format === 'duo') saveSeat(m.seat);
       if (m.now) C.net.offset = m.now - Date.now();
       if (C.mode === 'lobby' || C.mode === 'connecting') { C.mode = 'lobby'; render(); }
       else if (C.mode === 'game') headerButtons();
@@ -1716,25 +1715,13 @@ function crewHtml() {
 }
 // 当前活动的赛制：大厅设置里有就用大厅的，登录前用服务器在登录消息里带的；都没有时为空
 const fmtNow = () => (C.net.lobby && C.net.lobby.settings && C.net.lobby.settings.format) || (C.net.auth && C.net.auth.fmt) || '';
-function heroHtml(crew = fmtNow() === 'classic') {
+function heroHtml(crew = false) {
   const n = (o) => Object.keys(o).length;
   return `<section class="hero"><div><p class="kicker">云盾社 · 网络攻防初体验</p><h1>网络攻防<em> · </em>卡牌对战</h1><p>攻击牌和防御牌的克制关系全部来自攻防知识库：哪种防御能完全挡住、哪种只能部分缓解，都标着 MITRE ATT&amp;CK、OWASP 等出处，并配有公开报道过的真实案例。比的是谁更懂攻防。</p><div class="kb"><div><b>${n(KB.ATTACKS)}</b><span>种攻击</span></div><div><b>${n(KB.DEFENSES)}</b><span>种防御</span></div><div><b>${n(KB.TRICKS)}</b><span>种锦囊</span></div><div><b>${KB.SOURCES.length}</b><span>个公开知识库</span></div></div><div class="actions" style="justify-content:flex-start">${btn('打开图鉴', 'codex:atk')}${btn('角色分工', 'codex:cast', false, false, 'ghost')}</div></div>${matrixHtml()}</section>${crew ? crewHtml() : ''}`;
 }
-function cfgSelects(cfg, locked, prefix) {
-  const dis = locked ? 'disabled' : '';
-  return `<label>虚拟网站<select id="${prefix}w" ${dis}>${E.WEBSITES.map((v, i) => `<option value="${i}" ${cfg.w === i ? 'selected' : ''}>${v.name}（保底：${nameOf(v.fixed)}）</option>`).join('')}</select></label><label>公开风险<select id="${prefix}r" ${dis}>${E.RISKS.map((v, i) => `<option value="${i}" ${cfg.r === i ? 'selected' : ''}>${v.name}</option>`).join('')}</select></label><label>战术牌组 · 指挥官<select id="${prefix}t" ${dis}>${E.TACTICS.map((v, i) => `<option value="${i}" ${cfg.t === i ? 'selected' : ''}>${v.name}</option>`).join('')}</select></label>`;
-}
-function commander(t) {
-  const tac = E.TACTICS[t];
-  return `<div class="commander"><span class="arch spr holo" style="${art(tac.cast, 'bust')}"></span><div><b>${tac.name}指挥官</b><p>${tac.note}：初始 ${tac.init[0]} 攻 ${tac.init[1]} 防，之后每轮 ${tac.later[0]} 攻 ${tac.later[1]} 防候选。</p></div></div>`;
-}
-const readCfg = (prefix) => ({ w: +document.getElementById(prefix + 'w').value, r: +document.getElementById(prefix + 'r').value, t: +document.getElementById(prefix + 't').value });
 function renderHome() {
-  const cfg = C.ui.homeCfg;
-  const pools = E.POOL_KEYS.map((k) => `<option value="${k}" ${C.ui.homePool === k ? 'selected' : ''}>${E.POOLS[k].name}（${E.POOLS[k].normal.length + E.POOLS[k].high.length} 攻 ${E.POOLS[k].def.length} 防）</option>`).join('');
-  const foes = E.TACTICS.map((t, i) => `<button class="foe ${C.ui.aiT === i ? 'on' : ''}" data-act="foe:${i}" aria-pressed="${C.ui.aiT === i}" aria-label="陪练：${t.name}"><span class="arch spr holo" style="${art(t.cast, 'bust')}"></span><b>${t.name}</b><small>初始 ${t.init[0]} 攻 ${t.init[1]} 防</small></button>`).join('');
   const practiceDuo = (C.ui.practice || fmtNow() || 'duo') === 'duo';
-  app.innerHTML = `<div class="row">${btn('1V1 练习', 'practice:classic', !practiceDuo)}${btn('2V2 练习', 'practice:duo', practiceDuo)}${C.net.welcomed ? btn('返回联机大厅', 'toLobby') : ''}</div>${practiceDuo ? Squad.homePanel() : `<div class="panel setup"><div><h2>离线人机练习</h2><p class="sub">不计分、没有倒计时，先熟悉卡牌和知识库。</p><div class="config">${cfgSelects(cfg, false, 'h')}<label>卡池<select id="hp">${pools}</select></label></div>${commander(cfg.t)}</div><div><h3>选择陪练对手</h3><div class="foes">${foes}</div><p class="sub" style="margin-top:10px">陪练固定使用科研资料中心 · 权限管理投入不足，战术按所选类型。</p><p class="sub">${esc(E.POOLS[C.ui.homePool].note)}。</p></div>${C.offline ? '<p class="sub wide">当前是离线文件模式。在电脑上运行 npm start 启动联机服务器，再用浏览器打开服务器地址，就能多人匹配对战。</p>' : ''}<div class="actions wide">${btn('示例残局 · 第 2 轮', 'resume')}${btn('开始练习', 'startAI', true)}</div></div>`}${heroHtml(true)}`;
+  app.innerHTML = `<div class="row">${btn('1V1 练习', 'practice:classic', !practiceDuo)}${btn('2V2 练习', 'practice:duo', practiceDuo)}${C.net.welcomed ? btn('返回联机大厅', 'toLobby') : ''}</div>${Squad.homePanel(!practiceDuo)}${heroHtml(true)}`;
 }
 function renderConnecting() {
   app.innerHTML = `${heroHtml()}<div class="panel"><div class="queuebox"><div class="radar"><i></i><i></i><i></i><b class="spr holo" style="${art('doubao', 'face')}"></b></div><p>正在连接对战服务器…</p></div><div class="actions" style="justify-content:center">${btn('离线人机练习', 'home')}</div></div>`;
@@ -1747,7 +1734,7 @@ function renderLogin() {
     ? '<div class="notice alert">活动入口已关闭，感谢参与！如需复盘，请联系现场技术人员。</div>'
     : a.allowReg === false
       ? `<p class="sub" style="margin-top:4px">本场活动由后台统一发放队伍凭据，请输入纸条上的 6 位凭据进入大厅。</p>${credForm}`
-      : `<div class="login"><label for="teamName">队伍名称<input id="teamName" maxlength="16" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="例如：第 3 小队"></label>${a.needCode ? '<label for="eventCode">活动口令<input id="eventCode" maxlength="20" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="现场公布的口令"></label>' : ''}${btn('创建队伍 · 进入大厅', 'login', true)}</div><p class="sub" style="margin-top:10px">${a.fmt === 'duo' ? '2V2 组队：每队 2–3 人。一人先创建队伍，队友在自己的设备上用「队伍凭据」登录同一队伍：两人时两人都上场，各操控一名角色；三人时第三人进观战席，看双方每轮出牌、算力和服务器状态，记录牌情给队友。一个人也可以在一台设备上同时操控两名队员。' : '每队共用一台设备和一套手牌，由操作员提交、队员一起决策；也可以在多台设备上登录同一队伍轮换操作。'}</p><details class="cred"><summary>已有队伍凭据？在新设备上登录</summary>${credForm}</details>`;
+      : `<div class="login"><label for="teamName">队伍名称<input id="teamName" maxlength="16" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="例如：第 3 小队"></label>${a.needCode ? '<label for="eventCode">活动口令<input id="eventCode" maxlength="20" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="现场公布的口令"></label>' : ''}${btn('创建队伍 · 进入大厅', 'login', true)}</div><p class="sub" style="margin-top:10px">${a.fmt === 'duo' ? '2V2 组队：每队 2–3 人。一人先创建队伍，队友在自己的设备上用「队伍凭据」登录同一队伍：两人时两人都上场，各操控一名角色；三人时第三人进观战席，看双方每轮出牌、算力和服务器状态，记录牌情给队友。一个人也可以在一台设备上同时操控两名队员。' : '1V1 单人对战：双方各用一台设备，分别操控自己的两名角色，合力保卫服务器。'}</p><details class="cred"><summary>已有队伍凭据？在新设备上登录</summary>${credForm}</details>`;
   const invite = C.invite && !a.closed ? `<div class="notice">收到房间邀请：登录后自动加入房间 <b>${esc(C.invite)}</b></div>` : '';
   app.innerHTML = `${heroHtml()}<div class="panel"><h2>加入对战</h2>${invite}${body}<div class="sep"></div><div class="actions" style="justify-content:flex-start;margin-top:0">${btn('离线人机练习', 'home')}</div></div>`;
   const input = document.getElementById('teamName') || document.getElementById('credInput');
@@ -1896,7 +1883,7 @@ function acctRows(L) {
 function lobbyGuide(S, P) {
   const rules = C.ui.readFormat || S.format;
   const duo = rules === 'duo';
-  const tm = duo ? S.timingDuo : S.timing;
+  const tm = S.timingDuo;
   const funcs = ArenaDuo.normFuncs(S.funcs);
   const groups = [
     ['attack', '攻击牌', KB.ATTACKS], ['defense', '防御牌', KB.DEFENSES],
@@ -1913,18 +1900,18 @@ function lobbyGuide(S, P) {
         const attack = type === 'attack', card = E.CARDS[key];
         info = attack ? '强度 ' + d.power : '持续 ' + d.dur + ' 轮';
         detail = [attack ? d.scene : d.limit,
-          ...(d.linger ? ['2V2 · ' + d.linger.name + '持续 ' + d.linger.rounds + ' 轮，每轮扣 ' + d.linger.dmg + ' 点血量'] : []),
+          ...(d.linger ? [d.linger.name + '持续 ' + d.linger.rounds + ' 轮，每轮扣 ' + d.linger.dmg + ' 点血量'] : []),
           '完全防御 · ' + (names(attack ? card.stop : card.full) || '无'),
           '部分缓解 · ' + (names(attack ? card.ease : card.part) || '无'),
           ...(d.refs || [])].map(esc).join('<br>');
       } else if (type === 'trick') {
-        mode = '1V1';
-        enabled = S.format === 'classic';
+        mode = '历史卡牌';
+        enabled = false;
         info = '锦囊阶段';
         detail = esc(d.cond) + '<br>每轮最多一张，第 5 轮不发动。顺序为资源交换、应急恢复、情报侦察、威胁情报。';
       } else {
-        mode = '2V2';
-        enabled = S.format === 'duo' && funcs.on && funcs.per > 0 && funcs.w[key] > 0;
+        mode = '通用';
+        enabled = funcs.on && funcs.per > 0 && funcs.w[key] > 0;
         info = (d.phase === 'attack' ? '攻击' : '防御') + '阶段 · ' + d.cost + ' 算力';
         detail = '对应阶段锁定前使用，当轮结算后公开。<br>' + d.src.map(src => esc(src.name)).join(' · ');
       }
@@ -1936,7 +1923,7 @@ function lobbyGuide(S, P) {
   }).join('');
   return `<section class="panel guide" id="guide">
     <p class="kicker">02 / 玩法指南</p><h2>游戏规则</h2>
-    <div class="row">${btn('1V1 经典', 'read:classic', !duo)}${btn('2V2 组队', 'read:duo', duo)}</div>
+    <div class="row">${btn('1V1 单人', 'read:classic', !duo)}${btn('2V2 组队', 'read:duo', duo)}</div>
     <div class="ruleColumns"><div><h3>怎么开始</h3><ol>
 <li><b>想熟悉操作</b>　选人机练习，由电脑陪练，练习结果不进排行榜。</li>
 <li><b>想和真人试一局</b>　整队试玩只匹配同赛制的队伍。${S.acct ? '2V2 也可以个人单排，凑齐 4 个账号后随机分队。' : ''}试玩不占正式场次。</li>
@@ -1944,36 +1931,26 @@ function lobbyGuide(S, P) {
 <li><b>约战</b>　整队用 4 位房间码约战，建房时选择试玩或正式。${S.acct ? '2–4 人可用链接或 6 位好友房码自由选位，由房主开始。空位由电脑补齐，好友房不计分。' : ''}</li>
 <li><b>看清提示</b>　攻击和防御的克制关系以游戏判定为准。主持人可能关闭对局提示，教学数值只适用于游戏。</li>
 </ol></div>
-    <div><h3>${duo ? '2V2 · 保卫服务器' : '1V1 · 经典攻防'}</h3>
-    <p class="sub">每轮限时 · ${duo ? '抽卡 ' + tm.draw : '选牌 ' + tm.draft} 秒 · 攻击 ${tm.attack} 秒 · 防御 ${tm.defense} 秒 · 结算 ${tm.result} 秒${duo ? '' : ' · 锦囊 ' + tm.trick + ' 秒'}</p>
-    ${duo ? `<ol>
+    <div><h3>${duo ? '2V2 · 保卫服务器' : '1V1 · 保卫服务器'}</h3>
+    <p class="sub">开局选角 ${tm.pick} 秒 · 每轮限时 · 抽卡 ${tm.draw} 秒 · 攻击 ${tm.attack} 秒 · 防御 ${tm.defense} 秒 · 结算 ${tm.result} 秒</p>
+    <ol>
 <li><b>选角</b>　每队两名角色共同守一台服务器。进攻型、均衡型、防守型分别提供 8、9、10 点防线值。两人之和为初始血量，例如均衡型加防守型共 19 点。</li>
-<li><b>席位</b>　${S.acct ? '个人单排和好友房里，每人选一个角色并且只能操作自己的角色。' : ''}整队对战时，上场队员可代选和代打空位，第三人可在观战席查看战况。</li>
+<li><b>席位</b>　${!duo ? '开赛后由一名玩家选择并操作本方两个角色。' : (S.acct ? '个人单排和好友房里，每人只能操作自己的角色。' : '') + '整队对战时，上场队员可代选和代打空位，第三人可在观战席查看战况。'}</li>
 <li><b>抽卡</b>　首轮按角色风格发牌，第 2 轮起每名队员从三张候选中选一张。超时自动选可放入手牌且稀有度最高的候选。</li>
 <li><b>算力</b>　每人开局 3 点，从第 2 轮起每轮补 2 点，最多 5 点。攻击锁定时支付费用，普通防御和不攻击免费。</li>
 <li><b>攻击</b>　每人可打出一张攻击牌或放弃。正面突破消耗等于强度的算力。隐蔽渗透和横向移动各额外消耗 1 点。前者暂时隐藏牌名，后者攻击所有存活角色，每路强度减 1，最低为 1。</li>
 <li><b>集火</b>　对方仍有两名存活角色时，两名队员不能连续两轮共同攻击同一个目标。单人仍可选该目标，横向移动不计入集火。</li>
 <li><b>防御</b>　攻击揭晓后，选择防御牌守自己或掩护队友。攻击、防御超时分别视为放弃对应操作。防御按完全防御、部分缓解、命中逐条结算。</li>
-<li><b>功能牌</b>　${funcs.on ? "本场从第 " + funcs.from + " 轮开始，每人每轮补 " + funcs.per + " 张，最多持有 " + funcs.max + " 张。" : "本场已关闭功能牌。"}按牌面阶段和算力费用，在锁定前使用。效果立即生效，当轮结算后公开。实际发放规则按本场设置展示。</li>
+<li><b>功能牌</b>　${funcs.on ? "本场从第 " + funcs.from + " 轮开始，每个角色每轮补 " + funcs.per + " 张，最多持有 " + funcs.max + " 张。" : "本场已关闭功能牌。"}按牌面阶段和算力费用，在锁定前使用。效果立即生效，当轮结算后公开。实际发放规则按本场设置展示。</li>
 <li><b>结算</b>　伤害扣减服务器血量。部分效果会跨轮持续，可用对应防御或应急响应清除。当轮伤害立即扣除，持续效果会在之后的回合继续扣血。</li>
 <li><b>胜负</b>　默认正式 5 轮、试玩 3 轮。服务器归零可提前结束。比较服务器存活情况、剩余血量，再比较得分，仍相同则平局。</li>
-</ol>` : `<ol>
-<li><b>赛前准备</b>　每边共用一套手牌。正式赛选择虚拟网站、公开风险、战术牌组。网站决定保底防御，战术影响候选牌分布。锁定前提示整场活动不可更改，试玩使用统一配置。</li>
-<li><b>轮数</b>　正式对战 5 轮，联机试玩 2 轮。正式对战先赢 3 轮仍要打完，以结算最终积分。</li>
-<li><b>选牌</b>　从候选中按界面要求补齐手牌。超时由系统随机补足。第 3 轮出现唯一一次 3 级攻击候选及第二张锦囊。</li>
-<li><b>攻击</b>　提交攻击牌，记牌面强度为 S。不攻击或攻击超时，己方扣 1 分，对方得 0 分。</li>
-<li><b>防御</b>　根据揭晓的攻击选择防御。超时视为放弃。每场可用一次紧急断网，使对方本次攻击得 0 分，自己扣 1 分。</li>
-<li><b>结算</b>　对双方的攻击分别计算，以下数值为单次攻防的基础分变化。<p>命中时攻方 +S，守方 −S，命中公开风险再扣 1 分。部分缓解时攻方 +(S−1)，守方 −(S−1)。完全防御时攻方 0 分，守方 +1 分。</p></li>
-<li><b>持续效果</b>　标有持续 2 轮的防御牌完全防御成功后，下一轮仍可自动抵挡其能完全防御的攻击。部分缓解或用错牌会消耗手牌，无法建立持续效果。</li>
-<li><b>锦囊</b>　每轮最多使用一张，第 5 轮不发动。按资源交换、应急恢复、情报侦察、威胁情报的顺序结算。超时跳过。</li>
-<li><b>胜负</b>　先比较胜轮数，再比较基础积分。单场胜者额外加 3 分。每阶段显示实际时限，双方都锁定后可提前揭晓。</li>
-</ol>`}</div></div>
+</ol></div></div>
     <h3>常见问题 · QA</h3><details id="faq0"><summary>打满 1V1 正式场次后还能打 2V2 吗？</summary><p>可以。两种赛制的正式场次和排行榜分开计算。切换赛制即可查看对应的剩余场次和名次。</p></details>
 <details id="faq1"><summary>4 位和 6 位房间码分别在哪里输入？</summary><p>整队对战用 4 位房间码。${S.acct ? '好友发来的 6 位好友房码要在 2V2 的「加入好友房」旁输入。' : ''}知识竞赛的 6 位答题码请回首页选择「网络知识竞赛」后输入。</p></details>
 <details id="faq2"><summary>入队和加入房间有什么区别？</summary><p>队伍邀请码用于加入固定队伍。4 位房间码让整支队伍加入指定对局。${S.acct ? '好友房只邀请你个人参加，结束后仍保留原队伍。' : ''}</p></details>
 <details id="faq3"><summary>人机练习和试玩会影响排名吗？</summary><p>都不会。只有符合计分条件的正式对战进入排行榜。</p></details>
 <details id="faq4"><summary>为什么我看不到排名？</summary><p>若提示由主持人公布，说明榜单暂未公开。若提示暂无成绩，说明还没有可展示的正式成绩。</p></details>
-<details id="faq5"><summary>1V1 已赢三轮，为什么还在继续？</summary><p>已经锁定胜局，剩余回合仍影响积分，所以正式比赛要打满五轮。</p></details>
+<details id="faq5"><summary>1V1 和 2V2 的玩法有什么区别？</summary><p>两种赛制都要保卫服务器。1V1 由你一人操控两个角色，2V2 可和队友分工。正式对战最多五轮，试玩最多三轮。</p></details>
 <details id="faq6"><summary>2V2 有 3 点算力，为什么打不出强度 3 的隐蔽渗透？</summary><p>这次需要 4 点。可以改用正面突破，或换一张强度更低的牌。</p></details>
 <details id="faq7"><summary>第三名队员为什么不能出牌？</summary><p>两个操作席已由上场队员使用，第三人处于观战席。</p></details>
 <details id="faq8"><summary>图鉴里有这张牌，为什么本场抽不到？</summary><p>图鉴收录全部卡牌。先看适用赛制和本场是否启用，启用也不保证每局抽到。</p></details>
@@ -1988,33 +1965,34 @@ function renderLobby() {
   const L = C.net.lobby;
   if (!L || !L.team) return renderConnecting();
   const T = L.team, S = L.settings, rec = T.record;
-  const cfg = T.cfgLocked ? T.cfg : (C.ui.cfgDraft || T.cfg);
   const full = T.played >= S.maxFormal;
   const P = E.POOLS[S.pool] || E.POOLS.extended;
   const duo = S.format === 'duo';
-  const ready = duo || T.cfgLocked; // 2V2 的角色在每场开赛后选，大厅不用锁阵容
+
   let match;
-  if (L.queue) {
+  if (!duo && L.seat !== 0) {
+    match = '<p class="sub">1V1 由主设备操控两名角色，请在主设备上匹配或创建房间。</p>';
+  } else if (L.queue) {
     match = `<div class="queuebox"><div class="radar"><i></i><i></i><i></i><b class="spr holo" style="${art('doubao', 'face')}"></b></div><b>${duo ? '2V2' : '1V1'} · 正在匹配${L.queue.mode === 'formal' ? '正式' : '试玩'}对手…</b><p>已等待 <span id="qtime">0:00</span> · 在线队伍 ${L.online} 支${L.queue.mode === 'formal' ? ' · 优先匹配没交过手的队伍' : ''}</p>${btn('取消匹配', 'unqueue')}</div>`;
   } else if (L.waitRoom) {
     match = `<div class="queuebox"><p>${duo ? '2V2' : '1V1'} · ${L.waitRoom.mode === 'formal' ? '正式' : '试玩'}房间 · 房间码</p><div class="code">${esc(L.waitRoom.code)}</div><p>把房间码告诉对手队伍，对方在「加入房间」里输入就能开战。</p><div class="invite"><input id="inviteLink" readonly value="${esc(inviteLink(L.waitRoom.code))}" aria-label="邀请链接">${btn('复制邀请链接', 'copyInvite', false, false, 'small')}</div><p>不在同一个 Wi-Fi 的队伍：把链接发给对方，打开后自动进房。</p>${btn('取消房间', 'roomCancel')}</div>`;
   } else {
-    const fDis = !S.queues.formal || S.locked || !ready || full;
-    const fNote = S.locked ? '已锁分，正式比赛结束' : !S.queues.formal ? '暂未开放，等待主持人统一开赛' : !ready ? '请先锁定上方赛前配置' : full ? `已完成 ${S.maxFormal} 场正式比赛` : '5 轮 · 计入当前赛制排行';
+    const fDis = !S.queues.formal || S.locked || full;
+    const fNote = S.locked ? '已锁分，正式比赛结束' : !S.queues.formal ? '暂未开放，等待主持人统一开赛' : full ? `已完成 ${S.maxFormal} 场正式比赛` : '5 轮 · 计入当前赛制排行';
     const personal = duo && L.acct;
     const training = S.queues.training;
     const teamDisabled = !!L.personalBusy;
     match = `${personal ? friendEntry(training) + soloButton(training) : ''}
       ${teamDisabled ? '<p class="sub" role="status">有队员正在单排、候场或个人对战，暂时无法整队参赛。你仍可在 2V2 下单排或加入好友房。</p>' : ''}
       <div class="modes">
-        <button class="mode" data-act="queue:training" ${training && !teamDisabled ? '' : 'disabled'}><b>${personal ? '整队匹配 · 试玩' : '随机匹配 · 试玩'}</b><span>${training ? (duo ? '2V2 · 3 轮 · 开局选角 · 不计分' : '1V1 · 2 轮 · 统一配置 · 不计分') : '试玩匹配已关闭'}</span></button>
+        <button class="mode" data-act="queue:training" ${training && !teamDisabled ? '' : 'disabled'}><b>${personal ? '整队匹配 · 试玩' : '随机匹配 · 试玩'}</b><span>${training ? (duo ? '2V2 · 3 轮 · 开局选角 · 不计分' : '1V1 · 3 轮 · 开局选角 · 不计分') : '试玩匹配已关闭'}</span></button>
         <button class="mode primary" data-act="queue:formal" ${fDis || teamDisabled ? 'disabled' : ''}><b>${personal ? '整队匹配 · 正式' : '随机匹配 · 正式'}</b><span>${fNote}</span></button>
       </div>
       <div class="sep"></div><h3>整队对战 · 4 位房间码</h3>
-      <div class="row">${btn('创建试玩房', 'roomCreate:training', false, teamDisabled)}${btn('创建正式房', 'roomCreate:formal', false, teamDisabled || S.locked || !ready || full)}</div>
+      <div class="row">${btn('创建试玩房', 'roomCreate:training', false, teamDisabled)}${btn('创建正式房', 'roomCreate:formal', false, teamDisabled || S.locked || full)}</div>
       <div class="row"><input id="joinCode" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="go" maxlength="4" placeholder="4 位房间码" aria-label="房间码" style="flex:1 1 120px">${btn('加入房间', 'roomJoin', false, teamDisabled)}</div>
       <div class="sep"></div><h3>人机练习 · 离线 · 不计分</h3>
-      <div class="row">${btn('人机练习', 'home')}${btn('示例残局 · 第 2 轮', 'resume')}</div>
+      <div class="row">${btn('人机练习', 'home')}</div>
       <p class="sub" style="margin-top:12px">两种赛制独立计分、分别累计正式场次。主持人统一开赛后自动进入对局。</p>`;
   }
   const board = C.net.status !== 'online' ? '<p class="empty">连接已中断，等待重新连接后更新榜单。</p>' : L.board.length ? `<div class="scroll"><table class="board"><thead><tr><th>#</th><th>队伍</th><th>场</th><th>胜</th><th>${S.rankBy === 'avg' ? '场均' : '总分'}</th></tr></thead><tbody>${L.board.map((r) => `<tr class="${r.me ? 'me' : ''}"><td>${r.rank}</td><td>${esc(r.name)}</td><td>${r.played}</td><td>${r.wins}</td><td>${S.rankBy === 'avg' ? r.avg : sign(r.total)}</td></tr>`).join('')}</tbody></table></div>` : S.boardPublic === false ? '<p class="empty">排行榜将由主持人在大屏统一公布。</p>' : '<p class="empty">暂无正式成绩。完成正式比赛后自动上榜（没有有效场次不进入排名）。</p>';
@@ -2028,11 +2006,11 @@ function renderLobby() {
     <section class="panel">
       <p class="kicker">01 / ${esc(T.name)} · ${esc(P.name)}</p>
       <h2>匹配对战</h2>
-      <div class="row">${btn('1V1 经典', 'format:classic', !duo, blocked)}${btn('2V2 组队', 'format:duo', duo, blocked)}</div>
+      <div class="row">${btn('1V1 单人', 'format:classic', !duo, blocked)}${btn('2V2 组队', 'format:duo', duo, blocked)}</div>
       <div class="stats"><div><b>${T.played}/${S.maxFormal}</b><span>${label} 正式场次</span></div><div><b>${rec ? sign(rec.total) : '—'}</b><span>累计总分</span></div><div><b>${rec ? rec.wins : 0}</b><span>胜场</span></div><div><b>${T.rank || '—'}</b><span>当前排名</span></div></div>
       <details class="teamPrep" id="prep-${S.format}">
-        <summary>本队管理 · ${duo ? '2V2 席位 · 开局选角' : '1V1 赛前配置 · ' + (ready ? '已锁定' : '点击准备')}</summary>
-        ${koLine}${L.acct ? acctRows(L) : `<div class="credrow">队伍凭据 <b>${esc(T.cred)}</b> · 换设备时输入即可恢复本队</div>`}<div class="sep"></div>${duo ? Squad.lobbyPanel(L) : `<h3>赛前配置 · ${T.cfgLocked ? '<span class="state">已锁定</span>' : '<span class="risk">未锁定</span>'}</h3><div class="config">${cfgSelects(cfg, T.cfgLocked, 'l')}</div>${commander(cfg.t)}<p class="sub">网站决定保底防御；公开风险对所有对手公开，换取首轮额外 1 张攻击牌；战术决定候选结构和指挥官。正式赛前一次锁定，整场活动不再更改${T.cfgDefaulted ? '（本队超时未确认，已按默认配置锁定）' : ''}。试玩统一用校园教务系统 · 稳健配置 · 均衡型。</p>${T.cfgLocked ? '<div class="stamp">✓ 配置已锁定</div>' : btn('锁定配置（整场不可更改）', 'cfgLock', true)}`}
+        <summary>本队管理 · ${duo ? '2V2 席位' : '1V1 单人双角色'} · 开局选角</summary>
+        ${koLine}${L.acct ? acctRows(L) : `<div class="credrow">队伍凭据 <b>${esc(T.cred)}</b> · 换设备时输入即可恢复本队</div>`}<div class="sep"></div>${duo ? Squad.lobbyPanel(L) : '<p class="sub">开赛后由你选择并操控两名角色，共同守卫一台服务器。</p>'}
       </details>
       ${match}
       ${back && /^https?:$/.test(back.protocol) ? '<a class="btn small" href="' + esc(new URL('index.html', back).href) + '">返回活动选择</a>' : ''}
@@ -2074,7 +2052,6 @@ function render() {
 }
 function headerButtons() {
   const inNetMatch = C.mode === 'game' && C.src === 'net' && C.room && ['live', 'paused'].includes(C.room.status);
-  document.getElementById('resumeBtn').hidden = ['solo','friend','replaced'].includes(C.mode) || inNetMatch || C.mode === 'lobby' || C.mode === 'login' || C.mode === 'connecting';
   const reset = document.getElementById('resetBtn');
   // 已在大厅 / 登录 / 连接中时，「联机大厅」按钮没有意义，隐藏
   reset.hidden = ['solo','friend','replaced'].includes(C.mode) || (inNetMatch && C.view && C.view.mode === 'formal') || ['lobby', 'login', 'connecting'].includes(C.mode);
@@ -2145,16 +2122,6 @@ function autoDraft() {
   syncSelect();
   render();
 }
-function startAI(scenario) {
-  if (scenario) { const s = E.scenario('demo-r2'); s.id = 'S' + Date.now(); return Local.start(s); }
-  if (document.getElementById('hw')) C.ui.homeCfg = readCfg('h');
-  const hp = document.getElementById('hp');
-  if (hp && E.POOLS[hp.value]) C.ui.homePool = hp.value;
-  store.set('ca.homeCfg', C.ui.homeCfg);
-  store.set('ca.pool', C.ui.homePool);
-  const t = C.ui.aiT;
-  Local.start(E.create({ id: 'L' + Date.now(), mode: 'ai', pool: C.ui.homePool, seed: (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0, teams: [{ name: '你', cfg: C.ui.homeCfg }, { name: E.TACTICS[t].name + '陪练', cfg: { w: 1, r: 2, t } }] }));
-}
 function goLobby() {
   C.src = '';
   C.local = null;
@@ -2182,10 +2149,7 @@ function click(actName) {
     case 'passTrick': act({ kind: 'trick', pass: true }); break;
     case 'practice': C.ui.practice = id; render(); break;
     case 'home': C.ui.practice = fmtNow(); C.src = ''; C.local = null; C.view = null; C.mode = 'home'; render(); break;
-    case 'foe': C.ui.aiT = Number(id) || 0; store.set('ca.aiT', C.ui.aiT); if (document.getElementById('hw')) C.ui.homeCfg = readCfg('h'); render(); break;
     case 'codex': openCodex(id); break;
-    case 'startAI': startAI(false); break;
-    case 'resume': startAI(true); break;
     case 'toLobby': goLobby(); break;
     case 'leave':
       if (C.src === 'net' || (C.mode === 'lobby' && C.net.lobby.waitRoom)) Net.send({ t: 'room.leave' });
@@ -2220,12 +2184,6 @@ function click(actName) {
     case 'teamLeave':
       if (confirm('确定退出本队？退出后可以重新建队，或用邀请码加入别的队伍。')) Net.send({ t: 'teamLeave' });
       break;
-    case 'cfgLock': {
-      const cfg = readCfg('l');
-      const t = E.TACTICS[cfg.t], w = E.WEBSITES[cfg.w].name, r = E.RISKS[cfg.r].name;
-      if (confirm(`锁定后整场活动不能修改：\n\n网站：${w}\n公开风险：${r}\n战术牌组：${t.name}\n\n确认锁定？`)) Net.send({ t: 'cfgLock', cfg });
-      break;
-    }
     case 'reconnect': location.reload(); break;
     case 'friendCreate':
     case 'friendJoin': {
@@ -2275,19 +2233,10 @@ function click(actName) {
 app.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) click(b.dataset.act); });
 app.addEventListener('change', (e) => {
   const id = e.target.id || '';
-  if (/^h[wrtp]$/.test(id)) {
-    C.ui.homeCfg = readCfg('h');
-    const hp = document.getElementById('hp');
-    if (hp && E.POOLS[hp.value]) C.ui.homePool = hp.value;
-    store.set('ca.homeCfg', C.ui.homeCfg);
-    store.set('ca.pool', C.ui.homePool);
-    render();
-    return;
-  }
-  if (!/^l[wrt]$/.test(id)) return;
-  C.ui.cfgDraft = readCfg('l');
+  if (id !== 'hp' || !E.POOLS[e.target.value]) return;
+  C.ui.homePool = e.target.value;
+  store.set('ca.pool', C.ui.homePool);
   render();
-  Net.send({ t: 'cfg', cfg: C.ui.cfgDraft });
 });
 app.addEventListener('focusin', (e) => { if (e.target.id === 'inviteLink') e.target.select(); });
 app.addEventListener('keydown', (e) => {
@@ -2310,7 +2259,6 @@ document.getElementById('resetBtn').onclick = () => {
   if (C.mode === 'game' || C.offline || !C.net.welcomed) { C.src = ''; C.local = null; C.view = null; C.mode = 'home'; render(); }
   else goLobby();
 };
-document.getElementById('resumeBtn').onclick = () => { if (C.mode !== 'game' || C.view.phase === 'end' || confirm('切换到示例残局（第 2 轮）？当前对局会被替换。')) startAI(true); };
 document.getElementById('soundBtn').onclick = () => { C.ui.sound = !C.ui.sound; store.set('ca.sound', C.ui.sound); SFX.init(); headerButtons(); if (C.ui.sound) SFX.blip(); };
 document.getElementById('fxBtn').onclick = () => { C.ui.fx = !C.ui.fx; store.set('ca.fx', C.ui.fx); if (!C.ui.fx) FX.skip(); headerButtons(); };
 
@@ -2331,10 +2279,13 @@ function renderCodex() {
   const v = C.mode === 'game' ? C.view : null;
   const P = poolOfView(v), ok = inPool(P);
   const hide = secret ? '<div class="notice alert">正式比赛进行中，图鉴暂时隐藏克制关系；本场结束后即可查看。</div>' : '';
-  const tm = (C.room && C.room.timing) || (C.net.lobby && C.net.lobby.settings.timing) || E.TIMING;
   let html = '';
   if (tab === 'rule') {
-    html = `<p>每场 5 轮（试玩 2 轮），先赢 3 轮锁定胜局但继续打满。胜轮数优先，其次比较基础积分；单场胜者额外 +3。</p><div class="scroll"><table><thead><tr><th>攻防结果</th><th>攻击方</th><th>防御方</th></tr></thead><tbody><tr><td>攻击命中</td><td>+强度</td><td>−强度（命中公开风险再 −1）</td></tr><tr><td>部分缓解</td><td>+(强度 − 1)</td><td>−(强度 − 1)</td></tr><tr><td>完全防御 / 持续防御</td><td>0</td><td>+1</td></tr><tr><td>紧急断网</td><td>0</td><td>−1</td></tr><tr><td>不攻击</td><td>−1</td><td>0</td></tr></tbody></table></div><p>卡牌效果全部来自攻防知识库：一种攻击可能被几种防御完全防御，也可能只被某些防御部分缓解。持续 2 轮的防御在完全防御成功后，会持续到下一轮结束，期间自动挡下它能完全防御的攻击；部分缓解和用错的防御都会消耗手牌，不建立持续状态。</p><p>紧急断网每场一次。第 3 轮有唯一一次 3 级攻击候选和第二张锦囊；第 5 轮不发动锦囊。锦囊每轮最多一张，结算顺序：资源交换 → 应急恢复 → 情报侦察 → 威胁情报。侦察、情报、交换和恢复得到的牌只有持有方可见。</p><p>卡池由现场后台选择：本场为「${esc(P.name)}」，${esc(P.note)}。扩展卡池发牌时，防御候选里至少有一两张能完全防御「所有队伍都看得到的攻击候选」。</p><p>联机每轮限时：选牌 ${tm.draft} 秒 · 攻击 ${tm.attack} 秒 · 防御 ${tm.defense} 秒 · 结算 ${tm.result} 秒 · 锦囊 ${tm.trick} 秒；双方都锁定后提前揭晓。超时：选牌随机补足，攻击视为不攻击（−1），防御视为放弃，锦囊视为跳过。掉线时房间暂停，重连后恢复同一状态和剩余时间。</p><p class="muted">强度、持续轮数和克制关系都是限定教学情景下的游戏规则，不代表现实中的攻击效果或防护时长。现实中几乎没有一劳永逸的防御，需要多层防线配合。</p>`;
+    const times = C.room?.timing || C.net.lobby?.settings.timingDuo || ArenaDuo.TIMING;
+    html = `<p>1V1 由一名玩家操控 A、B 两个角色。2V2 由两名队员分工。两种赛制都要保卫己方服务器。</p>
+      <p>首轮直接发牌，之后每轮抽卡三选一。每个角色起始 3 点算力，之后每轮回复 2 点，上限 5 点。选择攻击方式和目标，攻击揭晓后再部署防御。对应阶段锁定前可以使用功能牌。</p>
+      <p>联机试玩最多 3 轮，正式比赛最多 5 轮。服务器归零可提前结束，打满后比剩余血量，再比得分。</p>
+      <p>联机限时：抽卡 ${times.draw} 秒 · 攻击 ${times.attack} 秒 · 防御 ${times.defense} 秒 · 结算 ${times.result} 秒。</p>`;
   } else if (tab === 'atk' || tab === 'def') {
     const keys = Object.keys(tab === 'atk' ? KB.ATTACKS : KB.DEFENSES);
     html = hide + `<p class="sub">本场卡池「${esc(P.name)}」启用的牌排在前面，其余为其他卡池的牌。</p>` + keys.sort((x, y) => ok(y) - ok(x)).map((k) => {

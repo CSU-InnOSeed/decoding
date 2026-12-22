@@ -235,10 +235,9 @@ const regHits = limiter(60, 10 * MIN, 10 * MIN); // 同一来源 10 分钟最多
 setInterval(() => [adminFails, loginFails, joinFails, regHits].forEach((l) => l.sweep(Date.now())), MIN).unref();
 const lockMsg = (ms) => `尝试次数过多，请 ${Math.ceil(ms / MIN)} 分钟后再试`;
 
-// 经典赛制赛前锁配置。2V2 每场开局后单独选角，主持人的默认赛制只用于统一赛程。
+// classic 是单人赛制的分榜键，所有新对局统一用 D 引擎开局选角。
 const selectedFormat = (t) => queueOf(t.id)?.fmt || (inTeamRoom(t) && db.rooms[t.room].fmt) || t.selectedFormat || db.settings.format;
-const prepared = (t, fmt) => fmt === 'duo' || !!t.cfgLocked;
-const cfgReady = (t) => prepared(t, db.settings.format);
+const teamLineup = (t, fmt) => fmt === 'classic' ? (t.singleLineup || ['', '']) : (t.lineup || ['', '']);
 const timingOf = (fmt) => (fmt === 'duo' ? db.settings.timingDuo : db.settings.timing);
 const phaseMs = (phase, fmt) => Math.max(5, Number(timingOf(fmt)[phase]) || (fmt === 'duo' ? D.TIMING : E.TIMING)[phase] || 30) * 1000;
 
@@ -329,6 +328,23 @@ function occupants(team, except) {
   }
   return slots;
 }
+// 单人模式只给一条连接发放两个角色的操作权，不改变组队模式的真实座位。
+const pilots = new WeakMap();
+function pilot(t) {
+  let owner = pilots.get(t);
+  if (!conns.has(owner) || owner.role !== 'team' || owner.teamId !== t.id) {
+    const peers = [...conns].filter(c => c.role === 'team' && c.teamId === t.id);
+    owner = peers.find(c => playerSeat(c.seat)) || peers[0];
+    if (owner) pilots.set(t, owner);
+  }
+  return owner;
+}
+function battleSeats(t, fmt) {
+  if (fmt !== 'classic') return ownSeats(t);
+  const c = pilot(t);
+  return { seats: [!!c, false, false], seatNames: [c?.acct?.nickname || '', '', ''] };
+}
+const battleSeat = (t, c, fmt) => fmt === 'classic' ? (pilot(t) === c ? 0 : -1) : seatOf(c);
 const seatsOf = (team) => occupants(team).map(Boolean);
 // 昵称只进本队的大厅和对局，管理台仍单独用成员列表标明账号位置。
 function ownSeats(team) {
@@ -345,7 +361,7 @@ function canSeat(c, team, seat) {
 function selfInfo(t, list) {
   const b = (list || board(selectedFormat(t))).find((r) => r.id === t.id);
   const pub = db.settings.boardPublic;
-  return { id: t.id, name: t.name, cred: t.cred, members: ACCOUNT_API ? membersOf(t) : undefined, cfg: t.cfg, cfgLocked: t.cfgLocked, cfgDefaulted: !!t.cfgDefaulted, lineup: t.lineup, byes: t.byes || 0, played: b ? b.played : 0, rank: pub && b ? b.rank : 0, record: b ? Object.assign({}, b, { rank: pub ? b.rank : 0 }) : null };
+  return { id: t.id, name: t.name, cred: t.cred, members: ACCOUNT_API ? membersOf(t) : undefined, cfg: t.cfg, cfgLocked: t.cfgLocked, cfgDefaulted: !!t.cfgDefaulted, lineup: teamLineup(t, selectedFormat(t)), byes: t.byes || 0, played: b ? b.played : 0, rank: pub && b ? b.rank : 0, record: b ? Object.assign({}, b, { rank: pub ? b.rank : 0 }) : null };
 }
 function publicSettings() {
   const s = db.settings;
@@ -368,8 +384,8 @@ function lobbyFor(t, b, c) {
     now: Date.now(),
     team: selfInfo(t, b),
     ko: koFor(t.id),
-    seat: c ? seatOf(c) : -1,
-    ...ownSeats(t),
+    seat: c ? battleSeat(t, c, fmt) : -1,
+    ...battleSeats(t, fmt),
     queue: queueOf(t.id),
     personalBusy: personalBusy(t),
     waitRoom: room && room.status === 'waiting' ? { code: room.code, mode: room.mode } : null,
@@ -403,8 +419,8 @@ function roomInfo(room, side) {
     ...(room.invited ? { invited: true, side, bots: room.solo[side].map((p) => !!p.bot), opBots: room.solo[1 - side].map((p) => !!p.bot) } : {}),
     opOnline: room.solo ? soloSideHere(room, 1 - side) : online(room.teams[1 - side]),
     timing: timingOf(room.state && room.state.fmt),
-    fmt: room.state ? room.state.fmt || 'classic' : room.fmt || 'classic',
-    ...(room.solo ? soloSeats(room, side) : ownSeats(db.teams[room.teams[side]])),
+    fmt: room.fmt || 'classic',
+    ...(room.solo ? soloSeats(room, side) : battleSeats(db.teams[room.teams[side]], room.fmt)),
   };
 }
 const teamView = (room, side) => EN(room.state).view(room.state, side, { defHint: db.settings.defHint });
@@ -415,7 +431,7 @@ function pushSide(room, side) {
   const data = JSON.stringify({ t: 'match', room: roomInfo(room, side), view: teamView(room, side), notes: room.notes[side] });
   for (const c of conns) {
     const recipient = room.solo ? soloOwn(c, room) && c.soloSide === side : c.role === 'team' && c.teamId === tid;
-    if (recipient) sendRaw(c, data.slice(0, -1) + `,"you":${seatOf(c)}}`);
+    if (recipient) sendRaw(c, data.slice(0, -1) + `,"you":${room.solo ? seatOf(c) : battleSeat(db.teams[tid], c, room.fmt)}}`);
   }
 }
 function pushRoom(room) {
@@ -768,24 +784,18 @@ function startRoom(room, t0) {
   const teams = room.solo
     ? room.teams.map((id, i) => ({ id, name: (i ? '星河队' : '极光队') + ' · ' + room.id.slice(-4), lineup: ['', ''] }))
     : room.teams.map((id) => db.teams[id]);
-  const duo = room.fmt === 'duo';
-  if (room.mode === 'formal') {
-    teams.forEach((t) => {
-      if (duo || t.cfgLocked) return;
-      t.cfg = Object.assign({}, E.DEFAULT_CFG); // 超时未确认：均衡型、稳健配置、校园教务系统，后台记录
-      t.cfgLocked = true;
-      t.cfgDefaulted = true;
-      audit('cfg.default', { team: t.name });
-    });
-    if (!room.ko) room.matchNos = teams.map((t) => formalPlayed(t.id, room.fmt) + 1);
-  }
-  room.state = (duo ? D : E).create({ id: room.id, mode: room.mode, pool: db.settings.pool, pick: duo, funcs: duo ? db.settings.funcs : undefined, seed: crypto.randomBytes(4).readUInt32LE(0) || 1, teams: teams.map((t) => ({ id: t.id, name: t.name, cfg: duo ? { chars: t.lineup } : t.cfg })) });
+  if (room.mode === 'formal' && !room.ko) room.matchNos = teams.map(t => formalPlayed(t.id, room.fmt) + 1);
+  room.state = D.create({
+    id: room.id, mode: room.mode, pool: db.settings.pool, pick: true, funcs: db.settings.funcs,
+    seed: crypto.randomBytes(4).readUInt32LE(0) || 1,
+    teams: teams.map(t => ({ id: t.id, name: t.name, cfg: { chars: teamLineup(t, room.fmt) } })),
+  });
   room.status = 'live';
   room.startedAt = t0 || Date.now();
   room.deadline = room.startedAt + phaseMs(room.state.phase, room.state.fmt);
   playBots(room);
   teams.forEach((t) => leaveQueues(t.id));
-  audit('match.start', { room: room.id, mode: room.mode, fmt: room.state.fmt || 'classic', stage: room.stage, pool: room.state.pool, teams: teams.map((t) => t.name), cfgs: room.state.teams.map((t) => t.cfg), seed: room.state.seed });
+  audit('match.start', { room: room.id, mode: room.mode, fmt: room.fmt || 'classic', stage: room.stage, pool: room.state.pool, teams: teams.map((t) => t.name), cfgs: room.state.teams.map((t) => t.cfg), seed: room.state.seed });
   pushRoom(room);
   markLobby();
   save();
@@ -802,7 +812,7 @@ function advance(room) {
     playBots(room);
     if (autoSeats) {
       const lineups = s.teams.map((tm) => tm.cfg.chars.slice());
-      if (!room.solo) room.teams.forEach((id, i) => { db.teams[id].lineup = lineups[i].slice(); });
+      if (!room.solo) room.teams.forEach((id, i) => { db.teams[id][room.fmt === 'classic' ? 'singleLineup' : 'lineup'] = lineups[i].slice(); });
       audit('match.lineup', { room: room.id, teams: s.teams.map((tm) => tm.name), lineups, timeouts: autoSeats });
       markLobby();
     }
@@ -819,7 +829,7 @@ function endRoom(room) {
   room.status = 'ended';
   room.endedAt = Date.now();
   room.deadline = 0;
-  const summary = { id: room.id, mode: room.mode, fmt: s.fmt || 'classic', stage: room.stage, matchNos: room.matchNos, teams: room.teams.slice(), names: s.teams.map((t) => t.name), cfgs: s.teams.map((t) => t.cfg), final: s.final, history: s.history, started: room.startedAt, ended: room.endedAt, void: false, note: '', rematchOf: room.rematchOf || '' };
+  const summary = { id: room.id, mode: room.mode, fmt: room.fmt || 'classic', stage: room.stage, matchNos: room.matchNos, teams: room.teams.slice(), names: s.teams.map((t) => t.name), cfgs: s.teams.map((t) => t.cfg), final: s.final, history: s.history, started: room.startedAt, ended: room.endedAt, void: false, note: '', rematchOf: room.rematchOf || '' };
   if (room.manual) summary.manual = true;
   if (room.ko) summary.ko = room.ko;
   if (room.mode === 'formal') db.matches.push(summary);
@@ -941,7 +951,7 @@ function planStage(mode) {
     pairs: pairs.map(([a, b]) => ({ a: a.id, b: b.id, names: [a.name, b.name], repeat: formal ? met(a.id, b.id) : 0 })),
     bye: bye ? { id: bye.id, name: bye.name } : null,
     waiting: Object.values(db.teams).filter((t) => !elig.includes(t)).map((t) => ({ name: t.name, why: !online(t.id) ? '离线' : busy(t) ? '对局中' : '已满场次' })),
-    unlocked: formal ? elig.filter((t) => !cfgReady(t)).map((t) => t.name) : [],
+    unlocked: [],
   };
 }
 function startStage(mode, pairs, bye) {
@@ -1360,6 +1370,7 @@ function enterTeam(c, m, team) {
   c.role = 'team';
   c.teamId = team.id;
   if (old) {
+    if (pilots.get(team) === old) pilots.set(team, c);
     c.seat = seatOf(old);
     send(old, { t: 'toast', msg: '这台设备在别处重新登录了' });
     old.role = '';
@@ -1504,6 +1515,9 @@ function onTeam(c, m) {
   if (!team) return;
   const room = db.rooms[team.room];
   const fmt = selectedFormat(team);
+  if (fmt === 'classic' && ['seat', 'act', 'queue', 'unqueue', 'room.create', 'room.join', 'room.leave'].includes(m.t)) {
+    if (m.t === 'seat' || pilot(team) !== c) return send(c, { t: 'error', msg: '1V1 仅由一台设备操控两个角色' });
+  }
   if (['format', 'queue', 'room.create', 'room.join'].includes(m.t)) {
     if (queueOf(team.id)) return send(c, { t: 'error', msg: '请先取消当前匹配' });
     if (inTeamRoom(team)) return send(c, { t: 'error', msg: '当前已在房间中' });
@@ -1515,6 +1529,7 @@ function onTeam(c, m) {
   switch (m.t) {
     case 'format':
       if (!FORMATS.includes(m.fmt)) return;
+      if (m.fmt === 'classic' && fmt !== 'classic') pilots.set(team, c);
       team.selectedFormat = m.fmt;
       save();
       markLobby();
@@ -1542,23 +1557,9 @@ function onTeam(c, m) {
       markLobby();
       return;
     }
-    case 'cfg': {
-      if (team.cfgLocked) return send(c, { t: 'error', msg: '配置已锁定，整场活动不更改' });
-      team.cfg = E.normCfg(m.cfg);
-      save();
-      markLobby();
-      return;
-    }
-    case 'cfgLock': {
-      if (team.cfgLocked) return;
-      team.cfg = E.normCfg(m.cfg || team.cfg);
-      team.cfgLocked = true;
-      audit('cfg.lock', { team: team.name, cfg: team.cfg });
-      save();
-      markLobby();
-      markAdmin();
-      return;
-    }
+    case 'cfg':
+    case 'cfgLock':
+      return send(c, { t: 'error', msg: '网站、风险与战术牌组由系统统一配置，不支持手动设置' });
     case 'seat': {
       const want = m.seat;
       if (!canSeat(c, team, want)) return send(c, { t: 'error', msg: want === 2 ? '队员 A、B 都已上场且观战席空闲时才能认领观战席' : '这个位置无效或已由队友的设备认领' });
@@ -1580,7 +1581,6 @@ function onTeam(c, m) {
       if (!db.settings.queues[mode]) return send(c, { t: 'error', msg: mode === 'formal' ? '正式随机匹配暂未开放，请等待统一开赛' : '试玩匹配已关闭' });
       if (mode === 'formal') {
         if (db.settings.locked) return send(c, { t: 'error', msg: '已锁分，正式比赛已结束' });
-        if (!prepared(team, fmt)) return send(c, { t: 'error', msg: '正式比赛前请先锁定网站、风险与牌组配置' });
         if (formalPlayed(team.id, fmt) >= db.settings.maxFormal) return send(c, { t: 'error', msg: `本队已完成 ${db.settings.maxFormal} 场正式比赛` });
       }
       leaveQueues(team.id);
@@ -1597,7 +1597,6 @@ function onTeam(c, m) {
       const mode = m.mode === 'formal' ? 'formal' : 'training';
       if (mode === 'formal') {
         if (db.settings.locked) return send(c, { t: 'error', msg: '已锁分，不能创建正式房间' });
-        if (!prepared(team, fmt)) return send(c, { t: 'error', msg: '正式比赛前请先锁定配置' });
         if (formalPlayed(team.id, fmt) >= db.settings.maxFormal) return send(c, { t: 'error', msg: '本队正式场次已满' });
       }
       leaveQueues(team.id);
@@ -1623,7 +1622,6 @@ function onTeam(c, m) {
       if (r.mode === 'formal') {
         if (db.settings.locked) return send(c, { t: 'error', msg: '已锁分，不能加入正式房间' });
         if (formalPlayed(r.teams[0], fmt) >= db.settings.maxFormal) return send(c, { t: 'error', msg: '房主正式场次已满' });
-        if (!prepared(team, fmt)) return send(c, { t: 'error', msg: '正式比赛前请先锁定配置' });
         if (formalPlayed(team.id, fmt) >= db.settings.maxFormal) return send(c, { t: 'error', msg: '本队正式场次已满' });
       }
       r.teams[1] = team.id;
@@ -1657,13 +1655,13 @@ function playAction(c, m, room, side) {
   if (!room || !room.state || room.id !== m.room) return send(c, { t: 'error', msg: '对局不存在或已结束' });
   const a = sanitizeAction(m.action);
   const duo = room.state.fmt === 'duo';
-  if (duo && !playerSeat(c.seat)) return a.kind === 'aim' ? undefined : send(c, { t: 'error', msg: '观战席只能看和记录，不能出牌' });
+  if (duo && room.fmt !== 'classic' && !playerSeat(c.seat)) return a.kind === 'aim' ? undefined : send(c, { t: 'error', msg: '观战席只能看和记录，不能出牌' });
   if (room.status === 'paused') return a.kind === 'select' || a.kind === 'aim' ? undefined : send(c, { t: 'error', msg: '对局已暂停，请稍候' });
   if (room.status !== 'live') return send(c, { t: 'error', msg: '对局已结束' });
   const team = room.solo ? room.state.teams[side] : db.teams[c.teamId];
   a.seq = Number(m.seq);
   if (room.solo && (!soloOwn(c, room) || side !== c.soloSide || a.seat !== c.seat)) return send(c, { t: 'error', msg: '每人只能操作自己的角色' });
-  if (duo && !room.solo && (!playerSeat(a.seat) || !canSeat(c, team, a.seat))) return a.kind === 'aim' ? undefined : send(c, { t: 'error', msg: '这名队员由队友的设备操作' });
+  if (duo && !room.solo && (!playerSeat(a.seat) || (room.fmt !== 'classic' && !canSeat(c, team, a.seat)))) return a.kind === 'aim' ? undefined : send(c, { t: 'error', msg: '这名队员由队友的设备操作' });
   const r = EN(room.state).act(room.state, side, a);
   if (!r.ok) {
     if (room.state.phase !== 'pick' && (a.kind === 'select' || a.kind === 'aim')) return;
@@ -1882,17 +1880,8 @@ function onAdmin(c, m) {
     case 'admin.abort':
       if (room) abort(room, String(m.reason || '管理员终止').slice(0, 60));
       return reply({ ok: true });
-    case 'admin.unlockCfg': {
-      const t = db.teams[m.team];
-      if (t) {
-        t.cfgLocked = false;
-        t.cfgDefaulted = false;
-        audit('admin.unlockCfg', { team: t.name });
-        save();
-        markLobby();
-      }
-      return reply({ ok: true });
-    }
+    case 'admin.unlockCfg':
+      return reply({ err: '两种赛制均在每场开局时选角' });
     case 'admin.removeTeam': {
       if (inKnockout(m.team)) return reply({ err: '该队在淘汰赛对阵中，请先到「淘汰赛」页处理' });
       const t = db.teams[m.team];
@@ -2151,7 +2140,7 @@ function onMessage(c, raw) {
 function onClose(c) {
   conns.delete(c);
   if (c.role === 'solo') return disconnectSolo(c);
-  if (c.role === 'team' && c.teamId && seatOf(c) >= 0 && online(c.teamId)) {
+  if (c.role === 'team' && c.teamId && online(c.teamId)) {
     // 队友的设备还在线：座位空出来了，刷新大厅和对局里的座位状态
     const t = db.teams[c.teamId];
     const r = t && db.rooms[t.room];
@@ -2187,13 +2176,13 @@ function screenSnapshot() {
     settings: publicSettings(),
     online: onlineTeams(),
     teams: teams.length,
-    ready: teams.filter(cfgReady).length,
+    ready: teams.length, // 两种赛制均无需提前锁定配置
     rooms: Object.values(db.rooms)
       .filter(shown)
       .sort((x, y) => (x.status === 'ended') - (y.status === 'ended') || (y.mode === 'formal') - (x.mode === 'formal') || y.stage - x.stage || x.created - y.created)
       .map((r) => ({ id: r.id, mode: r.mode, status: r.status, stage: r.stage, ko: r.ko ? r.ko.label : '', manual: !!r.manual, deadline: r.deadline, remaining: r.status === 'paused' ? r.remaining : Math.max(0, r.deadline - now), pausedBy: r.pausedBy || '', view: EN(r.state).publicView(r.state) })),
     board: st.boardPublic ? board().map((r) => ({ rank: r.rank, name: r.name, played: r.played, wins: r.wins, draws: r.draws, losses: r.losses, base: r.base, bonus: r.bonus, total: r.total, avg: r.avg, defOk: r.defOk })) : [],
-    configs: st.cfgPublic ? teams.map((t) => ({ name: t.name, cfg: t.cfg, locked: cfgReady(t) })).sort((a, b) => a.name.localeCompare(b.name, 'zh')) : null,
+    configs: null, // 每场开局盲选，不公示历史阵容
     recent: db.matches.filter((m) => !m.void).slice(-8).reverse().map((m) => ({ stage: m.stage, ko: m.ko ? m.ko.label : '', manual: !!m.manual, names: m.names, total: m.final.total.map((v, i) => v + adjOf(m, i)), win: m.final.win })),
     entry: entries(),
     ctl: db.ctl,
@@ -2237,7 +2226,7 @@ function adminSnapshot() {
       online: r.teams.map((id, side) => r.solo ? soloSideHere(r, side) : !!id && online(id)),
       teamIds: r.teams.slice(),
       seats: r.teams.map((id, side) => r.solo ? soloSeats(r, side).seats : seatsOf(db.teams[id])),
-      fmt: r.state ? r.state.fmt || 'classic' : r.fmt || 'classic',
+      fmt: r.fmt || 'classic',
       round: r.state ? r.state.round : 0, phase: r.state ? r.state.phase : '', score: r.state ? r.state.teams.map((t) => t.score) : [], wins: r.state ? r.state.teams.map((t) => t.wins) : [],
       pick: r.state?.phase === 'pick' ? r.state.teams.map((tm) => tm.pick.ready.filter(Boolean).length) : null,
       locked: r.state ? (r.state.fmt === 'duo' ? D.waiting(r.state).map((w) => !w) : r.state.teams.map((t) => !!t.lock)) : [],
@@ -2451,10 +2440,10 @@ function exportData(kind) {
   if (kind === 'matches.csv') {
     return csv([
       ['场次批次', '对局ID', '蓝方', '红方', '蓝方基础', '红方基础', '蓝方奖励', '红方奖励', '蓝方总分', '红方总分', '胜者', '结束时间', '作废', '备注', '赛制', '蓝方阵容', '红方阵容', '蓝方修正', '红方修正', '修正说明', '重赛自'],
-      ...db.matches.map((m) => [m.ko ? '淘汰赛 · ' + m.ko.label : m.manual ? '手动对阵' : m.stage || '随机匹配', m.id, m.names[0], m.names[1], m.final.base[0], m.final.base[1], m.final.bonus[0], m.final.bonus[1], m.final.total[0], m.final.total[1], m.final.win < 0 ? '平局' : m.names[m.final.win], new Date(m.ended).toLocaleString('zh-CN'), m.void ? '是' : '', m.note, m.fmt === 'duo' ? '2V2 组队' : '经典 1V1', ...[0, 1].map((i) => (m.fmt === 'duo' && m.cfgs && m.cfgs[i] && m.cfgs[i].chars ? m.cfgs[i].chars.map(D.charName).join(' + ') : '')), adjOf(m, 0), adjOf(m, 1), (m.adj || []).map((a) => `${m.names[a.side]} ${a.delta > 0 ? '+' : ''}${a.delta}：${a.reason}${a.by ? `（${a.by}）` : ''}`).join('；'), m.rematchOf || '']),
+      ...db.matches.map((m) => [m.ko ? '淘汰赛 · ' + m.ko.label : m.manual ? '手动对阵' : m.stage || '随机匹配', m.id, m.names[0], m.names[1], m.final.base[0], m.final.base[1], m.final.bonus[0], m.final.bonus[1], m.final.total[0], m.final.total[1], m.final.win < 0 ? '平局' : m.names[m.final.win], new Date(m.ended).toLocaleString('zh-CN'), m.void ? '是' : '', m.note, m.fmt === 'duo' ? '2V2 组队' : m.cfgs?.[0]?.chars ? '1V1 单人' : '经典 1V1', ...[0, 1].map((i) => (m.cfgs && m.cfgs[i] && m.cfgs[i].chars ? m.cfgs[i].chars.map(D.charName).join(' + ') : '')), adjOf(m, 0), adjOf(m, 1), (m.adj || []).map((a) => `${m.names[a.side]} ${a.delta > 0 ? '+' : ''}${a.delta}：${a.reason}${a.by ? `（${a.by}）` : ''}`).join('；'), m.rematchOf || '']),
     ]);
   }
-  return JSON.stringify({ exportedAt: new Date().toISOString(), version: VERSION, settings: Object.assign({}, db.settings, { adminKey: undefined }), teams: Object.values(db.teams).map((t) => ({ id: t.id, name: t.name, cfg: t.cfg, cfgLocked: t.cfgLocked, cfgDefaulted: !!t.cfgDefaulted, lineup: t.lineup, byes: t.byes || 0 })), matches: db.matches, ko: db.ko, board: b, boards, trainingCount: db.trainingCount }, null, 2);
+  return JSON.stringify({ exportedAt: new Date().toISOString(), version: VERSION, settings: Object.assign({}, db.settings, { adminKey: undefined }), teams: Object.values(db.teams).map((t) => ({ id: t.id, name: t.name, cfg: t.cfg, cfgLocked: t.cfgLocked, cfgDefaulted: !!t.cfgDefaulted, lineup: teamLineup(t, selectedFormat(t)), byes: t.byes || 0 })), matches: db.matches, ko: db.ko, board: b, boards, trainingCount: db.trainingCount }, null, 2);
 }
 
 const server = http.createServer((req, res) => {

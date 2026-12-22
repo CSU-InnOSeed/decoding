@@ -130,72 +130,7 @@ async function admin() {
 }
 const errAfter = (c, n, re, label) => c.until((x) => x.errors.length > n && re.test(x.errors[x.errors.length - 1]), label);
 
-// 2V2 机器人：只替本设备能操控的队员出牌（自己认领的座位，或者没人认领的座位）
-function mine(m, seat) {
-  return (m.you === 0 || m.you === 1) && (m.you === seat || !m.room.seats[seat]);
-}
-function choose(c, seat, cid) {
-  c.send({ t: 'act', room: c.room.id, seq: c.view.seq, action: { kind: 'pick', seat, cid } });
-}
-async function confirmPicks(...clients) {
-  for (const c of clients) {
-    assert.equal(c.view.phase, 'pick');
-    const ids = D.normLineup(c.view.me.pick.cid);
-    for (const seat of [0, 1]) if (mine(c.last.match, seat) && !c.view.me.pick.ready[seat]) choose(c, seat, ids[seat]);
-  }
-  for (const c of clients) await c.until((x) => x.view.phase === 'attack', '四人确认后提前进入第 1 轮');
-}
-function decide(v, seat) {
-  if (v.phase === 'pick') return v.me.pick.ready[seat] ? null : { kind: 'pick', seat, cid: D.normLineup(v.me.pick.cid)[seat] };
-  const ch = v.me.chars[seat];
-  if (!ch || !ch.alive || ch.lock || v.phase === 'end') return null;
-  if (v.phase === 'draw') {
-    const c = ch.offer.find((z) => (E.CARDS[z.k].type === 'attack' ? ch.atk : ch.def).length < D.HAND_MAX);
-    return c ? { kind: 'draw', seat, id: c.id } : null;
-  }
-  if (v.phase === 'attack') {
-    const foe = v.op.chars.find((c) => c.alive && c.seat !== v.me.noFocus);
-    const card = ch.atk.find((c) => D.costOf(c.k) <= ch.cp);
-    return card && foe ? { kind: 'attack', seat, id: card.id, target: foe.seat } : { kind: 'attack', seat, pass: true };
-  }
-  if (v.phase === 'defense') {
-    for (const x of (v.reveal ? v.reveal.atk : []).filter((z) => z.from === 'op')) {
-      const d = ch.def.filter((c) => E.eff(c.k, x.k) > 0).sort((p, q) => E.eff(q.k, x.k) - E.eff(p.k, x.k))[0];
-      if (d) return { kind: 'defense', seat, id: d.id, target: x.to };
-    }
-    return { kind: 'defense', seat, pass: true };
-  }
-  if (v.phase === 'result') return { kind: 'ready', seat };
-  return null;
-}
-function autoplay(c, stopAt) {
-  const sent = new Set();
-  c.onMatch = (m) => {
-    const v = m.view;
-    if (m.room.status !== 'live' || !v || (stopAt && stopAt(v))) return;
-    for (const seat of [0, 1]) {
-      if (!mine(m, seat)) continue;
-      const a = decide(v, seat);
-      const key = `${m.room.id}:${v.seq}:${seat}`;
-      if (!a || sent.has(key)) continue;
-      sent.add(key);
-      c.send({ t: 'act', room: m.room.id, seq: v.seq, action: a });
-    }
-  };
-  if (c.last.match) c.onMatch(c.last.match);
-}
-const ended = (c) => c.view && c.view.phase === 'end' && c.room.status === 'ended';
-const AI_WORDS = /GLM|GPT|Gemini|Claude|Kimi|Qwen|DeepSeek|Grok|OpenAI|Anthropic|智谱|通义|月之暗面|深度求索|xAI/i;
-function assertPrivate(v) {
-  for (const ch of v.op.chars) {
-    assert.equal(ch.atk, undefined, '对手区域不含攻击手牌');
-    assert.equal(ch.def, undefined, '对手区域不含防御手牌');
-    assert.equal(ch.aim, undefined, '对手区域不含出牌意向');
-    assert.equal(ch.lock, undefined, '对手区域不含已锁定的选择');
-  }
-  assert.ok(!JSON.stringify(v.op).includes('"id"'), '对手区域不得包含卡牌实例');
-  assert.ok(!AI_WORDS.test(JSON.stringify(v)), '对局数据不出现 AI 名称');
-}
+const { mine, choose, confirmPicks, decide, autoplay, ended, AI_WORDS, assertPrivate } = require('../test-support/battle.js');
 
 let A1; // 蓝鲸队 · 设备一（队员 A）
 let A2; // 蓝鲸队 · 设备二（队员 B）
@@ -1000,7 +935,7 @@ test('正式随机匹配直接选角，观战席只读，选角重启后保留�
   await red.until((x) => x.view.op.pick.ready[0], '只公开确认进度');
   const room = blue.room.id;
   const live = await screen.until((x) => x.last.screen.rooms.find((r) => r.id === room && r.view.teams.some((tm) => tm.pick.ready[0])), '大屏同步选角进度');
-  assert.ok(screen.last.screen.configs.every((cfg) => !('lineup' in cfg)));
+  assert.equal(screen.last.screen.configs, null);
   assert.equal(screen.last.screen.ready, screen.last.screen.teams);
   assert.doesNotMatch(JSON.stringify(live), /"cid"|"tide"/);
   const active = await adm.until((x) => x.last.admin.rooms.find((r) => r.id === room && r.pick?.includes(1)), '管理台确认进度');
@@ -1008,6 +943,13 @@ test('正式随机匹配直接选角，观战席只读，选角重启后保留�
   assert.deepEqual(active.chars, [[], []]);
   choose(blue, 0, 'moon');
   await mate.until((x) => x.view.me.pick.cid[0] === 'moon', '已确认后更换角色');
+  // Windows 上 SIGTERM 会立即结束进程，先等延迟写入的选角存档落盘。
+  if (process.platform === 'win32') {
+    const file = path.join(DIR, 'arena.json');
+    const saved = () => fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8')).rooms[room]?.state.teams.some(tm => tm.pick.cid[0] === 'moon');
+    for (let i = 0; i < 60 && !saved(); i++) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.ok(saved(), '重启前已保存最新选择');
+  }
   await stop();
   await start();
   const a = await team('', blue.token);
@@ -1053,8 +995,6 @@ test('跨赛制队列隔离、分榜、独立正式额度与作废恢复', async
   for (const c of [a, b]) {
     c.send({ t: 'unqueue' });
     await c.until(x => !x.last.lobby.queue, '取消匹配');
-    c.send({ t: 'cfgLock', cfg: { w: 0, r: 0, t: 0 } });
-    await c.until(x => x.last.lobby.team.cfgLocked, '1V1 准备完成');
   }
   a.send({ t: 'room.create', mode: 'training' });
   await a.until(x => x.last.lobby.waitRoom, '等待房间码');
@@ -1066,6 +1006,14 @@ test('跨赛制队列隔离、分榜、独立正式额度与作废恢复', async
   b.send({ t: 'room.join', code, fmt: 'classic' });
   await b.until(x => x.room?.fmt === 'classic', '切换后加入经典房');
   await a.until(x => x.room?.id === b.room.id, '双方进入同一房间');
+  for (const c of [a, b]) {
+    assert.equal(c.view.phase, 'pick');
+    for (const [seat, cid] of ['star', 'sun'].entries()) {
+      c.send({ t: 'act', room: c.room.id, seq: c.view.seq, action: { kind: 'pick', seat, cid } });
+    }
+  }
+  await a.until(x => x.view.phase === 'attack', '单设备确认两个角色');
+  assert.deepEqual(a.view.me.chars.map(ch => ch.cid), ['star', 'sun']);
   a.send({ t: 'room.leave' });
   await b.until(x => x.room.status === 'aborted', '退出试玩');
   b.send({ t: 'room.leave' });
@@ -1078,7 +1026,8 @@ test('跨赛制队列隔离、分榜、独立正式额度与作废恢复', async
     }
     await a.until(x => x.room?.status === 'live', '开赛 ' + fmt);
     assert.equal(a.room.fmt, fmt);
-    if (fmt === 'duo') assert.equal(a.view.phase, 'pick');
+    assert.equal(a.view.phase, 'pick');
+    assert.deepEqual(a.view.me.pick.cid, fmt === 'classic' ? ['star', 'sun'] : ['', ''], '双方赛制独立预填');
     const room = rooms[fmt] = a.room.id;
     for (let i = 0; i < 32 && a.room.status === 'live'; i++) {
       const seq = a.view.seq;

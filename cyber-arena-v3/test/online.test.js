@@ -91,7 +91,7 @@ class Client {
       if (check()) return;
       t = setTimeout(() => {
         this.checks = this.checks.filter((c) => c !== check);
-        reject(new Error(`等待超时：${label}（最近消息：${Object.keys(this.last).join(',')}）`));
+        reject(new Error(`等待超时：${label} ${this.view?.phase} ${this.errors.slice(-3)}（最近消息：${Object.keys(this.last).join(',')}）`));
       }, ms);
       this.checks.push(check);
     });
@@ -125,52 +125,7 @@ async function admin() {
   return c;
 }
 
-// 简单机器人：每个阶段按合法规则立即提交（用于驱动完整对局）
-function decide(v) {
-  const me = v.me;
-  if (me.lock || v.phase === 'end') return null;
-  switch (v.phase) {
-    case 'draft': {
-      const l = v.limits;
-      const fixed = me.cand.d.find((x) => x.id === me.fixedId);
-      const d = (fixed ? [fixed] : []).concat(me.cand.d.filter((x) => x !== fixed));
-      return { kind: 'draft', a: me.cand.a.slice(0, l.a).map((x) => x.id), d: d.slice(0, l.d).map((x) => x.id), t: me.cand.t.slice(0, l.t).map((x) => x.id) };
-    }
-    case 'attack':
-      return me.atk.length ? { kind: 'attack', id: me.atk[0].id } : { kind: 'attack', pass: true };
-    case 'defense': {
-      const inc = v.reveal && v.reveal.theirs;
-      // 按知识库挑效果最好的防御：完全防御优先，其次部分缓解
-      const c = inc && me.def.filter((x) => E.eff(x.k, inc.k) > 0).sort((x, y) => E.eff(y.k, inc.k) - E.eff(x.k, inc.k))[0];
-      return c ? { kind: 'defense', id: c.id } : { kind: 'defense', pass: true };
-    }
-    case 'result':
-      return { kind: 'ready' };
-    case 'trick':
-      return { kind: 'trick', pass: true };
-  }
-  return null;
-}
-function autoplay(c, stopAt) {
-  const sent = new Set();
-  c.onMatch = (m) => {
-    const v = m.view;
-    if (m.room.status !== 'live' || !v || (stopAt && stopAt(v))) return;
-    const a = decide(v);
-    const key = m.room.id + ':' + v.seq;
-    if (!a || sent.has(key)) return;
-    sent.add(key);
-    c.send({ t: 'act', room: m.room.id, seq: v.seq, action: a });
-  };
-  if (c.last.match) c.onMatch(c.last.match);
-}
-const ended = (c) => c.view && c.view.phase === 'end' && c.room.status === 'ended';
-const OP_KEYS = ['name', 'cfg', 'score', 'wins', 'off', 'active', 'counts', 'locked', 'auto'];
-function assertPrivate(v) {
-  assert.deepEqual(Object.keys(v.op).sort(), OP_KEYS.slice().sort(), '对手区域只允许公开字段');
-  assert.ok(!JSON.stringify(v.op).includes('"id"'), '对手区域不得包含卡牌实例');
-  if (v.reveal && v.reveal.theirs) assert.deepEqual(Object.keys(v.reveal.theirs), ['k']);
-}
+const { autoplay, decide, ended, assertPrivate, confirmPicks } = require('../test-support/battle.js');
 
 let A;
 let B;
@@ -205,7 +160,7 @@ test('队伍注册、凭据登录、重名与后台鉴权、导出权限', async
   ADM = await admin();
   assert.equal(ADM.last.admin.teams.length, 2);
   assert.equal(ADM.last.admin.settings.format, 'duo', '新活动默认 2V2 组队赛制');
-  // 以下用例验收经典 1V1 赛制（2V2 的联机用例见 duo-online.test.js）
+  // 以下用例验收单人 1V1 赛制（2V2 的联机用例见 duo-online.test.js）
   ADM.send({ t: 'admin.settings', settings: { format: 'classic' } });
   await ADM.until((x) => x.last.admin.settings.format === 'classic', '切换经典赛制');
   const guest = new Client();
@@ -225,14 +180,27 @@ test('队伍注册、凭据登录、重名与后台鉴权、导出权限', async
   assert.equal(trav.status, 404, '静态文件不能越出 public 目录');
 });
 
-test('试玩随机匹配：完整 2 轮、隐私视图、训练成绩隔离', async () => {
+test('试玩随机匹配：完整 3 轮、隐私视图、训练成绩隔离', async () => {
   A.send({ t: 'queue', mode: 'training' });
   B.send({ t: 'queue', mode: 'training' });
   await A.until((x) => x.view && x.view.mode === 'training', 'A 进入试玩');
   await B.until((x) => x.view && x.view.mode === 'training', 'B 进入试玩');
   assert.equal(A.room.id, B.room.id);
-  assert.equal(A.view.rounds, 2);
-  assert.deepEqual(A.view.me.cfg, E.DEFAULT_CFG, '试玩统一使用均衡训练配置');
+  assert.equal(A.view.rounds, 3);
+  assert.equal(A.room.fmt, 'classic');
+  assert.equal(A.view.fmt, 'duo');
+  await confirmPicks(A, B);
+  assert.equal(A.view.me.chars.length, 2);
+  assert.equal(A.view.me.server.hp, A.view.me.server.max);
+  assert.deepEqual(A.room.timing, ADM.last.admin.settings.timingDuo);
+  const extra = await team('', A.token);
+  await extra.until(x => x.last.match, '同队第二台设备');
+  assert.equal(extra.last.match.you, -1);
+  for (const seat of [0, 1]) {
+    extra.send({ t: 'act', room: A.room.id, seq: A.view.seq, action: { kind: 'attack', seat, pass: true } });
+    await extra.until(x => x.errors.length === seat + 1, '另一台设备不能出牌');
+  }
+  await extra.close();
   assertPrivate(A.view);
   autoplay(A);
   autoplay(B);
@@ -256,21 +224,22 @@ test('迟到与重复提交被拒绝，不能跨阶段出牌', async () => {
   const code = (await A.until((x) => x.last.lobby && x.last.lobby.waitRoom, '创建房间')).code;
   assert.match(code, /^\d{4}$/);
   B.send({ t: 'room.join', code });
-  await B.until((x) => x.view && x.room.status === 'live' && x.view.phase === 'draft', 'B 加入房间');
+  await B.until((x) => x.view && x.room.status === 'live' && x.view.phase === 'pick', 'B 加入房间');
+  await confirmPicks(A, B);
   await A.until((x) => x.view && x.room.status === 'live', 'A 开局');
   const v = A.view;
   const room = A.room.id;
   const n0 = A.errors.length;
-  A.send({ t: 'act', room, seq: v.seq, action: decide(v) });
-  await A.until((x) => x.view.me.lock, 'A 选牌锁定');
-  A.send({ t: 'act', room, seq: v.seq, action: decide(v) });
+  A.send({ t: 'act', room, seq: v.seq, action: decide(v, 0) });
+  await A.until((x) => x.view.me.chars[0].lock, 'A 攻击锁定');
+  A.send({ t: 'act', room, seq: v.seq, action: decide(v, 0) });
   await A.until((x) => x.errors.length > n0, '重复提交报错');
-  A.send({ t: 'act', room, seq: v.seq - 1, action: { kind: 'attack', pass: true } });
+  A.send({ t: 'act', room, seq: v.seq - 1, action: { kind: 'defense', seat: 1, pass: true } });
   await A.until((x) => x.errors.length > n0 + 1, '过期提交报错');
   assert.match(A.errors[A.errors.length - 1], /阶段已变化/);
-  A.send({ t: 'act', room, seq: v.seq, action: { kind: 'attack', pass: true } });
+  A.send({ t: 'act', room, seq: v.seq, action: { kind: 'defense', seat: 1, pass: true } });
   await A.until((x) => x.errors.length > n0 + 2, '跨阶段提交报错');
-  assert.equal(A.view.phase, 'draft');
+  assert.equal(A.view.phase, 'attack');
   A.send({ t: 'room.leave' });
   await A.until((x) => x.last.left, 'A 退出试玩');
   await B.until((x) => x.room.status === 'aborted', 'B 收到试玩终止');
@@ -295,12 +264,12 @@ test('掉线只暂停受影响房间；刷新重连恢复同一状态和剩余�
   await A.close();
   await B.until((x) => x.room.status === 'paused' && x.room.pausedBy === 'disconnect', '对手掉线暂停');
   const frozen = B.room.remaining;
-  assert.ok(frozen < 19000 && frozen > 10000, '暂停时冻结剩余时间：' + frozen);
+  assert.ok(Math.abs(frozen - (A.room.timing.attack * 1000 - 1500)) < 2500, '暂停时冻结剩余时间：' + frozen);
   await new Promise((r) => setTimeout(r, 1200));
   A = await team('', token);
   await A.until((x) => x.view && x.room.status === 'live', '重连后自动恢复');
   assert.equal(A.view.seq, before.seq, '恢复同一阶段');
-  assert.deepEqual(A.view.me.atk, before.me.atk, '手牌不变，不重复抽牌');
+  assert.deepEqual(A.view.me.chars.map(ch => ch.atk), before.me.chars.map(ch => ch.atk), '手牌不变，不重复抽牌');
   assert.equal(A.view.me.score, before.me.score);
   const left = A.room.deadline - A.room.now;
   assert.ok(Math.abs(left - frozen) < 1500, `剩余时间从暂停处继续：${left} vs ${frozen}`);
@@ -311,17 +280,20 @@ test('掉线只暂停受影响房间；刷新重连恢复同一状态和剩余�
   await B.until((x) => x.last.left, 'B 回到大厅');
 });
 
-test('正式统一开赛：配置锁定/默认锁定、并行房间、胜场奖励、排行榜、作废复核、大屏不泄露手牌', async () => {
+test('正式统一开赛：统一配置与禁止自行设置、并行房间、胜场奖励、排行榜、作废复核、大屏不泄露手牌', async () => {
   A.onMatch = null;
   B.onMatch = null;
+  // 双角色机器人短时间内连续跑多场，每个正式赛客户端使用新的连接。
+  await Promise.all([A.close(), B.close()]);
+  A = await team('', A.token);
+  B = await team('', B.token);
   const C = await team('青松队');
   const D = await team('白鸽队');
-  A.send({ t: 'cfgLock', cfg: { w: 1, r: 2, t: 0 } });
-  B.send({ t: 'cfgLock', cfg: { w: 2, r: 0, t: 2 } });
-  C.send({ t: 'cfgLock', cfg: { w: 0, r: 3, t: 1 } });
-  await A.until((x) => x.last.lobby.team.cfgLocked, 'A 锁定配置');
-  A.send({ t: 'cfg', cfg: { w: 0, r: 0, t: 0 } });
-  await A.until((x) => x.errors.some((e) => /已锁定/.test(e)), '锁定后不能改配置');
+  for (const action of ['cfg', 'cfgLock']) {
+    const before = A.errors.length;
+    A.send({ t: action, cfg: { w: 1, r: 2, t: 0 } });
+    await A.until(x => x.errors.length > before && /统一配置/.test(x.errors.at(-1)), '拒绝 ' + action);
+  }
 
   const screen = new Client();
   await screen.opened;
@@ -329,22 +301,27 @@ test('正式统一开赛：配置锁定/默认锁定、并行房间、胜场奖�
   await screen.until((x) => x.last.screen, '大屏连接');
 
   ADM.send({ t: 'admin.settings', settings: { cfgPublic: true } });
-  await screen.until((x) => x.last.screen.configs && x.last.screen.configs.length === 4, '大屏公示配置');
+  await screen.until((x) => x.last.screen.settings.cfgPublic, '大屏设置更新');
+  assert.equal(screen.last.screen.configs, null);
 
   ADM.send({ t: 'admin.plan', mode: 'formal' });
   const plan = await ADM.until((x) => x.last['admin.result'] && x.last['admin.result'].plan, '配对预览');
   assert.equal(plan.pairs.length, 2);
-  assert.deepEqual(plan.unlocked, ['白鸽队']);
+  assert.deepEqual(plan.unlocked, []);
 
   const all = [A, B, C, D];
   all.forEach((c) => (c.last.match = null));
   ADM.send({ t: 'admin.stage', mode: 'formal' });
   for (const c of all) await c.until((x) => x.view && x.view.mode === 'formal' && x.room.stage === 1, '正式开赛 ' + c.id);
-  assert.deepEqual(D.view.me.cfg, E.DEFAULT_CFG, '超时未确认按默认配置锁定');
-  assert.deepEqual(A.view.me.cfg, { w: 1, r: 2, t: 0 });
+  assert.equal(new Set(all.map((c) => c.room.deadline)).size, 1, '统一计时');
+  await confirmPicks(...all);
+  for (const c of all) {
+    assert.equal(c.room.fmt, 'classic');
+    assert.equal(c.view.fmt, 'duo');
+    assert.deepEqual(c.view.me.chars.map(ch => ch.cid), require('../shared/duo.js').DEFAULT_LINEUP);
+  }
   const rooms = new Set(all.map((c) => c.room.id));
   assert.equal(rooms.size, 2, '两组并行');
-  assert.equal(new Set(all.map((c) => c.room.deadline)).size, 1, '统一计时');
 
   await screen.until((x) => x.last.screen.rooms.length === 2, '大屏显示两组');
   all.forEach((c) => autoplay(c));
@@ -352,15 +329,15 @@ test('正式统一开赛：配置锁定/默认锁定、并行房间、胜场奖�
 
   // 大屏消息只含公开信息：不出现任何队伍的候选、手牌、选择或侦察
   const own = new Set();
-  for (const c of all) for (const m of c.all.filter((x) => x.t === 'match' && x.view.me)) for (const k of ['atk', 'def', 'trk']) m.view.me[k].forEach((z) => own.add(z.id));
+  for (const c of all) for (const m of c.all.filter((x) => x.t === 'match' && x.view.me)) for (const ch of m.view.me.chars) for (const k of ['atk', 'def', 'fn']) ch[k].forEach((z) => own.add(z.id));
   for (const m of screen.all.filter((x) => x.t === 'screen')) {
     // 公开设置的 w.intel 是威胁情报的抽取权重。单独校验整份设置，其余字段仍不得含队伍侦察情报。
     const { funcs, ...settings } = m.settings;
     assert.deepEqual(funcs, FUNC_DEFAULT);
     const s = JSON.stringify({ ...m, settings });
-    assert.ok(!/"(cand|sel|intel|lock|discard)"/.test(s), '大屏不含私有字段');
-    m.rooms.forEach((r) => r.view.teams.forEach((tm) => assert.equal(typeof tm.counts.atk, 'number')));
-    assert.ok(!/"id":"c\d+"/.test(s), '大屏不含卡牌实例');
+    assert.ok(!/"(cand|sel|aim|intel|lock|discard|seeAll|traps|offer)":/.test(s), '大屏不含私有字段');
+    m.rooms.forEach((r) => r.view.teams.forEach((tm) => tm.chars.forEach(ch => assert.equal(typeof ch.counts.atk, 'number'))));
+    for (const id of own) assert.ok(!s.includes(`"${id}"`), '大屏不含卡牌实例');
   }
   assert.ok(own.size > 0);
 
@@ -373,8 +350,8 @@ test('正式统一开赛：配置锁定/默认锁定、并行房间、胜场奖�
   }
   const totals = snap.board.map((r) => r.total);
   assert.deepEqual(totals, totals.slice().sort((x, y) => y - x), '排行榜按总积分排序');
-  assert.ok(snap.teams.find((t) => t.name === '白鸽队').cfgDefaulted);
-  assert.ok(snap.audit.some((e) => e.ev === 'cfg.default'), '默认锁定写入日志');
+
+  assert.ok(snap.teams.every(t => !t.cfgLocked && !t.cfgDefaulted), '开赛无需锁定旧配置');
 
   const target = snap.matches[0];
   ADM.send({ t: 'admin.void', match: target.id, void: true, note: '测试作废' });
@@ -427,8 +404,8 @@ test('服务器重启后恢复进行中的对局（同一阶段、手牌与比�
   B = await team('', tb);
   await A.until((x) => x.view && x.room.id === room && x.room.status === 'live', '重启后恢复房间');
   assert.equal(A.view.seq, before.seq);
-  assert.deepEqual(A.view.me.atk, before.me.atk);
-  assert.deepEqual(A.view.me.def, before.me.def);
+  assert.deepEqual(A.view.me.chars.map(ch => ch.atk), before.me.chars.map(ch => ch.atk));
+  assert.deepEqual(A.view.me.chars.map(ch => ch.def), before.me.chars.map(ch => ch.def));
   ADM = await admin();
   assert.ok(ADM.last.admin.audit.length >= 0);
   autoplay(A);
@@ -456,8 +433,9 @@ test('卡池：后台切换只影响之后新开的对局，大厅与大屏可�
   await A.until((x) => x.view && x.room.status === 'live', 'A 开局');
   await B.until((x) => x.view && x.room.status === 'live', 'B 开局');
   assert.equal(A.view.pool, 'ai', '新对局使用开局时的卡池');
+  await confirmPicks(A, B);
   const P = E.POOLS.ai;
-  assert.ok(A.view.me.cand.a.every((c) => P.normal.includes(c.k)) && A.view.me.cand.d.every((c) => P.def.includes(c.k)), '候选来自所选卡池');
+  assert.ok(A.view.me.chars.every(ch => ch.atk.every(c => P.normal.includes(c.k) || P.high.includes(c.k)) && ch.def.every(c => P.def.includes(c.k))), '首轮手牌来自所选卡池');
   ADM.send({ t: 'admin.settings', settings: { pool: 'classic' } });
   await ADM.until((x) => x.last.admin.settings.pool === 'classic', '后台切回经典卡池');
 
