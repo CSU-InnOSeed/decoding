@@ -27,6 +27,7 @@ app.use(express.json({ limit: '12mb' }));
 // 请求体不是合法 JSON 时返回统一的错误格式，而不是 HTML 报错页
 app.use((err, req, res, next) => (err && err.type === 'entity.parse.failed' ? res.status(400).json({ code: 400, message: '请求内容不是合法的 JSON' }) : next(err)));
 
+app.use('/api/lessons', require('./api/lessons')(A.authRequired, A.roleRequired));
 app.use('/api/auth', require('./api/auth'));
 app.use('/api/users', require('./api/users'));
 app.use('/api/questions', require('./api/questions'));

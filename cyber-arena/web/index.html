@@ -31,6 +31,7 @@
 .activity svg{width:38px;flex:none;stroke:var(--accent);fill:none;stroke-width:1.6}
 .activity strong{margin-left:auto;color:var(--accent);font-size:24px}
 @media(max-width:480px){.activity{padding:20px 14px;gap:12px}.activity svg{width:28px}}
+.activity.training{--accent:#4ff3d4}
 </style>
 </head>
 <body>
@@ -43,6 +44,10 @@
 <main class="portal" id="activities" hidden>
   <small>CYBER ARENA</small>
   <h1>选择活动</h1>
+  <a class="activity training" href="/card/learn.html">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 9Q10 5 2 7v19q8-2 14 2 6-4 14-2V7q-8-2-14 2v19M6 12l6 1m-6 4 6 1m14-6-6 1m6 4-6 1"/></svg>
+    <div><b>网络知识讲解</b><span>生活案例 · 认识攻击牌 · 学会如何防御</span></div><strong>→</strong>
+  </a>
   <a class="activity" href="?activity=quiz">
     <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 4h24v19H16l-7 6v-6H4zM10 11h12M10 16h8"/></svg>
     <div><b>网络知识竞赛</b><span>输入 6 位房间码 · 查看历史成绩</span></div><strong>→</strong>
