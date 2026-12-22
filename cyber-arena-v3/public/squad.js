@@ -407,6 +407,11 @@
       }
     });
   }
+  // 联机优先本人席位。单人操控两名角色时跟随正在操作的位置。
+  function voiceSeat() {
+    if (isLocal() || A.C.room?.fmt === 'classic') return S.seat === 1 ? 1 : 0;
+    return S.you;
+  }
   function onView(v, room) {
     const C = A.C;
     const prev = C.view && C.view.fmt === 'duo' ? C.view : null;
@@ -494,6 +499,15 @@
       S.tickIdx = 0;
     }
     A.render();
+    if (step && root.ArenaVoice) {
+      root.ArenaVoice.stop();
+      // 联机第一帧是私密选角，等阵容揭晓后再按最终角色播放。
+      const intro = v.phase === 'attack' && v.round === 1 && (fresh || prev.phase === 'pick');
+      if (intro || !fresh) {
+        root.ArenaVoice.speak(v, A.SFX, voiceSeat(), intro ? 'intro' : settle ? 'settle' : v.phase,
+          reveal && fxOn() ? 1300 : 0);
+      }
+    }
     if (animate) playSettle(v, ending);
     else {
       if (settle) soundOnly(v);
@@ -962,7 +976,7 @@
     S.scoreHold = null;
     if (A.C.mode === 'game' && A.C.view && A.C.view.fmt === 'duo') {
       renderGame();
-      if (ending && A.C.view === v) endFx(v);
+      if (ending && A.C.view.id === v.id && A.C.view.phase === 'end') endFx(v);
     }
   }
   function soundOnly(v) {
@@ -976,6 +990,7 @@
     else if (tk.some((t) => t.cure)) A.SFX.cure();
   }
   function endFx(v) {
+    root.ArenaVoice?.speak(v, A.SFX, voiceSeat(), 'victory', 250);
     const f = v.final;
     if (!f) return;
     A.SFX[f.win === 'me' ? 'win' : f.win === 'op' ? 'lose' : 'tie']();

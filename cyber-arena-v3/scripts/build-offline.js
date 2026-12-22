@@ -26,6 +26,8 @@ inline('<script src="engine.js"></script>', path.join(root, 'shared', 'engine.js
 inline('<script src="duo.js"></script>', path.join(root, 'shared', 'duo.js'), 'shared/duo.js');
 inline('<script src="card-icons.js"></script>', path.join(root, 'public', 'card-icons.js'), 'public/card-icons.js');
 inline('<script src="stage3d.js"></script>', path.join(root, 'public', 'stage3d.js'), 'public/stage3d.js');
+inline('<script src="voice-data.js"></script>', path.join(root, 'public', 'voice-data.js'), 'public/voice-data.js');
+inline('<script src="arena-voice.js"></script>', path.join(root, 'public', 'arena-voice.js'), 'public/arena-voice.js');
 inline('<script src="squad.js"></script>', path.join(root, 'public', 'squad.js'), 'public/squad.js');
 
 // 2V2 角色立绘：内联成 data URI，3D 舞台优先从 window.SQUAD_ART 取图（本地文件打开也能读像素做立体立牌）
