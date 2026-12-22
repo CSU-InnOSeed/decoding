@@ -876,6 +876,12 @@ test('观战记录随临时存档恢复，每队限 60 条，结算复核文件�
   watcher.send({ t: 'note', room, text });
   await blue.until((x) => x.last.match.notes?.[0]?.text === text, '记录落盘前已同步');
   const original = blue.last.match.notes[0];
+  // Windows 的 SIGTERM 会直接终止进程，等待服务端的延迟保存完成。
+  const snapshot = path.join(DIR, 'arena.json');
+  for (let i = 0; i < 60; i++) {
+    if (fs.existsSync(snapshot) && JSON.parse(fs.readFileSync(snapshot, 'utf8')).rooms[room]?.notes?.[0]?.length) break;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
   await stop();
   // 仅在测试专用的临时目录内补齐到 59 条，避免用真实时间等候 60 次限频。
   const file = path.join(DIR, 'arena.json');
@@ -919,4 +925,73 @@ test('观战记录随临时存档恢复，每队限 60 条，结算复核文件�
   assert.ok(!JSON.stringify(archive.summary).includes(text));
   assert.ok(!JSON.stringify(D.publicView(archive.state)).includes(text));
   assert.deepEqual(archive.summary.history[0].cp, [[[3, 0], [3, 0]], [[3, 0], [3, 0]]]);
+});
+
+test('跨赛制队列隔离、分榜、独立正式额度与作废恢复', async (t) => {
+  const adm = await admin();
+  const cmd = roomCommands(adm);
+  const a = await team('分榜甲'), b = await team('分榜乙');
+  t.after(async () => { for (const c of [a, b, adm]) await c.close(); });
+  await cmd('settings', { settings: { maxFormal: 1, locked: false, boardPublic: true, queues: { formal: true, training: true } } });
+  const choose = async (c, fmt) => {
+    c.send({ t: 'format', fmt });
+    await c.until(x => x.last.lobby.settings.format === fmt && !x.last.lobby.queue, '切换 ' + fmt);
+  };
+  await choose(a, 'classic');
+  await choose(b, 'duo');
+  for (const c of [a, b]) c.send({ t: 'queue', mode: 'training' });
+  for (const c of [a, b]) await c.until(x => x.last.lobby.queue, '不同赛制各自等待');
+  a.send({ t: 'format', fmt: 'duo' });
+  await errAfter(a, 0, /取消/, '排队不能切换');
+  for (const c of [a, b]) {
+    c.send({ t: 'unqueue' });
+    await c.until(x => !x.last.lobby.queue, '取消匹配');
+    c.send({ t: 'cfgLock', cfg: { w: 0, r: 0, t: 0 } });
+    c.send({ t: 'lineup', seat: 0, cid: 'fox' });
+    c.send({ t: 'lineup', seat: 1, cid: 'dragon' });
+    c.send({ t: 'lineupLock' });
+    await c.until(x => x.last.lobby.team.lineupLocked && x.last.lobby.team.cfgLocked, '准备完成');
+  }
+  a.send({ t: 'room.create', mode: 'training' });
+  await a.until(x => x.last.lobby.waitRoom, '等待房间码');
+  const code = a.last.lobby.waitRoom.code;
+  b.send({ t: 'room.join', code });
+  await b.until(x => x.last['room.format']?.fmt === 'classic', '跨赛制房间必须确认');
+  assert.ok(!b.room);
+  await choose(b, 'classic');
+  b.send({ t: 'room.join', code, fmt: 'classic' });
+  await b.until(x => x.room?.fmt === 'classic', '切换后加入经典房');
+  await a.until(x => x.room?.id === b.room.id, '双方进入同一房间');
+  a.send({ t: 'room.leave' });
+  await b.until(x => x.room.status === 'aborted', '退出试玩');
+  b.send({ t: 'room.leave' });
+  const rooms = {};
+  for (const fmt of ['classic', 'duo']) {
+    for (const c of [a, b]) {
+      await choose(c, fmt);
+      assert.equal(c.last.lobby.team.played, 0);
+      c.send({ t: 'queue', mode: 'formal', fmt });
+    }
+    await a.until(x => x.room?.status === 'live', '开赛 ' + fmt);
+    assert.equal(a.room.fmt, fmt);
+    const room = rooms[fmt] = a.room.id;
+    for (let i = 0; i < 32 && a.room.status === 'live'; i++) {
+      const seq = a.view.seq;
+      await cmd('skip', { room });
+      await a.until(x => x.view.seq !== seq || x.room.status === 'ended', '推进阶段');
+    }
+    for (const c of [a, b]) {
+      await c.until(x => x.room.status === 'ended' && x.last.lobby.team.played === 1, '独立结算');
+      c.send({ t: 'room.leave' });
+    }
+    const n = a.errors.length;
+    a.send({ t: 'room.create', mode: 'formal' });
+    await errAfter(a, n, /已满/, '本赛制已满');
+  }
+  const played = (x, fmt) => x.last.admin.boards[fmt].find(row => row.id === a.id)?.played || 0;
+  await adm.until(x => played(x, 'classic') === 1 && played(x, 'duo') === 1, '双榜独立');
+  await cmd('void', { match: rooms.classic, void: true });
+  await adm.until(x => !played(x, 'classic') && played(x, 'duo') === 1, '作废只影响该榜');
+  await choose(a, 'classic');
+  assert.equal(a.last.lobby.team.played, 0);
 });

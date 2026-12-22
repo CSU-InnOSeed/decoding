@@ -261,7 +261,7 @@ input[type=text],input[type=password],input[type=number],select,textarea{font-si
   </section>
 
   <section data-tab="board" hidden>
-    <div class="panel"><h2>排行榜</h2><p class="sub" id="boardSub"></p><div class="scroll" id="boardTable"></div></div>
+    <div class="panel"><h2>排行榜</h2><select id="boardFormat" aria-label="排行榜赛制"><option value="">跟随主持人赛制</option><option value="classic">1V1 经典</option><option value="duo">2V2 组队</option></select><p class="sub" id="boardSub"></p><div class="scroll" id="boardTable"></div></div>
   </section>
 
   <section data-tab="settings" hidden>
@@ -270,10 +270,10 @@ input[type=text],input[type=password],input[type=number],select,textarea{font-si
       <p class="sub" id="adminWho" hidden></p>
       <p class="sub">修改后点「保存设置」生效。阶段时长默认按方案书：选牌 50 秒、攻击 20 秒、防御 20 秒、结算 30 秒、锦囊 60 秒（每轮约 3 分钟）；2V2 赛制没有选牌和锦囊阶段，默认攻击 40 秒、防御 35 秒、结算 25 秒（每轮约 100 秒，一台设备也来得及替两名队员出牌）。对新进入的阶段生效。</p>
       <form id="setForm" class="form">
-        <label class="f">每队正式场次<input type="number" name="maxFormal" min="1" max="10"></label>
+        <label class="f">每队正式场次（每种赛制独立计算）<input type="number" name="maxFormal" min="1" max="10"></label>
         <label class="f">排名方式<select name="rankBy"><option value="total">累计总积分（等场次）</option><option value="avg">场均总积分（场次不等）</option></select></label>
         <label class="f">掉线宽限（秒）<input type="number" name="graceSec" min="10" max="600"></label>
-        <label class="f">赛制（之后新开的对局生效）<select name="format"><option value="duo">2V2 组队（两人上场，可加一人观战）</option><option value="classic">经典 1V1（每队一手牌）</option></select></label>
+        <label class="f">主持人开赛、大屏榜单与默认赛制<select name="format"><option value="duo">2V2 组队（两人上场，可加一人观战）</option><option value="classic">经典 1V1（每队一手牌）</option></select></label>
         <label class="f">卡池（之后新开的对局生效）<select name="pool" id="poolSelect"></select></label>
         <label class="f">活动口令（自助注册时需要，留空不需要）<input type="text" name="eventCode" maxlength="20" autocomplete="off"></label>
         <label class="f">选牌 / 补牌（秒）<input type="number" name="t_draft" min="5" max="600"></label>
@@ -702,9 +702,12 @@ function renderMatches() {
 function renderBoard() {
   const s = A.snap;
   const avg = s.settings.rankBy === 'avg';
-  setHTML($('#boardSub'), `当前按${avg ? '场均总积分 → 胜率 → 场均成功防御' : '累计总积分 → 胜场数 → 成功防御次数'}排序；仍同分可并列。无有效场次的队伍不进入排名。${s.settings.boardPublic ? '' : ' <span class="gold">榜单当前未公开。</span>'}`);
-  if (!s.board.length) return setHTML($('#boardTable'), '<p class="sub">暂无成绩。</p>');
-  setHTML($('#boardTable'), `<table><thead><tr><th class="num">#</th><th>队伍</th><th class="num">场</th><th class="num">胜</th><th class="num">平</th><th class="num">负</th><th class="num">基础</th><th class="num">奖励</th><th class="num">修正</th><th class="num">总积分</th><th class="num">场均</th><th class="num">成功防御</th></tr></thead><tbody>${s.board.map((r) => `<tr><td class="num"><b>${r.rank}</b></td><td>${esc(r.name)}</td><td class="num">${r.played}</td><td class="num">${r.wins}</td><td class="num">${r.draws}</td><td class="num">${r.losses}</td><td class="num">${sign(r.base)}</td><td class="num">${r.bonus}</td><td class="num ${r.adj ? 'gold' : 'muted'}">${r.adj ? sign(r.adj) : '—'}</td><td class="num"><b>${sign(r.total)}</b></td><td class="num">${r.avg}</td><td class="num">${r.defOk}</td></tr>`).join('')}</tbody></table>`);
+  const fmt = $('#boardFormat').value || s.settings.format;
+  const ranking = s.boards[fmt];
+  $('#boardFormat').onchange = renderBoard;
+  setHTML($('#boardSub'), `${fmt === 'duo' ? '2V2' : '1V1'} · 当前按${avg ? '场均总积分 → 胜率 → 场均成功防御' : '累计总积分 → 胜场数 → 成功防御次数'}排序；仍同分可并列。无有效场次的队伍不进入排名。${s.settings.boardPublic ? '' : ' <span class="gold">榜单当前未公开。</span>'}`);
+  if (!ranking.length) return setHTML($('#boardTable'), '<p class="sub">暂无成绩。</p>');
+  setHTML($('#boardTable'), `<table><thead><tr><th class="num">#</th><th>队伍</th><th class="num">场</th><th class="num">胜</th><th class="num">平</th><th class="num">负</th><th class="num">基础</th><th class="num">奖励</th><th class="num">修正</th><th class="num">总积分</th><th class="num">场均</th><th class="num">成功防御</th></tr></thead><tbody>${ranking.map((r) => `<tr><td class="num"><b>${r.rank}</b></td><td>${esc(r.name)}</td><td class="num">${r.played}</td><td class="num">${r.wins}</td><td class="num">${r.draws}</td><td class="num">${r.losses}</td><td class="num">${sign(r.base)}</td><td class="num">${r.bonus}</td><td class="num ${r.adj ? 'gold' : 'muted'}">${r.adj ? sign(r.adj) : '—'}</td><td class="num"><b>${sign(r.total)}</b></td><td class="num">${r.avg}</td><td class="num">${r.defOk}</td></tr>`).join('')}</tbody></table>`);
 }
 
 function readFuncs(f) {

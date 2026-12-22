@@ -361,7 +361,7 @@ test('页面里不写站点根路径（/xxx），挂到任意子路径下都能�
 
 test('浏览器只自动沿用答题系统的同学身份；切换账号不退出答题系统', () => {
   // 取出页面里的登录状态代码，配一个假的 localStorage 来跑
-  const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
   const a = src.indexOf('const store = {');
   const b = src.indexOf('\n};\n', src.indexOf('const Acct = {')) + 4;
   assert.ok(a > 0 && b > a, '找不到页面里的登录状态代码');

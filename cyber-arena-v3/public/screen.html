@@ -793,7 +793,7 @@ function renderConfigs() {
 function renderBoard() {
   const s = snap;
   const avg = s.settings.rankBy === 'avg';
-  $('#rankBy').textContent = avg ? '按场均总积分' : '按累计总积分';
+  $('#rankBy').textContent = (s.settings.format === 'duo' ? '2V2 · ' : '1V1 · ') + (avg ? '按场均总积分' : '按累计总积分');
   $('#totHead').textContent = avg ? '场均' : '总积分';
   const list = $('#board');
   if (!s.board.length) {
