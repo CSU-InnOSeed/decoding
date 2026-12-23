@@ -133,7 +133,7 @@ test('报名校验、换场暂停、复核旧场重赛、双复核、发布与�
   t.seats[1]=t.seats[0];
   assert.match(admin('Start',{size:24}).err,/不同账号/);
   t.seats[1]=b;
-  assert.ok(admin('Start',{size:24}).ok);
+  assert.ok(admin('Start',{size:24,format:'groups'}).ok);
   assert.ok(admin('Start',{size:24}).err);
   assert.ok(admin('Next').err);
   assert.ok(admin('Confirm').err);
@@ -194,7 +194,7 @@ test('报名校验、换场暂停、复核旧场重赛、双复核、发布与�
 
 test('掉线仅暂停相应房间，裁定弃权计胜负不增加净胜值，16 队只打一轮小组赛',()=>{
   const {db,cup,admin,finish,c}=setup(16);
-  assert.ok(admin('Start',{size:16}).ok);
+  assert.ok(admin('Start',{size:16,format:'groups'}).ok);
   const games=c.rounds[0].games, g=games[0],room=db.rooms[g.room], team=db.teams[g.teams[0]];
   const b=team.seats.pop();
   cup.checkSeats(room);
@@ -216,4 +216,60 @@ test('掉线仅暂停相应房间，裁定弃权计胜负不增加净胜值，16
   const group=rules.standings(c)[0];
   assert.deepEqual(group.map(r=>[r.pts,r.played,r.hp,r.score]),[[3,1,0,0],[0,1,0,0]]);
   assert.equal(group[0].id,g.teams[1]);
+});
+
+
+test('单败赛最低 10 队，直接开正式赛，轮空及胜者补齐下一轮，名次不重复',()=>{
+  const small=setup(9);
+  assert.match(small.admin('Start',{size:9}).err,/10–32/);
+  for(let size=10;size<=32;size++){
+    const {db,admin,cup,c,finish}=setup(size);
+    assert.ok(admin('Start',{size}).ok);
+    assert.ok(Object.values(db.rooms).every(r=>r.mode==='formal'));
+    assert.ok(admin('Start',{size}).err);
+    assert.ok(admin('Publish').err);
+    assert.ok(admin('Next').err);
+    assert.equal(c.phase,'knockout');
+    const r=c.rounds[0];
+    assert.equal(r.slots.filter(Boolean).length,(size<=16?16:32)-size);
+    assert.deepEqual([...r.slots.filter(Boolean),...r.games.flatMap(g=>g.teams)].sort(),list(size).sort());
+    let total=0;
+    while(c.phase==='knockout'){
+      const batch=c.rounds[c.index].games;
+      const playing=batch.flatMap(g=>g.teams);
+      assert.equal(new Set(playing).size,2*batch.length);
+      for(const g of batch) finish(g,1);
+      total+=batch.length;
+      assert.ok(total<=size);
+      if (c.nextAt) cup.tick(c.nextAt+1);
+    }
+    assert.equal(total,size);
+    assert.equal(c.phase,'awards');
+    assert.equal(cup.snapshot('screen').ranks,undefined);
+    assert.ok(admin('Publish').ok);
+    assert.equal(cup.exportRows(true).length,size+1);
+    assert.equal(cup.exportRows(false).length,size+1);
+    assert.deepEqual(c.ranks.map(row=>row.id).sort(),list(size).sort());
+    assert.equal(c.ranks.reduce((n,row)=>n+row.played,0),2*size);
+    assert.deepEqual(c.ranks.slice(0,4).map(row=>row.id),c.rounds.at(-1).games.flatMap(g=>g.teams.slice().reverse()));
+  }
+});
+
+test('10–14 队按实际人数直接开首轮房间，轮空队不占场次',()=>{
+  for (const [size,matches,byes] of [[10,2,6],[11,3,5],[12,4,4],[13,5,3],[14,6,2]]) {
+    const {db,admin,c,cup,finish}=setup(size);
+    assert.ok(admin('Start',{size}).ok);
+    const first=cup.snapshot('screen').rounds[0];
+    assert.equal(first.byes.length,byes);
+    assert.equal(first.games.length,matches);
+    assert.equal(Object.keys(db.rooms).length,matches);
+    c.rounds[0].games.forEach(g=>finish(g));
+    cup.tick(c.nextAt+1);
+    const quarter=c.rounds[1].games.flatMap(g=>g.teams);
+    assert.equal(new Set(quarter).size,8);
+    for (const bye of first.byes) {
+      assert.ok(quarter.includes(bye.id));
+      assert.equal(cup.snapshot('team').rows.find(r=>r.id===bye.id).played,0);
+    }
+  }
 });

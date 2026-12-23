@@ -70,7 +70,7 @@ module.exports = function tournament({
     if (ready.length) saved('cup.rooms', { rooms: ready.map(g => g.room) });
   }
   function next(cup, now) {
-    if (cup.phase === 'knockout') cup.rounds.push(rules.nextKnockout(current(cup)));
+    if (cup.phase === 'knockout') cup.rounds.push(rules.nextKnockout(current(cup),round(cup).slots));
     cup.index++;
     cup.nextAt = 0;
     saved('cup.round');
@@ -83,9 +83,9 @@ module.exports = function tournament({
       cup.phase = 'review16';
       cup.index = cup.groupCount - 1;
       delete cup.repair;
-    } else if (cup.phase === 'knockout' && cup.index === cup.groupCount + 3) {
+    } else if (cup.phase === 'knockout' && (round(cup).finals || (!cup.direct && cup.index === cup.groupCount + 3))) {
       cup.phase = 'awards';
-      cup.ranks = rules.finalRanks(cup);
+      cup.ranks = cup.direct ? rules.directRanks(cup) : rules.finalRanks(cup);
     } else {
       cup.nextAt = Date.now() + BREAK;
     }
@@ -175,17 +175,19 @@ module.exports = function tournament({
       if (cup.phase !== 'signup') return fail('已经开赛，不能重复抽签');
       if (db.settings.closed || db.settings.locked) return fail('请先开放选手入口并解除锁分');
       const ids = cup.entries;
-      if (ids.length < 16 || ids.length > 32) return fail('8 组取前二需要 16–32 支队伍');
-      if (m.size !== ids.length) return fail('请确认分组人数');
+      const direct = m.format !== 'groups';
+      if (ids.length < (direct ? 10 : 16) || ids.length > 32) return fail(direct?'单败淘汰赛需要 10–32 支队伍':'8 组取前二需要 16–32 支队伍');
+      if (m.size !== ids.length) return fail('请确认参赛人数');
       const bad = ids.find(id => problem(db.teams[id]));
       if (bad) return fail(name(bad) + '：' + problem(db.teams[bad]));
       cup.names = Object.fromEntries(ids.map(id => [id, db.teams[id].name]));
-      Object.assign(cup, rules.draw(ids), { phase: 'groups', startedAt: Date.now() });
-      cup.groupCount = cup.rounds.length;
+      const schedule=direct ? rules.directDraw(ids) : rules.draw(ids);
+      Object.assign(cup,schedule,{direct,phase:direct?'knockout':'groups',startedAt:Date.now()});
       delete cup.code;
-      saved(m.t, { groups: cup.groups });
-      launchReady(cup, Date.now());
-      return ok('已随机分成 8 组并开始首轮');
+      cup.groupCount=cup.direct?0:cup.rounds.length;
+      saved(m.t,{lots:cup.lots,groups:cup.groups});
+      launchReady(cup,Date.now());
+      return ok('正式开赛，已随机抽签');
     }
     if (m.t === 'admin.cupArchive' || m.t === 'admin.cupStop') {
       const running = !['signup','published'].includes(cup.phase);
@@ -265,7 +267,7 @@ module.exports = function tournament({
     const joined = team && cup.entries.includes(team.id);
     const overview = {
       id: cup.id, name: cup.name, phase: cup.phase, title: REVIEW[cup.phase] || round(cup)?.label,
-      count: cup.entries.length, index: cup.index, nextAt: cup.nextAt, hold: cup.hold,
+      direct:!!cup.direct, count: cup.entries.length, index: cup.index, nextAt: cup.nextAt, hold: cup.hold,
     };
     if (admin) Object.assign(overview, { code: cup.code, revision: cup.revision });
     if (team) Object.assign(overview, { joined, captain: captain(team,c), issue: cup.phase === 'signup' ? problem(team) : '' });
@@ -275,12 +277,14 @@ module.exports = function tournament({
       }));
       return overview;
     }
-    const groups = rules.standings(cup);
+    const groups = cup.direct ? [] : rules.standings(cup);
+    if (cup.direct) overview.rows=rules.directRows(cup);
     const showRank = cup.phase === 'published' || admin;
     return {
       ...overview, groups,
       rounds: cup.rounds.map(r => ({
         label: r.label, ko: !!r.ko,
+        byes:(r.slots||[]).filter(Boolean).map(id=>({id,name:name(id)})),
         games: r.games.map(g => {
           const room = db.rooms[g.room];
           const issues = pending(g) && r === round(cup) ? g.teams.filter(id => problem(db.teams[id])).map(name) : [];
@@ -302,6 +306,10 @@ module.exports = function tournament({
     const cup = db.cup;
     const safe = s => /^[=+@-]/.test(s) ? "'" + s : s;
     const avg = (row,field) => (row[field] / row.played).toFixed(2);
+    if (!details && cup?.direct) return [
+      ['名次','队名','阶段','正式场次','胜','负','场均净胜血量','场均净胜基础分','签号'],
+      ...(cup.phase==='published'?cup.ranks:[]).map(r=>[r.rank,safe(r.name),r.title,r.played,r.wins,r.losses,avg(r,'hp'),avg(r,'score'),r.lot]),
+    ];
     if (!details) return [
       ['名次','队名','组别','组内名次','阶段','胜','平','负','场均积分','场均净胜血量','场均净胜基础分','签号'],
       ...(cup?.phase === 'published' ? cup.ranks : []).map(row => [

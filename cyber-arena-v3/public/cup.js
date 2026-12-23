@@ -13,12 +13,15 @@ window.Cup = (() => {
   const table = (heads,rows) => `<div class="cuScroll"><table class="cuTbl"><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
   const avg = (row,k) => row.played ? (row[k]/row.played).toFixed(2) : '—';
   const sign = x => x>0 ? '+'+x : x;
-  const my = (cup,id) => cup.groups?.flat().find(row=>row.id===id);
+  const my = (cup,id) => (cup.rows || cup.groups?.flat())?.find(row=>row.id===id);
   const stage = cup => cup.rounds?.[cup.index];
   const prizes = ['冠军','亚军','季军'];
   const rules = `<p>每队 2–3 人，A、B 两席各操作一名角色，第三人观战或替补。每场 5 回合，服务器宕机可提前结束。先比剩余血量，再比战斗基础分。</p>
     <p>八组单循环，每组前二晋级。胜 3 分、平 1 分、负 0 分，轮空不计场次。仅两队同分先看直接交手，再按净胜血量、净胜基础分、签号小者优先。三队以上同分跳过直接交手。</p>
     <p>16 强交叉对阵，淘汰赛平局重赛。半决赛负者参加季军赛。同阶段出局按小组场均积分、场均净胜血量、场均净胜基础分、签号排序。邀请赛独立计分。</p>`;
+  const directRules = '<p>每队 2–3 人，两人上场，第三人可观战替补。每场 5 回合。</p><p>主持人确认后随机抽签，首轮有轮空时直接晋级。胜者晋级，平局重赛，半决赛负者参加季军赛。同轮出局依次比较正式场均净胜血量、场均净胜基础分、签号。轮空不计场次。</p>';
+  const instructions = c => c?.phase && c.phase!=='signup' ? (c.direct?directRules:rules) : directRules+'<p>16 队及以上主持人也可选择八组循环赛，正式赛制以主持人确认为准。</p>';
+  const byeLine = r => r.byes?.length ? '<p class="cuGold">轮空晋级 · '+r.byes.map(b=>esc(b.name)).join('、')+'</p>' : '';
   function progress(c) {
     const r=stage(c);
     if (!r) return '';
@@ -42,10 +45,12 @@ window.Cup = (() => {
   function ranking(c,id,compact=false) {
     if (!c.ranks) return '';
     const podium = `<div class="cuPodium">${c.ranks.slice(0,3).map((r,i)=>`<div>${prizes[i]}<b>${esc(r.name)}</b></div>`).join('')}</div>`;
-    const block = rows => table(['名次','队名','阶段','组','场均分',...(compact?[]:['胜/平/负','场均净血','场均净分','签'])],rows.map(r=>
+    const block = rows => c.direct ? table(['名次','队名','胜/负','场均净血','场均净分','签'],rows.map(r=>
+      `<tr class="${r.rank<=3?'cuPrize':''} ${id===r.id?'cuMine':''}"><td>${r.rank}</td><td>${esc(r.name)}</td><td>${r.wins}/${r.losses}</td><td>${avg(r,'hp')}</td><td>${avg(r,'score')}</td><td>${r.lot}</td></tr>`).join('')) : table(['名次','队名','阶段','组','场均分',...(compact?[]:['胜/平/负','场均净血','场均净分','签'])],rows.map(r=>
       `<tr class="${r.rank<=3?'cuPrize':''} ${id===r.id?'cuMine':''}"><td>${r.rank}</td><td>${esc(r.name)}</td><td>${r.title}</td><td>${r.group}${r.place}</td><td>${avg(r,'pts')}</td>${compact?'':`<td>${r.wins}/${r.draws}/${r.losses}</td><td>${avg(r,'hp')}</td><td>${avg(r,'score')}</td><td>${r.lot}</td>`}</tr>`).join(''));
     const half=Math.ceil(c.ranks.length/2);
     const list=compact?`<div class="cuRankCols">${block(c.ranks.slice(0,half))}${block(c.ranks.slice(half))}</div>`:block(c.ranks);
+    if(c.direct) return podium+list+'<p>同轮出局按正式场均净胜血量、场均净胜基础分、签号排序。轮空不计场次。</p>';
     return podium+list+
       '<p>同阶段按小组场均积分、场均净胜血量、场均净胜基础分、签号依次排序。</p>';
   }
@@ -56,7 +61,7 @@ window.Cup = (() => {
       <small>${esc(g.label)}${g.room?' · '+esc(g.room):''}${f?.hp?' · 血量 '+f.hp.join(' / ')+' · 基础分 '+f.base.join(' / '):''}${f?.note?' · '+esc(f.note):''}</small>${ops}</div>`;
   }
   function history(c,id) {
-    return `<div class="cuGrid">${c.rounds.map(r=>box(`<h3>${esc(r.label)}</h3>`+r.games.map(g=>fixture(g,id)).join(''))).join('')}</div>`;
+    return `<div class="cuGrid">${c.rounds.map(r=>box(`<h3>${esc(r.label)}</h3>`+byeLine(r)+r.games.map(g=>fixture(g,id)).join(''))).join('')}</div>`;
   }
   function preview(c) {
     if (!c.preview) return '';
@@ -65,6 +70,7 @@ window.Cup = (() => {
   }
   function status(c,id) {
     const row=my(c,id), r=stage(c);
+    if (r?.byes?.some(b=>b.id===id)) return '首轮轮空 · 已晋级下一轮';
     if (!row) return c.title;
     if (c.ranks) return '最终第 '+c.ranks.find(x=>x.id===id).rank+' 名';
     if (c.phase==='review16') return '暂列 '+row.group+' 组第 '+row.place+(row.place<=2?' · 暂列出线':' · 暂未出线')+' · 等待复核';
@@ -75,9 +81,11 @@ window.Cup = (() => {
       const win=g.teams[g.result.win]===id;
       if (g.label==='半决赛') return win?'晋级决赛':'请留在大厅，下一场为季军赛';
       if (['决赛','季军赛'].includes(g.label)) return '本场结束 · 等待奖项复核';
+      if (c.direct) return win?'已晋级 · 等待下一轮':'本场落败 · 等待最终排名';
       if (r.ko) return win?'已晋级 · 等待下一轮':(r.games.length===8?'止步十六强 · 第 9–16 名':'止步八强 · 第 5–8 名');
       return '本场已结束 · 等待本轮其他队伍';
     }
+    if (c.direct) return '已出局 · 等待最终排名';
     if (!r.ko) return '本轮轮空，请留在大厅';
     if (row.place>2) return '止步小组赛 · 第 17–'+c.count+' 名';
     return c.rounds.find(x=>x.ko)?.games.some(x=>x.teams[x.result?.win]===id)?'止步八强 · 第 5–8 名':'止步十六强 · 第 9–16 名';
@@ -87,15 +95,15 @@ window.Cup = (() => {
     const c=L.cup, id=L.team.id, row=my(c,id);
     const groupRows=c.groups?.find(g=>g.some(r=>r.id===id));
     const next=c.rounds?.slice(c.index+1).flatMap(r=>r.games).find(g=>g.teams.includes(id) && !g.result);
-    const intro=heading('邀请赛 / '+c.name, row?status(c,id):c.issue?'已报名 · 等待就绪':'已成功报名 · 等待主持人开赛',
-      `<p>${esc(L.team.name)} · 已报名 ${c.count} 队${row?' · '+row.group+' 组 · 签号 '+row.lot:''}</p>`+
+    const intro=heading('邀请赛 / '+c.name, c.rounds?status(c,id):c.issue?'已报名 · 等待就绪':'已成功报名 · 等待主持人开赛',
+      `<p>${esc(L.team.name)} · 已报名 ${c.count} 队${row?(c.direct?' · 正式签号 ':' · '+row.group+' 组 · 签号 ')+row.lot:''}</p>`+
       (c.issue?warn(c.issue):'')+progress(c)+
       (next?`<p class="cuHot">下一场　${esc(next.label)} 对阵 ${esc(next.names[1-next.teams.indexOf(id)])}</p>`:'')+
       '<p>请保持页面开启，系统会自动安排对战。无需匹配或输入房间码。</p>'+
       (c.phase==='signup'&&c.captain?actions(btn('取消报名','cupLeave')):''));
     const own=c.rounds?.flatMap(r=>r.games).filter(g=>g.teams.includes(id)).map(g=>fixture(g,id)).join('');
-    return wrap(intro+`<div class="lobby"><div>${box('<h3>本队席位</h3><p>'+L.team.members.map((m,i)=>esc(m.nickname)+(i?'':' · 队长')).join('、')+'</p>'+seats)}${details('rules','邀请赛规则',rules)}</div><div>${groupRows?group(groupRows,id)+box('<h3>本队赛程</h3>'+own):box('<h3>比赛规则</h3>'+rules)}</div></div>`+
-      preview(c)+(c.groups?details('groups','全部分组与积分',groupGrid(c,id))+details('games','全场对阵与结果',history(c,id)):''));
+    return wrap(intro+`<div class="lobby"><div>${box('<h3>本队席位</h3><p>'+L.team.members.map((m,i)=>esc(m.nickname)+(i?'':' · 队长')).join('、')+'</p>'+seats)}${details('rules','邀请赛规则',instructions(c))}</div><div>${c.rounds?(groupRows?group(groupRows,id):'')+box('<h3>本队赛程</h3>'+byeLine(stage(c))+own):box('<h3>比赛规则</h3>'+instructions(c))}</div></div>`+
+      preview(c)+(c.rounds?(c.groups?.length?details('groups','全部分组与积分',groupGrid(c,id)):'')+details('games','全场对阵与结果',history(c,id)):''));
   }
 
   let draft='';
@@ -153,6 +161,11 @@ window.Cup = (() => {
     catch { prompt('请复制邀请码',code); }
   }
 
+  function directPlan(n) {
+    if(n<10 || n>32) return '单败赛需要 10–32 队，现有 '+n+' 队';
+    const target=n<=16?8:16;
+    return '正式单败赛 · '+n+' 进 '+target+'，首轮 '+(n-target)+' 场、'+(target*2-n)+' 队轮空，含季军赛共 '+n+' 场。';
+  }
   function distribution(n) {
     if(n<16 || n>32) return '需要 16–32 队，现有 '+n+' 队';
     const small=Math.max(0,24-n), big=Math.max(0,n-24), mid=8-small-big;
@@ -170,22 +183,22 @@ window.Cup = (() => {
   function admin(s) {
     const c=s.cup;
     if(!c) return wrap(heading('2V2  /  赛事管理','网络攻防卡牌邀请赛',
-      '<p>16–32 队，八组单循环取前二。每场 5 回合，16 强交叉淘汰，决赛和季军赛并行。报名后锁定队员，不占普通正式场次。</p>'+
+      '<p>10–32 队，主持人确认后直接开始单败赛。每场 5 回合，决赛和季军赛并行。报名后锁定队员，不占普通正式场次。</p>'+
       actions('<input id="cupName" aria-label="赛事名称" placeholder="赛事名称（可选）" maxlength="32">'+btn('开放邀请赛报名','cupOpen',true,!s.acct||!!s.ko||s.settings.closed))+
       (s.ko?warn('请先处理已有的独立淘汰赛对阵。'):s.settings.closed?warn('请先在赛程控制中开放选手入口。'):'')+
-      (!s.acct?warn('请先接入答题系统账号（ACCOUNT_API），以核对邀请赛成员身份。'):''))+box(rules));
+      (!s.acct?warn('请先接入答题系统账号（ACCOUNT_API），以核对邀请赛成员身份。'):''))+box(instructions(c)));
     if(c.phase==='signup') {
       const bad=c.roster.filter(t=>t.issue).length;
-      const stats=[[c.count,'已报名'],[c.count-bad,'已就绪'],[bad,'待处理'],[8,'小组']];
+      const stats=[[c.count,'已报名'],[c.count-bad,'已就绪'],[bad,'待处理'],[c.count<10?'—':c.count-(c.count<=16?8:16),'单败首轮房间']];
       const list=c.roster.slice().sort((a,b)=>Number(!!b.issue)-Number(!!a.issue));
       return wrap(heading('邀请赛 / 报名中',c.name,
         `<div class="cuLine">赛事邀请码 <b class="cuCode">${esc(c.code)}</b>${btn('复制赛事码','cupCode')}</div>
         <div class="cuStats">${stats.map(([n,t])=>`<div><b>${n}</b>${t}</div>`).join('')}</div>`+
-        `<p>${distribution(c.count)}</p>`+(bad?warn('请先处理未就绪队伍。开赛前移出名单不会解散队伍。'):'')+
+        `<p>${directPlan(c.count)}</p>`+(bad?warn('请先处理未就绪队伍。开赛前移出名单不会解散队伍。'):'')+
         (s.settings.locked?warn('请先在赛程控制解除锁分。'):'')+
-        actions(btn('一键开赛','cupStart',true,bad>0||c.count<16||c.count>32||s.settings.locked)+btn('查看队伍','tab:teams')+btn('取消本届报名','cupArchive'))) +
+        actions(btn('一键开赛 · 单败赛','cupStart',true,bad>0||c.count<10||c.count>32||s.settings.locked)+(c.count>=16?btn('按八组循环赛开赛','cupStart:groups',false,bad>0||s.settings.locked):'')+btn('查看队伍','tab:teams')+btn('取消本届报名','cupArchive'))) +
         box('<h3>报名名单</h3>'+(c.count?table(['队伍','人数','状态','操作'],list.map(t=>
-          `<tr><td>${esc(t.name)}</td><td>${t.size} 人</td><td class="${t.issue?'cuGold':'cuHot'}">${esc(t.issue||'已就绪')}</td><td>${btn('移出','cupRemove:'+t.id)}</td></tr>`).join('')):'<p>等待队长输入赛事码。普通大厅在线队伍不会自动加入。</p>'))+details('rules','规则与同分判定',rules));
+          `<tr><td>${esc(t.name)}</td><td>${t.size} 人</td><td class="${t.issue?'cuGold':'cuHot'}">${esc(t.issue||'已就绪')}</td><td>${btn('移出','cupRemove:'+t.id)}</td></tr>`).join('')):'<p>等待队长输入赛事码。普通大厅在线队伍不会自动加入。</p>'))+details('rules','规则与同分判定',instructions(c)));
     }
     const published=c.phase==='published';
     const main = c.phase==='review16'?btn('确认 16 强并开赛','cupConfirm',true,c.hold):
@@ -196,7 +209,7 @@ window.Cup = (() => {
       actions(main+(published?btn('导出总榜','export:cup.csv',true):btn(c.hold?'恢复邀请赛':'暂停邀请赛','cupHold'))+
         btn('导出对局','export:cup-games.csv')+btn('查看房间','tab:rooms')+(published?btn('归档赛事','cupArchive'):'')));
     const matches=c.rounds.map((r,i)=>{
-      const body=r.games.map((g,j)=>fixture(g,null,controls(c,i,j,g))).join('');
+      const body=byeLine(r)+r.games.map((g,j)=>fixture(g,null,controls(c,i,j,g))).join('');
       return i===c.index?box(`<h3>${esc(r.label)}</h3>`+body):details('round'+i,r.label+' · '+r.games.length+' 场',body);
     }).reverse().join('');
     return wrap(info+ranking(c)+preview(c)+(c.phase==='review16'?groupGrid(c):'')+
@@ -209,7 +222,8 @@ window.Cup = (() => {
     const command=(key,data={})=>send({t:'admin.'+key,id:c.id,revision:c.revision,...data});
     if(act==='cupCode') return copy(c.code,toast);
     if(act==='cupStart') {
-      if(confirm('共 '+c.count+' 队。'+distribution(c.count)+'\n确认后锁定名单，随机抽签一次并立即开出首轮房间。确认开赛？')) command(act,{size:c.count});
+      const grouped=arg==='groups';
+      if(confirm('共 '+c.count+' 队。'+(grouped?distribution(c.count):directPlan(c.count))+'\n确认锁定名单、随机抽签并立即正式开赛？')) command(act,{size:c.count,format:grouped?'groups':'direct'});
       return;
     }
     if(act==='cupRemove') {
@@ -234,9 +248,9 @@ window.Cup = (() => {
     else command(act,{round,index,win,reason});
   }
   function screen(c) {
-    if (c.phase==='signup') return wrap(heading('邀请赛 / 等待开赛',c.name,`<p>已报名 ${c.count} 队 · 请由队长输入赛事码</p>`)+box(rules));
+    if (c.phase==='signup') return wrap(heading('邀请赛 / 等待开赛',c.name,`<p>已报名 ${c.count} 队 · 请由队长输入赛事码</p>`)+box(instructions(c)));
     if(c.ranks) return wrap(ranking(c,null,true));
-    return wrap(progress(c)+preview(c)+box(stage(c).games.map(g=>fixture(g,null)).join(''))+
+    return wrap(progress(c)+preview(c)+box(byeLine(stage(c))+stage(c).games.map(g=>fixture(g,null)).join(''))+
       (stage(c).ko?c.rounds.filter(r=>r.ko&&r!==stage(c)).reverse().map(r=>box(r.games.map(g=>fixture(g,null)).join(''))).join(''):groupGrid(c)));
   }
   return { entry, waiting, playerAction, admin, adminAction, screen, clock };

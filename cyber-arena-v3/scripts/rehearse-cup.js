@@ -1,7 +1,7 @@
 'use strict';
 // 本机隔离演练。使用兄弟项目的真实账号服务，只在临时目录创建账号和比赛。
 // Node 22+ 运行 node scripts/rehearse-cup.js，Node 20 加 --experimental-websocket。
-// --teams=23 等可改为 16–32 队。--fast 提前结束轮间倒计时，不跳过卡牌回合。
+// --teams=14 等可改为 10–32 队，--groups 使用原八组赛制。--fast 提前结束轮间倒计时，不跳过卡牌回合。
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -13,10 +13,13 @@ const { randomUUID } = require('node:crypto');
 const { decide, assertPrivate } = require('../test-support/battle');
 const { setTimeout: delay } = require('node:timers/promises');
 const fast = process.argv.includes('--fast');
-const size = Number(process.argv.find(arg=>arg.startsWith('--teams='))?.split('=')[1] || 24);
-assert.ok(Number.isInteger(size) && size>=16 && size<=32, '队数范围 16–32');
+const size = Number(process.argv.find(arg=>arg.startsWith('--teams='))?.split('=')[1] || 14);
+const grouped=process.argv.includes('--groups');
+assert.ok(Number.isInteger(size) && size>=(grouped?16:10) && size<=32, '队数范围 10–32，分组赛至少 16 队');
 const first = Math.max(8,size-16), later = size-16;
-const batches = [first,later,later,8,4,2,2].filter(Boolean);
+const target=size<=16?8:16;
+const batches = grouped?[first,later,later,8,4,2,2].filter(Boolean):
+  [size-target,...(target===16?[8]:[]),4,2,2];
 const total = batches.reduce((a,b)=>a+b,0);
 const root = path.resolve(__dirname,'..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ca-cup-'));
@@ -175,10 +178,21 @@ async function run() {
   await cmd('Start',{size},/席|人数|2–3/);
   lost.c = await connect('team',lost.opts);
   await wait(()=>!snap().roster.some(x=>x.issue),'重新就绪');
-  await cmd('Start',{size});
-  const draw = snap().groups.map(g=>g.map(x=>x.id));
-  assert.ok(draw.length===8 && draw.every(g=>g.length===Math.floor(size/8)||g.length===Math.ceil(size/8)));
-  assert.deepEqual(draw.flat().sort(), enrolled.sort());
+  await cmd('Start',{size,format:grouped?'groups':'direct'});
+  assert.equal(snap().phase,grouped?'groups':'knockout');
+  enrolled.sort();
+  if (grouped) {
+    const draw=snap().groups.map(g=>g.map(x=>x.id));
+    assert.ok(draw.length===8 && draw.every(g=>g.length===Math.floor(size/8)||g.length===Math.ceil(size/8)));
+    assert.deepEqual(draw.flat().sort(),enrolled);
+  } else {
+    const round=snap().rounds[0];
+    assert.equal(round.byes.length,2*target-size);
+    assert.deepEqual([...round.games.flatMap(g=>g.teams),...round.byes.map(b=>b.id)].sort(),enrolled);
+    log('正式首轮轮空',round.byes.length);
+  }
+  assert.equal(adm.last.admin.trainingCount,0);
+  assert.ok(snap().rounds[0].games.every(g=>g.room));
   assert.equal(outsider.last.match,undefined);
   await cmd('Start',{size},/已开赛|已经开赛/);
   const r = snap().rounds[0].games[0].room;
@@ -195,7 +209,7 @@ async function run() {
   for(const p of players) p.c = await connect('team',p.opts);
   assert.deepEqual(snap().rounds[0].games.map(g=>g.room),rooms);
   assert.equal(snap().hold,true);
-  log('重启后抽签、'+first+' 间首轮房间、暂停状态均保留');
+  log('重启后 '+rooms.length+' 间正式房间、暂停状态均保留');
   playing = true;
   await cmd('Hold',{paused:false});
   let review = false, retries=0, printed=-1;
@@ -234,7 +248,8 @@ async function run() {
       await cmd('Next');
     } else await delay(75);
   }
-  assert.ok(review && retries>=1);
+  assert.equal(review,grouped);
+  assert.ok(retries>=1);
   const end = snap();
   assert.deepEqual(end.rounds.map(r=>r.games.length),batches);
   assert.equal(end.ranks.length,size);
@@ -259,6 +274,7 @@ async function run() {
     assert.deepEqual(m.total,m.base);
     assert.deepEqual(m.bonus,[0,0]);
   }
+  assert.equal(adm.last.admin.trainingCount,0);
   assert.equal(records.size,total+retries);
   assert.equal(outsider.last.match,undefined);
   assert.ok(players.every(p=>p.c.last.lobby.team.played===0));
@@ -278,7 +294,7 @@ async function run() {
 run().catch(e=>{
   console.error(e.stack);
   const cup=adm?.last.admin?.cup;
-  if(cup) console.error(cup.phase,cup.index,cup.rounds[cup.index]?.games.map(g=>[g.label,g.status,g.room]));
+  if(cup) console.error(cup.phase,cup.index,cup.rounds?.[cup.index]?.games.map(g=>[g.label,g.status,g.room]));
   process.exitCode=1;
 }).finally(async()=>{
   for (const c of clients) c.ws.close();

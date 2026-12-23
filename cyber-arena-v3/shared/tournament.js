@@ -5,23 +5,24 @@ const { randomInt } = require('node:crypto');
 const letters = 'ABCDEFGH';
 const game = (a, b, label) => ({ teams: [a, b], label, room: '', result: null, flag: '', attempts: [] });
 
+function shuffle(values, random = randomInt) {
+  const a = values.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = random(i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
 function draw(entries, random = randomInt) {
   if (entries.length < 16 || entries.length > 32 || new Set(entries).size !== entries.length) {
     throw new Error('请确认 16–32 支不同的队伍');
   }
-  function shuffle(values) {
-    const a = values.slice();
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = random(i + 1);
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
-  }
-  const lots = shuffle(entries);
+  const lots = shuffle(entries, random);
   // 额外名额和队伍各独立抽签，签号不与大小组绑定。
   const groups = Array.from(letters, () => []);
-  const order = shuffle(groups);
-  shuffle(lots).forEach((id, i) => order[i % 8].push(id));
+  const order = shuffle(groups, random);
+  shuffle(lots, random).forEach((id, i) => order[i % 8].push(id));
   const rounds = [[[0,1],[2,3]], [[1,2],[3,0]], [[2,0],[1,3]]].map((pairs, i) => ({
     label: '小组赛第 ' + (i + 1) + ' 轮',
     games: groups.flatMap((ids, k) => pairs.filter(([a,b]) => ids[a] && ids[b])
@@ -80,9 +81,62 @@ function firstKnockout(groups) {
 }
 const winner = g => g.teams[g.result.win];
 const loser = g => g.teams[1 - g.result.win];
-function nextKnockout(games) {
+// 首轮把轮空分散到各半区，slots 中的空位依次填入实际胜者。
+function directDraw(entries, random=randomInt) {
+  const n=entries.length;
+  if (n<10 || n>32 || new Set(entries).size!==n) throw new Error('单败赛需要 10–32 支不同的队伍');
+  const lots=shuffle(entries, random);
+  const target=2**(Math.ceil(Math.log2(n))-1);
+  const label=n+' 进 '+target;
+  const games=[], slots=Array(target).fill(null);
+  const byeCount=2*target-n;
+  for (let i=0;i<byeCount;i++) slots[Math.floor(i*target/byeCount)]=lots[i];
+  for (let i=byeCount;i<n;i+=2) games.push(game(lots[i],lots[i+1],label+' · '+(games.length+1)));
+  return {lots, groups:[], rounds:[{ko:true, label, games, slots}]};
+}
+
+function directRows(cup) {
+  const map=new Map(cup.lots.map((id,i)=>[id,{
+    id, name:cup.names[id], lot:i+1, played:0, wins:0, draws:0, losses:0, pts:0, hp:0, score:0,
+  }]));
+  for (const round of cup.rounds) {
+    for (const [index,{teams,result:f}] of round.games.entries()) {
+      if (!f) continue;
+      teams.forEach((id,i)=>{
+        const row=map.get(id);
+        row.played++;
+        if (f.win===i) row.wins++;
+        else row.losses++;
+        if (f.hp) {
+          row.hp+=f.hp[i]-f.hp[1-i];
+          row.score+=f.base[i]-f.base[1-i];
+        }
+        if (round.finals) row.tier=(index===0?1:3)+(f.win===i?0:1);
+        else if (f.win!==i) row.tier=(round.slots?.length || round.games.length)+1;
+      });
+    }
+  }
+  return [...map.values()];
+}
+
+function directRanks(cup) {
+  const rows=directRows(cup);
+  rows.sort((a,b)=>a.tier-b.tier || b.hp*a.played-a.hp*b.played ||
+    b.score*a.played-a.score*b.played || a.lot-b.lot);
+  return rows.map((r,i)=>({...r,rank:i+1,title:['冠军','亚军','季军','第四名'][i] ||
+    (i<8?'八强':i<16?'十六强':'三十二强')}));
+}
+
+function nextKnockout(games, slots) {
   if (games.some(g => !g.result || g.result.win < 0)) throw new Error('未决场次不能推进');
-  if (games.length === 2) return { ko: true, label: '决赛与季军赛', games: [
+  if (slots) {
+    let j=0;
+    const ids=slots.map(id=>id || winner(games[j++]));
+    const label=ids.length+' 进 '+ids.length/2;
+    return {ko:true,label,games:Array.from({length:ids.length/2},(_,i)=>
+      game(ids[2*i],ids[2*i+1],label+' · '+(i+1)))};
+  }
+  if (games.length === 2) return { ko: true, finals:true, label: '决赛与季军赛', games: [
     game(winner(games[0]), winner(games[1]), '决赛'), game(loser(games[0]), loser(games[1]), '季军赛'),
   ] };
   const label = games.length === 8 ? '8 进 4' : '半决赛';
@@ -113,4 +167,4 @@ function finalRanks(cup) {
   }));
 }
 
-module.exports = { draw, standings, firstKnockout, nextKnockout, finalRanks };
+module.exports = { directDraw, directRows, directRanks, draw, standings, firstKnockout, nextKnockout, finalRanks };
