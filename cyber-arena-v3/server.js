@@ -411,6 +411,7 @@ function roomInfo(room, side) {
     stage: room.stage,
     ko: room.ko ? room.ko.label : '',
     cup: room.cup,
+    byePractice: !!room.byePractice,
     manual: !!room.manual,
     matchNo: (room.matchNos && room.matchNos[side]) || 0,
     deadline: room.deadline,
@@ -843,7 +844,7 @@ function endRoom(room) {
     s.final.total = s.final.base.slice();
   }
   if (room.mode === 'formal') db.matches.push(summary);
-  else db.trainingCount++;
+  else if (!room.byePractice) db.trainingCount++;
   if (room.ko) finishKnockoutRoom(room);
   if (room.cup) cup.settle(room);
   fs.writeFile(path.join(DATA_DIR, 'matches', room.id + '.json'), JSON.stringify({ summary, state: s, notes: room.notes }), () => {}); // 种子、完整候选与操作记录，供复核
@@ -1543,6 +1544,11 @@ function onTeam(c, m) {
   if (!team) return;
   const room = db.rooms[team.room];
   const fmt = selectedFormat(team);
+  if (m.t === 'cup.practice' || m.t === 'cup.cancelPractice') {
+    const err = cup.practice(team,c,m);
+    if (err) send(c, { t:'error', msg:err });
+    return;
+  }
   if (m.t === 'cup.join' || m.t === 'cup.leave') {
     const key = 'cup:' + team.id;
     if (m.t === 'cup.join' && joinFails.left(key)) return send(c, { t: 'error', msg: lockMsg(joinFails.left(key)) });
@@ -2611,6 +2617,18 @@ server.on('upgrade', onUpgrade);
 const cup = require('./tournament-service')({
   db, accounts: !!ACCOUNT_API, occupants, inTeamRoom, personalBusy, queueOf, newCred, hex, safeEq, audit,
   createRoom, startRoom, abort, pause, resume, markLobby, flush,
+  releasePractice(room) {
+    abort(room, '下一轮正式赛开始，轮空练习已结束');
+    for (const id of room.teams) {
+      const team = db.teams[id];
+      if (team?.room !== room.id) continue;
+      detachTo(team, '');
+      for (const c of conns) if (c.role === 'team' && c.teamId === id) {
+        send(c, { t:'left' });
+        send(c, { t:'toast', msg:'练习已结束，正在进入下一轮正式赛' });
+      }
+    }
+  },
 });
 load();
 server.listen(PORT, HOST, () => {

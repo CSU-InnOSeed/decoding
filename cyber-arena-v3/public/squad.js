@@ -381,7 +381,8 @@
     S.seats = [0, 1, 2].map((i) => !!seats[i]);
     S.solo = !!m.room?.solo;
     S.cup = !!m.room?.cup;
-    if (S.cup && !live) doc.querySelectorAll('.sq-lureveal').forEach(el=>el.remove());
+    if (!sameMatch || !live) clearTimeout(S.aimT);
+    if ((S.cup || m.room?.byePractice) && !live) doc.querySelectorAll('.sq-lureveal').forEach(el=>el.remove());
     if (A.saveSeat && !S.solo && m.room.fmt !== 'classic') A.saveSeat(S.you);
     // 同一局里队友的位置空出来了（他的设备掉线，或者管理员让出了位置）：上场队员可以代打，观战席可以顶替上场
     if (live && sameMatch && !S.solo && !m.room.cup) {
@@ -1364,7 +1365,7 @@
       dots.push(`<span class="dot ${z ? (z.win === 'me' ? 'win' : z.win === 'op' ? 'loss' : 'tie') : ''}">${z ? (z.win === 'me' ? '胜' : z.win === 'op' ? '负' : '平') : r}</span>`);
     }
     const clock = C.src === 'net' && v.phase !== 'end' ? '<div class="clock" id="clock"><b>0:00</b><span class="bar"><i></i></span></div>' : `<span class="sq-free">${v.phase === 'end' ? '本场结束' : '人机练习 · 不限时'}</span>`;
-    return `<header class="sq-hud">${side('me')}<div class="sq-center"><div class="sq-round">${C.room?.cup ? esc(C.room.cup.label) + ' · ' + esc(C.room.id) + ' · ' : C.room && C.room.ko ? esc(C.room.ko) + ' · ' : ''}ROUND ${Math.min(v.round, v.rounds)} / ${v.rounds}</div><button class="sq-logbtn" data-sq="log" aria-haspopup="dialog">出牌记录</button><div class="sq-phase">${esc(D.PHASE_NAMES[v.phase] || '')}</div>${clock}<div class="dots">${dots.join('')}</div></div>${side('op')}</header>`;
+    return `<header class="sq-hud">${side('me')}<div class="sq-center"><div class="sq-round">${C.room?.byePractice ? '轮空练习 · 不计分 · 下一轮自动结束 · ' : C.room?.cup ? esc(C.room.cup.label) + ' · ' + esc(C.room.id) + ' · ' : C.room && C.room.ko ? esc(C.room.ko) + ' · ' : ''}ROUND ${Math.min(v.round, v.rounds)} / ${v.rounds}</div><button class="sq-logbtn" data-sq="log" aria-haspopup="dialog">出牌记录</button><div class="sq-phase">${esc(D.PHASE_NAMES[v.phase] || '')}</div>${clock}<div class="dots">${dots.join('')}</div></div>${side('op')}</header>`;
   }
   function noticeHtml() {
     const C = A.C;
@@ -2039,7 +2040,7 @@
     const left = mine.filter((i) => !p.ready[i] && !S.pickSent[i]);
     const opDone = !!(v.op.pick && v.op.pick.ready && v.op.pick.ready.every(Boolean));
     const tip = S.solo ? (!live ? '本场已结束' : C.room.status === 'paused' ? '对局暂停，恢复后继续选角。' : left.length ? `你是队员 ${SEAT[S.you]}，请选择自己的角色并确认出战。` : !p.ready[1 - S.you] ? '已确认，等待队友选角…' : opDone ? '双方已确认，马上揭晓阵容…' : '本队已确认，等待对手选角…') : watch ? '观战席只看不操作：等两名队员选好角色。' : !mine.length ? '本设备没有可以选的位置，只能查看。' : left.length ? `请为队员 ${left.map((i) => SEAT[i]).join('、')} 选择角色，并点「确认出战」。` : opDone ? '双方都已确认，马上揭晓阵容…' : '本队已确认，等待对手确认（倒计时结束也会直接揭晓）。';
-    const kind = C.room?.invited ? '好友房 · 每人一名角色' : S.solo ? '随机匹配 · 每人一名角色' : C.room?.cup ? esc(C.room.cup.label)+' · '+esc(C.room.id) : C.room && C.room.ko ? esc(C.room.ko) : v.mode === 'formal' ? '正式赛' : '试玩';
+    const kind = C.room?.invited ? '好友房 · 每人一名角色' : S.solo ? '随机匹配 · 每人一名角色' : C.room?.byePractice ? '轮空练习 · 不计分' : C.room?.cup ? esc(C.room.cup.label)+' · '+esc(C.room.id) : C.room && C.room.ko ? esc(C.room.ko) : v.mode === 'formal' ? '正式赛' : '试玩';
     A.app.innerHTML = `<div class="sq-game sq-pick${watch ? ' watch' : ''}">${noticeHtml()}<header class="sq-pickhead"><div><p class="kicker">${kind} · ${v.rounds} 轮 · 开赛选角</p><h2>选择出战角色</h2><p class="sub">双方同时选，揭晓前互相看不到。四名队员都确认，或倒计时结束，就揭晓阵容、进入第 1 轮；没确认的位置按当前填着的角色出战。这一阶段里随时可以换人。</p></div><div class="sq-pickclock"><small>剩余时间</small><div class="clock" id="clock"><b>0:00</b><span class="bar"><i></i></span></div></div></header>${pickClaim()}<p class="sq-picktip ${left.length && !watch ? 'todo' : ''}" role="status">${tip}</p><div class="sq-pickvs"><section class="sq-pickside me" aria-label="本队"><h3><small>${C.room?.invited ? '本队' : '蓝方 · 本队'}</small>${esc(v.me.name)}</h3><div class="sq-picks">${pickSlot(v, 0)}${pickSlot(v, 1)}</div></section><div class="sq-vs" aria-hidden="true">VS</div><section class="sq-pickside op" aria-label="对手"><h3><small>${C.room?.invited ? '对手' : '红方 · 对手'}</small>${esc(v.op.name)}</h3><div class="sq-picks">${opSlot(v, 0)}${opSlot(v, 1)}</div></section></div></div>`;
     A.updateClock();
     mirrorClock();

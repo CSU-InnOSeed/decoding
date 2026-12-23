@@ -1,7 +1,7 @@
 'use strict';
 // 本机隔离演练。使用兄弟项目的真实账号服务，只在临时目录创建账号和比赛。
 // Node 22+ 运行 node scripts/rehearse-cup.js，Node 20 加 --experimental-websocket。
-// --teams=14 等可改为 10–32 队，--groups 使用原八组赛制。--fast 提前结束轮间倒计时，不跳过卡牌回合。
+// --teams=14 等可改为 10–32 队，--groups 使用原八组赛制。--fast 提前结束轮间倒计时，不跳过卡牌回合。--wait-first 保留首轮结束后的真实倒计时。
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -74,7 +74,20 @@ async function stop(child) {
 }
 function play(c, msg) {
   const v = msg.view, seat = msg.you;
-  assert.equal(v.rounds,5);
+  assert.equal(v.rounds,msg.room.byePractice ? 3 : 5);
+  if (msg.room.byePractice) {
+    assert.equal(msg.room.mode,'training');
+    assert.ok(!msg.room.cup);
+    if (msg.room.status==='aborted') c.interrupted = true;
+    if (playing || msg.room.status!=='live' || ![0,1].includes(seat)) return;
+    const action=decide(v,seat);
+    const token=msg.room.id+'-'+v.seq;
+    if (action && token!==c.sent) {
+      c.sent=token;
+      c.send({t:'act',room:msg.room.id,seq:v.seq,action});
+    }
+    return;
+  }
   if (!msg.room.cup) throw new Error('进入了非赛事房间');
   if (msg.room.status === 'ended') records.set(msg.room.id,v.round);
   if (!playing || msg.room.status !== 'live' || ![0,1].includes(seat)) return;
@@ -210,8 +223,37 @@ async function run() {
   assert.deepEqual(snap().rounds[0].games.map(g=>g.room),rooms);
   assert.equal(snap().hold,true);
   log('重启后 '+rooms.length+' 间正式房间、暂停状态均保留');
+  const byes=snap().rounds[0].byes;
+  const captain=id=>players.find(p=>p.c.last.lobby.team.id===id && p.c.last.lobby.cup.captain).c;
+  const practice={t:'cup.practice',id};
+  await reject(captain(snap().rounds[0].games[0].teams[0]),practice,/轮空/);
+  if (byes.length>=2) {
+    const [a,b]=byes.map(x=>captain(x.id));
+    await reject(a,practice,/暂停/);
+    await cmd('Hold',{paused:false});
+    a.send(practice);
+    await wait(()=>a.last.lobby.cup.practice?.queued,'轮空排队');
+    a.send({t:'cup.cancelPractice',id});
+    await wait(()=>!a.last.lobby.cup.practice?.queued,'取消轮空排队');
+    a.send(practice);
+    b.send(practice);
+    await wait(()=>[a,b].every(c=>c.last.match?.room.status==='ended'),'完整练习');
+    assert.equal(adm.last.admin.trainingCount,0);
+    assert.equal(adm.last.admin.matches.length,0);
+    log('轮空练习完整结算，不计成绩');
+    playing=true;
+    a.send(practice);
+    b.send(practice);
+    await wait(()=>[a,b].every(c=>c.last.match?.room.byePractice && c.last.match.room.status==='live'),'再次练习');
+    if (byes.length>2) {
+      const waiting=captain(byes[2].id);
+      waiting.send(practice);
+      await wait(()=>waiting.last.lobby.cup.practice?.queued,'第三队等待中');
+    }
+  }
   playing = true;
-  await cmd('Hold',{paused:false});
+  if (byes.length<2) await cmd('Hold',{paused:false});
+  else for (const p of players) if (p.c.last.match?.room.cup) play(p.c,p.c.last.match);
   let review = false, retries=0, printed=-1;
   const limit = Date.now()+360000;
   while (snap().phase!=='awards') {
@@ -243,10 +285,15 @@ async function run() {
       // 避免同一名模拟选手在短时间连续完成多场比赛时触发普通客户端限流。
       await delay(5100);
       await cmd('Retry',{round:cup.index,index,reason:'演练淘汰赛平局重赛'});
-    } else if (fast && cup.nextAt) {
+    } else if (fast && cup.nextAt && !(cup.index===0 && process.argv.includes('--wait-first'))) {
       await delay(5100);
       await cmd('Next');
     } else await delay(75);
+  }
+  if(byes.length>=2) {
+    for(const bye of byes.slice(0,2)) assert.ok(captain(bye.id).interrupted);
+    for(const bye of byes) assert.ok(snap().rounds[1].games.some(g=>g.teams.includes(bye.id)&&g.result));
+    log('轮空练习自动打断，所有轮空队正常完成下一轮');
   }
   assert.equal(review,grouped);
   assert.ok(retries>=1);

@@ -6,7 +6,7 @@ const REVIEW = { review16: '复核 16 强', awards: '复核奖项', published: '
 // 用原有正式房间打比赛，赛程、复核和总榜只属于本届邀请赛。
 module.exports = function tournament({
   db, accounts, occupants, inTeamRoom, personalBusy, queueOf, newCred, hex, safeEq, audit,
-  createRoom, startRoom, abort, pause, resume, markLobby, flush,
+  createRoom, startRoom, abort, pause, resume, releasePractice, markLobby, flush,
 }) {
   const reserved = id => !!db.cup && db.cup.phase !== 'published' && db.cup.entries.includes(id);
   const captain = (team, c) => !!c?.acct && team.members?.[0]?.uid === c.acct.uid;
@@ -69,7 +69,50 @@ module.exports = function tournament({
     for (const g of ready) launch(cup, g, now);
     if (ready.length) saved('cup.rooms', { rooms: ready.map(g => g.room) });
   }
+  // 轮空队独立排队，不参与普通匹配，也不写入邀请赛的 games。
+  const practiceQueue = new Set();
+  function onBye(id) {
+    const cup = db.cup;
+    return cup?.direct && cup.phase === 'knockout' && cup.index === 0 && round(cup).slots?.includes(id);
+  }
+  function prunePractice() {
+    for (const id of practiceQueue) {
+      if (!onBye(id) || problem(db.teams[id])) {
+        practiceQueue.delete(id);
+        markLobby();
+      }
+    }
+  }
+  function practice(team, c, m) {
+    const cup = db.cup;
+    if (!onBye(team.id) || m.id !== cup.id) return '仅首轮轮空队伍可以练习';
+    if (!captain(team,c)) return '请由队长操作';
+    if (m.t === 'cup.cancelPractice') {
+      practiceQueue.delete(team.id);
+      markLobby();
+      return;
+    }
+    if (cup.hold || cup.nextAt || db.settings.closed) return '已暂停或即将进入下一轮';
+    if (round(cup).slots.filter(Boolean).length < 2) return '本轮没有其他轮空队伍';
+    const issue = problem(team);
+    if (issue) return issue;
+    prunePractice();
+    practiceQueue.add(team.id);
+    markLobby();
+    if (practiceQueue.size < 2) return;
+    const ids = [...practiceQueue].slice(0,2);
+    ids.forEach(id => practiceQueue.delete(id));
+    const room = createRoom('training', ids, { fmt:'duo' });
+    room.byePractice = cup.id;
+    startRoom(room);
+  }
   function next(cup, now) {
+    if (cup.direct && cup.index === 0) {
+      practiceQueue.clear();
+      for (const room of Object.values(db.rooms)) {
+        if (room.byePractice === cup.id) releasePractice(room);
+      }
+    }
     if (cup.phase === 'knockout') cup.rounds.push(rules.nextKnockout(current(cup),round(cup).slots));
     cup.index++;
     cup.nextAt = 0;
@@ -87,6 +130,7 @@ module.exports = function tournament({
       cup.phase = 'awards';
       cup.ranks = cup.direct ? rules.directRanks(cup) : rules.finalRanks(cup);
     } else {
+      practiceQueue.clear();
       cup.nextAt = Date.now() + BREAK;
     }
   }
@@ -122,6 +166,7 @@ module.exports = function tournament({
   function tick(now) {
     const cup = db.cup;
     if (!active(cup) || cup.hold) return;
+    prunePractice();
     if (cup.nextAt) {
       if (now >= cup.nextAt) next(cup, now);
     } else launchReady(cup, now);
@@ -270,6 +315,11 @@ module.exports = function tournament({
       direct:!!cup.direct, count: cup.entries.length, index: cup.index, nextAt: cup.nextAt, hold: cup.hold,
     };
     if (admin) Object.assign(overview, { code: cup.code, revision: cup.revision });
+    if (team && onBye(team.id)) overview.practice = {
+      queued: practiceQueue.has(team.id),
+      issue: round(cup).slots.filter(Boolean).length < 2 ? '本轮没有其他轮空队伍' :
+        cup.hold ? '赛事暂停中' : cup.nextAt ? '即将进入下一轮' : problem(team),
+    };
     if (team) Object.assign(overview, { joined, captain: captain(team,c), issue: cup.phase === 'signup' ? problem(team) : '' });
     if (cup.phase === 'signup') {
       if (admin) overview.roster = cup.entries.map(id => ({
@@ -326,5 +376,5 @@ module.exports = function tournament({
       ])),
     ];
   }
-  return { reserved, register, allHere, checkSeats, settle, hold, admin, tick, snapshot, exportRows };
+  return { reserved, practice, register, allHere, checkSeats, settle, hold, admin, tick, snapshot, exportRows };
 };

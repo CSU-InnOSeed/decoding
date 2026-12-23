@@ -19,7 +19,7 @@ window.Cup = (() => {
   const rules = `<p>每队 2–3 人，A、B 两席各操作一名角色，第三人观战或替补。每场 5 回合，服务器宕机可提前结束。先比剩余血量，再比战斗基础分。</p>
     <p>八组单循环，每组前二晋级。胜 3 分、平 1 分、负 0 分，轮空不计场次。仅两队同分先看直接交手，再按净胜血量、净胜基础分、签号小者优先。三队以上同分跳过直接交手。</p>
     <p>16 强交叉对阵，淘汰赛平局重赛。半决赛负者参加季军赛。同阶段出局按小组场均积分、场均净胜血量、场均净胜基础分、签号排序。邀请赛独立计分。</p>`;
-  const directRules = '<p>每队 2–3 人，两人上场，第三人可观战替补。每场 5 回合。</p><p>主持人确认后随机抽签，首轮有轮空时直接晋级。胜者晋级，平局重赛，半决赛负者参加季军赛。同轮出局依次比较正式场均净胜血量、场均净胜基础分、签号。轮空不计场次。</p>';
+  const directRules = '<p>每队 2–3 人，两人上场，第三人可观战替补。每场 5 回合。</p><p>主持人确认后随机抽签，首轮轮空队直接晋级，等待时可由队长发起 3 回合练习匹配。练习不计分，下一轮开始时自动结束。胜者晋级，平局重赛，半决赛负者参加季军赛。同轮出局依次比较正式场均净胜血量、场均净胜基础分、签号。轮空不计场次。</p>';
   const instructions = c => c?.phase && c.phase!=='signup' ? (c.direct?directRules:rules) : directRules+'<p>16 队及以上主持人也可选择八组循环赛，正式赛制以主持人确认为准。</p>';
   const byeLine = r => r.byes?.length ? '<p class="cuGold">轮空晋级 · '+r.byes.map(b=>esc(b.name)).join('、')+'</p>' : '';
   function progress(c) {
@@ -91,6 +91,14 @@ window.Cup = (() => {
     return c.rounds.find(x=>x.ko)?.games.some(x=>x.teams[x.result?.win]===id)?'止步八强 · 第 5–8 名':'止步十六强 · 第 9–16 名';
   }
 
+  function practicePanel(c) {
+    const p = c.practice;
+    if (!p) return '<p>请保持页面开启，系统会自动安排对战。无需匹配或输入房间码。</p>';
+    const hint = p.queued ? '正在匹配其他轮空队伍…' : p.issue || (c.captain ? '可与其他轮空队伍练习 · 2V2 · 3 回合' : '等待队长发起练习匹配');
+    return '<p class="cuHot">'+esc(hint)+'</p><p>练习不计分、不占正式场次。下一轮开始时自动结束练习并切换到正式赛，请保持在线。</p>'+
+      (c.captain && (p.queued || !p.issue) ? actions(p.queued ? btn('取消匹配','cupCancelPractice') : btn('轮空练习匹配','cupPractice',true)) : '');
+  }
+
   function waiting(L,seats) {
     const c=L.cup, id=L.team.id, row=my(c,id);
     const groupRows=c.groups?.find(g=>g.some(r=>r.id===id));
@@ -99,7 +107,7 @@ window.Cup = (() => {
       `<p>${esc(L.team.name)} · 已报名 ${c.count} 队${row?(c.direct?' · 正式签号 ':' · '+row.group+' 组 · 签号 ')+row.lot:''}</p>`+
       (c.issue?warn(c.issue):'')+progress(c)+
       (next?`<p class="cuHot">下一场　${esc(next.label)} 对阵 ${esc(next.names[1-next.teams.indexOf(id)])}</p>`:'')+
-      '<p>请保持页面开启，系统会自动安排对战。无需匹配或输入房间码。</p>'+
+      practicePanel(c)+
       (c.phase==='signup'&&c.captain?actions(btn('取消报名','cupLeave')):''));
     const own=c.rounds?.flatMap(r=>r.games).filter(g=>g.teams.includes(id)).map(g=>fixture(g,id)).join('');
     return wrap(intro+`<div class="lobby"><div>${box('<h3>本队席位</h3><p>'+L.team.members.map((m,i)=>esc(m.nickname)+(i?'':' · 队长')).join('、')+'</p>'+seats)}${details('rules','邀请赛规则',instructions(c))}</div><div>${c.rounds?(groupRows?group(groupRows,id):'')+box('<h3>本队赛程</h3>'+byeLine(stage(c))+own):box('<h3>比赛规则</h3>'+instructions(c))}</div></div>`+
@@ -139,6 +147,10 @@ window.Cup = (() => {
     if(action==='cupCaptain') {
       const user=L.team.members[Number(arg)];
       if(user && confirm('把队长转交给 '+user.nickname+'？')) send({t:'team.captain',username:user.username});
+      return;
+    }
+    if(action==='cupPractice' || action==='cupCancelPractice') {
+      if(L?.cup?.practice) send({t:action==='cupPractice'?'cup.practice':'cup.cancelPractice',id:L.cup.id});
       return;
     }
     if(action==='cupLeave') {
